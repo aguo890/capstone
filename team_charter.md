@@ -99,7 +99,7 @@ By signing below, each team member agrees to uphold this team charter (add names
 - Gustavo Londono, 10-01-2025
 - [Joe Staller], [10-01-2025]
 - [Aaron Guo] , [Date]
-- [Evelina Naumovich] , [Date]
+- [Evelina Naumovich] , [10-01-2025]
 
 ## 10. Charter Review and Updates
 This charter was last updated on [2025-10-01].
