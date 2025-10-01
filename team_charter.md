@@ -98,7 +98,7 @@ We will use GitHub CoPilot and ChatGPT to assist in development. To maintain cod
 By signing below, each team member agrees to uphold this team charter (add names as separate commits):
 - [Gustavo Londono] , [Date]
 - [Joe Staller], [10-01-2025]
-- [Aaron Guo] , [10-01-2025]
+- Aaron Guo , 10-01-2025
 - [Evelina Naumovich] , [Date]
 
 ## 10. Charter Review and Updates
