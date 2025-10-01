@@ -35,12 +35,12 @@ The team lead, Evelina Naumovich, is responsible for managing team deadlines and
 - schedule time for team to sync
 
 ### 3.2 Member Roles
-| Member Name | Strengths                                     | Technical Responsibilities                                                            |
-| ----------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Aaron Guo   | Python, UI/UX, CSS, HTML, React, Databases, Flask | Understanding/Developing Backend, Creation/Development of the UI/UX, Backend-Frontend Integration. |
-| Evelina Naumovich | UI/UX, ml, backend, databases               | Frontend, Backend                                                                     |
-| Gustavo Londono | Networking, security, databases, webservers, backend | Backend, Networking, Security, Frontend                                                 |
-| Joe Staller | Security, Networking, ML / DL, Databases, Backend, React | Networking, Security, Backend                                                         |
+| Member Name       | Strengths                                                | Technical Responsibilities                                                                         |
+| ----------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Aaron Guo         | Python, UI/UX, CSS, HTML, React, Databases, Flask        | Understanding/Developing Backend, Creation/Development of the UI/UX, Backend-Frontend Integration. |
+| Evelina Naumovich | UI/UX, ml, backend, databases                            | Frontend, Backend                                                                                  |
+| Gustavo Londono   | Networking, security, databases, webservers, backend     | Backend, Networking, Security, Frontend                                                            |
+| Joe Staller       | Security, Networking, ML / DL, Databases, Backend, React | Networking, Security, Backend                                                                      |
 
 ### 3.3 Logistics
 - **Gustavo Londono** : Liaison between the team and client. Reports current status updates from weekly standup meetings.
@@ -98,7 +98,7 @@ We will use GitHub CoPilot and ChatGPT to assist in development. To maintain cod
 By signing below, each team member agrees to uphold this team charter (add names as separate commits):
 - [Gustavo Londono] , [Date]
 - [Joe Staller], [10-01-2025]
-- [Aaron Guo] , [Date]
+- [Aaron Guo] , [10-01-2025]
 - [Evelina Naumovich] , [Date]
 
 ## 10. Charter Review and Updates
