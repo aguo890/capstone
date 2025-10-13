@@ -36,3 +36,36 @@ CREATE TABLE lab(
     PRIMARY KEY (lab_section)
 );
 """)
+
+mycursor.execute("""
+DROP TABLE IF EXISTS session;
+CREATE TABLE session(
+    session_num int(1),
+    lab_section varchar(50), 
+    student_email varchar(50), 
+    proctor_id int(1), 
+    device_id int(1),
+    date varchar(50), 
+    PRIMARY KEY (session_num)
+);
+""")
+
+mycursor.execute("""
+DROP TABLE IF EXISTS device;
+CREATE TABLE device( 
+    device_id int(1),
+    MAC_address varchar(50),
+    student_using varchar(50), 
+    PRIMARY KEY (device_id)
+);
+""")
+
+mycursor.execute("""
+DROP TABLE IF EXISTS lab_template;
+CREATE TABLE lab_template( 
+    quiz_test varchar(50),
+    session_id int(1),
+    student_id varchar(50), 
+    PRIMARY KEY (session_id)
+);
+""")
