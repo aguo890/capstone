@@ -98,7 +98,8 @@ for p in proctors:
 devices = [
     ("00:11:22:33:44:55", "alice.smith@example.com"),
     ("66:77:88:99:AA:BB", "bob.jones@example.com"),
-    ("CC:DD:EE:FF:00:11", "carol.taylor@example.com")
+    ("CC:DD:EE:FF:00:11", "carol.taylor@example.com"),
+    ("BB:AA:FF:CC:44:22", "aaron.guo@example.com")
 ]
 
 for device in devices:
@@ -107,7 +108,7 @@ for device in devices:
 
 # Insert labs (must align with proctor and device IDs)
 labs = [
-    ("LabA", 1, "alice.smith@example.com", 1),
+    ("LabA", 1, "alice.smith@example.com", 1)
     ("LabB", 2, "bob.jones@example.com", 2),
     ("LabC", 3, "carol.taylor@example.com", 3)
 ]

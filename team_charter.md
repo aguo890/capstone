@@ -1,4 +1,4 @@
-# Team Charter Template
+lear# Team Charter Template
 Last updated: [ 2025-10-01 ]
 
 ## Team Name: JEGA
