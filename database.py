@@ -1,3 +1,5 @@
+# database.py
+
 import mysql.connector
 import os
 from datetime import datetime
