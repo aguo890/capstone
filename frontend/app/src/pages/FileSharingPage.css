@@ -1,0 +1,79 @@
+/* frontend/app/src/pages/FileSharingPage.css */
+
+.upload-section,
+.file-list-section {
+    margin-top: 30px;
+    padding: 20px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    background-color: #f9f9f9;
+}
+
+.upload-section h3,
+.file-list-section h3 {
+    margin-top: 0;
+}
+
+.upload-section input[type="file"] {
+    margin-right: 15px;
+}
+
+.upload-status {
+    margin-top: 15px;
+    font-style: italic;
+    color: #333;
+}
+
+.error-message {
+    color: #d93025;
+}
+
+/* Styling for the file list table */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+}
+
+th,
+td {
+    padding: 12px 15px;
+    text-align: left;
+    border-bottom: 1px solid #ddd;
+}
+
+th {
+    background-color: #f2f2f2;
+    font-weight: 600;
+}
+
+.download-link {
+    text-decoration: none;
+    color: #007bff;
+    font-weight: bold;
+}
+
+.download-link:hover {
+    text-decoration: underline;
+}
+
+/* Add this to frontend/app/src/pages/FileSharingPage.css */
+
+.download-link {
+    margin-right: 15px;
+    /* Add some space between the links */
+}
+
+.delete-button {
+    background-color: #ff4d4d;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+
+.delete-button:hover {
+    background-color: #d93636;
+}

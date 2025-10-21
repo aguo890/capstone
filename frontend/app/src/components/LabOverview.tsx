@@ -2,11 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { StudentCard, Device } from './StudentCard';
 
-// This is the expected structure of the API response
 interface ApiResponse {
-    devices: [number, string, string][]; // An array of arrays
+    devices: Device[]; // It's an array of Device objects
 }
-
 export const LabOverview = () => {
     const [devices, setDevices] = useState<Device[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -15,21 +13,18 @@ export const LabOverview = () => {
     useEffect(() => {
         const fetchDevices = async () => {
             try {
+                // This part is perfect, no changes needed
                 const response = await fetch('http://127.0.0.1:8000/get_devices');
                 if (!response.ok) {
                     throw new Error(`HTTP Error: ${response.status}`);
                 }
                 const data: ApiResponse = await response.json();
 
-                // The API returns an array of arrays. We need to transform it
-                // into an array of objects for easier use in React.
-                const formattedDevices = data.devices.map(deviceArr => ({
-                    id: deviceArr[0],
-                    macAddress: deviceArr[1],
-                    studentEmail: deviceArr[2],
-                }));
+                // --- THIS IS THE FIX ---
+                // The data is ALREADY in the correct format. No mapping needed!
+                // Just set the state directly from the API response.
+                setDevices(data.devices);
 
-                setDevices(formattedDevices);
             } catch (err: any) {
                 setError(`Failed to fetch devices. Is the backend server running? \n${err.message}`);
             } finally {
@@ -38,7 +33,7 @@ export const LabOverview = () => {
         };
 
         fetchDevices();
-    }, []); // The empty array [] means this effect runs only once when the component mounts
+    }, []);
 
     const totalStudents = 30; // Static class size for the progress bar
     const onlineCount = devices.length;
