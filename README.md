@@ -36,7 +36,7 @@ If you don't see the above, refer to the FAQ or reach out to Gustavo.
 
 ## FAQ
 
-### Why Can't I Connect to The Website?
+### Why can't I connect to the website?
 
 This is likely because your ports are not forwarded for localhost (from the server to your computer). To try and fix this, do the following:
 1. Go to your VSCODE
@@ -53,6 +53,15 @@ Host Gateway
     LocalForward 8000 localhost:8000
 ```
 7. Try to connect again and open the website on your local device
+
+### How can I setup port forwarding without VSCode?
+
+If you are connecting to the server via terminal use the following command:
+```bash
+ssh -L 3001:localhost:3000 -L 8001:localhost:8000 <USERNAME>@161.253.73.112
+```
+
+If you are using something else, google how to enable localhost port-forwarding over SSH
 
 
 
