@@ -7,6 +7,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+import uvicorn
 
 # Import our unified database module
 import database
@@ -125,3 +126,6 @@ def get_devices():
 @app.get("/")
 def read_root():
     return {"message": "Welcome to the Testing Facility API"}
+
+
+uvicorn.run(app, host="0.0.0.0", port=8000)
