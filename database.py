@@ -81,6 +81,19 @@ mycursor.execute("""
     );
 """)
 
+mycursor.execute("DROP TABLE IF EXISTS files;")
+mycursor.execute("""
+    CREATE TABLE files(
+        file_id INT AUTO_INCREMENT,
+        filename VARCHAR(255) NOT NULL,
+        file_path VARCHAR(500) NOT NULL,
+        file_type VARCHAR(100),
+        file_size BIGINT,
+        upload_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (file_id)
+    );
+""")
+
 mycursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
 
 # SAMPLE DATASET

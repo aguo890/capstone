@@ -15,7 +15,7 @@ export const LabOverview = () => {
     useEffect(() => {
         const fetchDevices = async () => {
             try {
-                const response = await fetch('http://127.0.0.1:8000/get_devices');
+                const response = await fetch('http://127.0.0.1:7000/get_devices');
                 if (!response.ok) {
                     throw new Error(`HTTP Error: ${response.status}`);
                 }
