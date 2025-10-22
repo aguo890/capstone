@@ -1,7 +1,7 @@
 # database.py
 
 import mysql.connector
-import os
+from mysql.connector import Error
 from datetime import datetime
 
 mydb = mysql.connector.connect(
@@ -132,27 +132,101 @@ for lab in labs:
     mycursor.execute(
         "INSERT INTO lab (lab_id, device_id, student_email, proctor_id) VALUES (%s, %s, %s, %s)", lab)
 
-# Insert sessions
-sessions = [
-    ("LabA", "alice.smith@example.com", 1, 1, datetime.now()),
-    ("LabB", "bob.jones@example.com", 2, 2, datetime.now()),
-    ("LabC", "carol.taylor@example.com", 3, 3, datetime.now())
-]
+        sessions = [("LabA", "alice.smith@example.com", 1, 1, datetime.now()),("LabB", "bob.jones@example.com", 2, 2, datetime.now()),("LabC", "carol.taylor@example.com", 3, 3, datetime.now())]
+        for i, session in enumerate(sessions, 1): cursor.execute("INSERT INTO session (session_id, lab_id, student_email, proctor_id, device_id, date) VALUES (%s, %s, %s, %s, %s, %s)", (i, *session))
+        
+        lab_templates = [("Quiz1", 1, "alice.smith@example.com"),("Quiz2", 2, "bob.jones@example.com"),("Quiz3", 3, "carol.taylor@example.com")]
+        for lt in lab_templates: cursor.execute("INSERT INTO lab_template (quiz_test, session_id, student_id) VALUES (%s, %s, %s)", lt)
 
-for i, session in enumerate(sessions, 1):
-    mycursor.execute(
-        "INSERT INTO session (session_id, lab_id, student_email, proctor_id, device_id, date) VALUES (%s, %s, %s, %s, %s, %s)",
-        (i, *session))
+        print("Sample data loaded.")
+    else:
+        print("Database already contains data. Skipping sample data insertion.")
 
-# Insert lab templates
-lab_templates = [
-    ("Quiz1", 1, "alice.smith@example.com"),
-    ("Quiz2", 2, "bob.jones@example.com"),
-    ("Quiz3", 3, "carol.taylor@example.com")
-]
+    cursor.close()
+    conn.close()
 
-for lab_template in lab_templates:
-    mycursor.execute(
-        "INSERT INTO lab_template (quiz_test, session_id, student_id) VALUES (%s, %s, %s)", lab_template)
+# --- API Helper Functions ---
 
-mydb.commit()
+def get_all_devices():
+    """Fetches all records from the device table."""
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn: return []
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM device")
+        return cursor.fetchall()
+    except Error as e:
+        print(f"Failed to get devices: {e}")
+        return []
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+def add_file_record(original_filename, stored_filename, file_type, file_size):
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn: return False
+        cursor = conn.cursor()
+        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)"
+        cursor.execute(query, (original_filename, stored_filename, file_type, file_size))
+        # No need for conn.commit() anymore due to autocommit=True
+        return True
+    except Error as e:
+        print(f"Failed to add file record: {e}")
+        return False
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+def get_all_files():
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn: return []
+        cursor = conn.cursor(dictionary=True)
+        query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
+        cursor.execute(query)
+        return cursor.fetchall()
+    except Error as e:
+        print(f"Failed to get files: {e}")
+        return []
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()
+
+
+
+# Add this function to the bottom of your database.py file
+
+def delete_file_record_and_get_filename(file_id: int):
+    """
+    Deletes a file record by its ID and returns the stored_filename for filesystem deletion.
+    Returns: The stored_filename on success, None on failure or if not found.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn: return None
+        cursor = conn.cursor()
+        
+        # First, find the stored filename before deleting the record
+        cursor.execute("SELECT stored_filename FROM shared_files WHERE id = %s", (file_id,))
+        result = cursor.fetchone()
+        
+        if not result:
+            return None # File ID does not exist
+        
+        stored_filename = result[0]
+        
+        # Now, delete the record
+        cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
+        
+        return stored_filename
+    except Error as e:
+        print(f"Failed to delete file record (ID: {file_id}): {e}")
+        return None
+    finally:
+        if cursor: cursor.close()
+        if conn and conn.is_connected(): conn.close()

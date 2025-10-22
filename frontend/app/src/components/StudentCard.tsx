@@ -14,7 +14,13 @@ interface StudentCardProps {
 }
 
 export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) => {
-    const name = device.studentEmail
+    // const emailPrefix = (device.studentEmail || 'unknown.user@example.com').split('@')[0];
+
+    // const name = emailPrefix
+    //     .replace('.', ' ')
+    //     .replace(/(^\w|\s\w)/g, m => m.toUpperCase());
+
+    const name = (device.studentEmail || '') // Use empty string as a fallback
         .split('@')[0]
         .replace('.', ' ')
         .replace(/(^\w|\s\w)/g, m => m.toUpperCase());
