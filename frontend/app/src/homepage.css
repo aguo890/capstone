@@ -225,12 +225,15 @@ body {
 
 
 /* --- Instructor Lab Overview Styles --- */
+/* --- Instructor Lab Overview Styles --- */
 
 /* Summary Bar */
 .lab-summary {
     display: flex;
-    justify-content: space-between;
+    /* justify-content: space-between; <-- REMOVE this */
     align-items: center;
+    gap: 20px;
+    /* ADD this for spacing between text and bar */
     margin: 25px 0;
     padding: 20px;
     background-color: #f8f9fa;
@@ -241,15 +244,25 @@ body {
 .stats-text {
     font-size: 1.1rem;
     color: var(--text-dark);
+    white-space: nowrap;
+    /* ADD this: Prevents the text from wrapping */
+    flex-shrink: 0;
+    /* ADD this: Ensures the text doesn't get squished */
 }
 
-.progress-bar-container {
-    width: 200px;
+.lab-summary .progress-bar-container {
+    justify-content: center;
+    flex-grow: 1;
     height: 10px;
     background-color: #e9ecef;
     border-radius: 5px;
     overflow: hidden;
+    margin-bottom: unset;
+    /* This rule is now more specific and will not inherit the unwanted margin */
 }
+
+/* The rest of your styles (.progress-bar-fill, .student-grid, etc.) remain unchanged */
+
 
 .progress-bar-fill {
     height: 100%;

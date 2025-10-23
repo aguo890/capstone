@@ -18,12 +18,15 @@ os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 app = FastAPI()
 
 # --- Middleware (CORS) ---
-origins = [ "http://localhost:3000" ]
+origins = ["http://localhost:3000"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins, allow_credentials=True,
-    allow_methods=["*"], allow_headers=["*"],
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
+
 
 # --- Application Startup Event ---
 @app.on_event("startup")
@@ -31,6 +34,7 @@ def on_startup():
     # This single function handles all table creation and initial data loading safely.
     database.initialize_database()
     print("FastAPI application started and database initialization complete.")
+
 
 # --- File Sharing API Endpoints ---
 @app.post("/api/upload")
@@ -42,7 +46,7 @@ async def upload_file(file: UploadFile = File(...)):
     try:
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-        
+
         file_size = os.path.getsize(file_path)
         success = database.add_file_record(
             original_filename=file.filename,
@@ -52,19 +56,27 @@ async def upload_file(file: UploadFile = File(...)):
         )
 
         if not success:
-            raise HTTPException(status_code=500, detail="Failed to write file metadata to database.")
+            raise HTTPException(
+                status_code=500, detail="Failed to write file metadata to database."
+            )
 
-        return JSONResponse(status_code=201, content={ "message": "File uploaded", "stored_filename": stored_filename })
+        return JSONResponse(
+            status_code=201,
+            content={"message": "File uploaded", "stored_filename": stored_filename},
+        )
     except Exception as e:
         if os.path.exists(file_path):
             os.remove(file_path)
         raise HTTPException(status_code=500, detail=f"An error occurred: {str(e)}")
 
+
 @app.get("/api/files")
 def list_files():
     files = database.get_all_shared_files()
     if files is None:
-        raise HTTPException(status_code=500, detail="Could not fetch files from database.")
+        raise HTTPException(
+            status_code=500, detail="Could not fetch files from database."
+        )
     return files
 
 
@@ -75,33 +87,40 @@ def delete_file(file_id: int):
     """
     # Step 1: Delete from database and get the unique filename
     stored_filename = database.delete_file_record_and_get_filename(file_id)
-    
+
     # Handle case where the file ID doesn't exist in the database
     if not stored_filename:
         raise HTTPException(status_code=404, detail="File not found.")
-        
+
     # Step 2: Delete the actual file from the filesystem
     file_path = os.path.join(UPLOAD_DIRECTORY, stored_filename)
-    
+
     if os.path.exists(file_path):
         try:
             os.remove(file_path)
         except OSError as e:
             # If deletion fails, we raise an error. The DB record is already gone.
             print(f"Error removing file from disk: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to remove file from disk: {e}")
+            raise HTTPException(
+                status_code=500, detail=f"Failed to remove file from disk: {e}"
+            )
     else:
         # This is a warning case: the DB record existed but the file didn't.
         # We proceed with success, but log it server-side.
-        print(f"Warning: File '{stored_filename}' was not found on disk but its DB record was deleted.")
+        print(
+            f"Warning: File '{stored_filename}' was not found on disk but its DB record was deleted."
+        )
 
-    return JSONResponse(status_code=200, content={"message": "File deleted successfully."})
+    return JSONResponse(
+        status_code=200, content={"message": "File deleted successfully."}
+    )
 
 
 # Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
 # --- Original Endpoints (Now correctly implemented) ---
+
 
 @app.get("/get_devices")
 def get_devices():
@@ -112,15 +131,18 @@ def get_devices():
     # Transform the list to match the frontend's camelCase expectation.
     formatted_devices = []
     for device in devices_from_db:
-        formatted_devices.append({
-            "id": device['device_id'],
-            "macAddress": device['MAC_address'],
-            "studentEmail": device['student_using']
-        })
+        formatted_devices.append(
+            {
+                "id": device["device_id"],
+                "macAddress": device["MAC_address"],
+                "studentEmail": device["student_using"],
+            }
+        )
     # --- END OF FIX ---
 
     # Return the newly formatted list inside the "devices" key
     return {"devices": formatted_devices}
+
 
 # Root endpoint
 @app.get("/")
