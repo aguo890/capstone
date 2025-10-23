@@ -10,25 +10,26 @@ If you see something other than this, you can simply connect to the frontend/bac
 
 ## How to use (Initial Setup):
 
-1. Make sure you are in the same directory as the `docker-compose.yml` file (you can check by running the following command in your terminal)
+1. Make sure you are in the same directory as the `docker-compose.yml` and `Makefile` files (you can check by running the following command in your terminal)
 ```bash
 ls
 ```
 
-You should see a list of files, and among those: `docker-compose.yml`
+You should see a list of files, and among those: `docker-compose.yml` and `Makefile`
+
 2. If this is the first time you are setting up the environment run the following (otherwise, continue to step 3)
 ```bash
-docker-compose build --no-cache
+make build
 ```
 3. Now, bring up the containers
 ```bash
-docker-compose up -d
+make run
 ```
 You should see something like the following:
 ```bash
-✔ Network senior-design-jega_default  Created                                                                                          0.1s 
-✔ Container fastapi-backend           Started                                                                                          0.3s 
-✔ Container react-frontend            Started  
+✔ Network USERNAME_default                     Created
+✔ Container USERNAME-fastapi-backend           Started
+✔ Container USERNAME-react-frontend            Started
 ```
 If you don't see the above, refer to the FAQ or reach out to Gustavo.
 

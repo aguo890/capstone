@@ -1,17 +1,18 @@
 .PHONY: build
 build:
 	@echo "Building app" && \
-	docker-compose build --no-cache
+	docker-compose -p ${USER} build --no-cache
 
 .PHONY: run
 run:
 	@echo "Running app" && \
-	docker-compose up -d
+	docker-compose -p ${USER} up -d backend frontend
 
 .PHONY: stop
 stop:
 	@echo "Stopping app" && \
-	docker-compose down
+	docker-compose -p ${USER} down
 
 .PHONY: all
 all: build run
+
