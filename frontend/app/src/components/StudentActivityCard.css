@@ -1,0 +1,190 @@
+/* --- Student Activity Card --- */
+.student-card {
+    /* Using styles from your .content-card for consistency */
+    background-color: #ffffff;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    /* Consistent with .content-card */
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    /* Matching subtle shadow */
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.student-card:hover {
+    /* Matching hover effect from your existing cards */
+    transform: translateY(-5px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.card-screenshot {
+    position: relative;
+}
+
+.card-screenshot img {
+    width: 100%;
+    display: block;
+    aspect-ratio: 16 / 9;
+    /* Modern way to handle responsive images */
+    background-color: var(--main-bg);
+    /* Use main bg color for placeholder */
+}
+
+/* --- Style Changes for .risk-badge --- */
+.risk-badge {
+    /* REMOVE absolute positioning properties */
+    /* position: absolute; */
+    /* top: 12px; */
+    /* right: 12px; */
+
+    /* ADD styles for an inline tag */
+    display: inline-block;
+    /* Allows padding and margins */
+    width: fit-content;
+    /* Badge is only as wide as its content */
+    margin-bottom: 16px;
+    /* Space between the badge and the student's name */
+
+    /* Keep the core visual styles */
+    padding: 5px 14px;
+    border-radius: 6px;
+    /* A slightly more standard radius for a tag */
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: white;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+
+    /* We can remove these as they aren't needed outside the image */
+    /* border: 1px solid rgba(255, 255, 255, 0.3); */
+    /* backdrop-filter: blur(4px); */
+}
+
+/* Color-coded risk levels can remain the same */
+.risk-low {
+    background-color: #2ecc71;
+    color: white;
+}
+
+.risk-medium {
+    background-color: #f1c40f;
+    color: var(--text-dark);
+}
+
+/* Use dark text on yellow for readability */
+.risk-high {
+    background-color: #e67e22;
+    color: white;
+}
+
+.risk-critical {
+    background-color: #dc3545;
+    color: white;
+}
+
+/* ------------------------------------------------ */
+/* --- ALL OTHER STYLES IN THIS FILE ARE THE SAME --- */
+/* .student-card, .card-info, .card-actions, etc.   */
+/* do not need to be changed.                       */
+/* ------------------------------------------------ */
+/* Your existing danger red */
+
+.card-info {
+    padding: 20px;
+    flex-grow: 1;
+}
+
+.card-info h3 {
+    margin: 0 0 4px 0;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.computer-name {
+    margin: 0 0 16px 0;
+    font-size: 0.9rem;
+    color: #6c757d;
+    /* Consistent muted text color */
+}
+
+.current-activity {
+    font-size: 0.9rem;
+    word-break: break-all;
+    margin-bottom: 16px;
+}
+
+.current-activity span {
+    font-weight: 600;
+    display: block;
+    color: #555;
+    margin-bottom: 4px;
+}
+
+.current-activity a {
+    color: var(--accent-color);
+    /* Use accent color for links */
+    text-decoration: none;
+}
+
+.current-activity a:hover {
+    text-decoration: underline;
+}
+
+.last-updated {
+    font-size: 0.8rem;
+    color: #999;
+    font-style: italic;
+}
+
+.card-actions {
+    display: flex;
+    gap: 8px;
+    /* Modern way to space flex items */
+    padding: 0 20px 20px;
+    border-top: 1px solid #e9ecef;
+    padding-top: 16px;
+    margin-top: 16px;
+}
+
+/* Updated buttons to be less prominent inside the card (ghost/outline style) */
+.action-btn {
+    border: 1px solid #adb5bd;
+    background-color: transparent;
+    color: #495057;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 500;
+    flex-grow: 1;
+    /* Makes buttons fill the space */
+    text-align: center;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.action-btn:hover {
+    background-color: #f8f9fa;
+}
+
+/* Themed buttons */
+.action-btn.action-warn {
+    border-color: #f1c40f;
+    color: #f1c40f;
+}
+
+.action-btn.action-warn:hover {
+    background-color: #f1c40f;
+    color: var(--text-dark);
+}
+
+.action-btn.action-danger {
+    border-color: #dc3545;
+    color: #dc3545;
+}
+
+.action-btn.action-danger:hover {
+    background-color: #dc3545;
+    color: white;
+}

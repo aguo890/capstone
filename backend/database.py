@@ -138,7 +138,11 @@ def initialize_database():
             ("00:11:22:33:44:55", "alice.smith@example.com"),
             ("66:77:88:99:AA:BB", "bob.jones@example.com"),
             ("CC:DD:EE:FF:00:11", "carol.taylor@example.com"),
+            # --- NEW DUMMY DATA ---
+            ("1A:2B:3C:4D:5E:6F", "diana.miller@example.com"),  # <-- ADD THIS LINE
+            ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"),  # <-- ADD THIS LINE
         ]
+
         for d in devices:
             cursor.execute(
                 "INSERT INTO device (MAC_address, student_using) VALUES (%s, %s)", d

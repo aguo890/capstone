@@ -1,0 +1,16 @@
+.student-grid {
+    display: grid;
+    /* This creates a responsive grid. 
+     * It fits as many columns of at least 340px as it can.
+     */
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    /* Using 20px gap to match your other student-grid */
+    gap: 20px;
+    margin-top: 24px;
+}
+
+.activity-controls {
+    /* Styles for the future filter bar */
+    padding: 16px 0;
+    /* You could add flexbox here later to align filter buttons */
+}
