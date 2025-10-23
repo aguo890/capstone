@@ -1,16 +1,21 @@
-.student-grid {
+/* --- Styles for the Student Activity Page --- */
+
+/* VVV --- THIS IS THE FIX --- VVV */
+.activity-grid {
+    /* Changed from .student-grid */
+    /* ^^^ ----------------------- ^^^ */
     display: grid;
-    /* This creates a responsive grid. 
+    /* 
+     * This creates a responsive grid for the larger activity cards. 
      * It fits as many columns of at least 340px as it can.
      */
     grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-    /* Using 20px gap to match your other student-grid */
-    gap: 20px;
+    gap: 24px;
+    /* A slightly larger gap for the larger cards */
     margin-top: 24px;
 }
 
 .activity-controls {
     /* Styles for the future filter bar */
     padding: 16px 0;
-    /* You could add flexbox here later to align filter buttons */
 }

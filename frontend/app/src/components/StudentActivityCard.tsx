@@ -1,50 +1,58 @@
 import React from 'react';
-import './StudentActivityCard.css';
+import './StudentActivityCard.css'; // This now imports the correctly named CSS
 
-// Reuse or import the StudentData interface
-interface StudentData {
+export interface Student {
     id: number;
     name: string;
-    computerName: string;
-    screenshotUrl: string;
-    currentUrl: string;
-    riskLevel: 'Low' | 'Medium' | 'High' | 'Critical';
-    lastUpdated: string;
+    computer_name: string;
+    risk_level: 'Low' | 'Medium' | 'High' | 'Critical';
+    current_browsed_url: string;
+    last_screenshot_url: string;
 }
 
 interface StudentActivityCardProps {
-    student: StudentData;
+    student: Student;
 }
-// ... imports and interfaces remain the same
 
 export const StudentActivityCard: React.FC<StudentActivityCardProps> = ({ student }) => {
-    const getRiskClass = (level: string) => `risk-badge risk-${level.toLowerCase()}`;
+
+    // This helper function now only returns the modifier class for colors
+    const getRiskClass = (level: string) => {
+        return `risk-${level.toLowerCase()}`;
+    };
 
     return (
-        <div className="student-card">
-            <div className="card-screenshot">
-                {/* The risk badge is NO LONGER here */}
-                <img src={student.screenshotUrl} alt={`Screenshot of ${student.name}'s screen`} />
-            </div>
-            <div className="card-info">
-                {/* MOVED: The risk badge is now the first item here */}
-                <div className={getRiskClass(student.riskLevel)}>{student.riskLevel} Risk</div>
-
-                <h3>{student.name}</h3>
-                <p className="computer-name">{student.computerName}</p>
-                <div className="current-activity">
-                    <span>Active URL:</span>
-                    <a href={student.currentUrl} target="_blank" rel="noopener noreferrer">
-                        {student.currentUrl}
-                    </a>
+        <div className="activity-card">
+            <img
+                src={student.last_screenshot_url}
+                alt={`Screenshot of ${student.name}'s screen`}
+                className="activity-card__screenshot"
+            />
+            {/* The risk class is applied here for the top border color */}
+            <div className={`activity-card__info-container`}>
+                <div className="activity-card__details">
+                    <div>
+                        <div className="activity-card__name">{student.name}</div>
+                        <div className="activity-card__computer">{student.computer_name}</div>
+                    </div>
+                    {/* The risk class is applied here for the badge background/text color */}
+                    <div className={`activity-card__risk-badge ${getRiskClass(student.risk_level)}`}>
+                        {student.risk_level}
+                    </div>
                 </div>
-                <small className="last-updated">{student.lastUpdated}</small>
             </div>
-            <div className="card-actions">
-                {/* ... action buttons remain unchanged */}
-                <button className="action-btn">View Details</button>
-                <button className="action-btn action-warn">Send Message</button>
-                <button className="action-btn action-danger">Lock Screen</button>
+
+            <div className="activity-card__url-container">
+                <i className="fa-solid fa-globe"></i>
+                <a
+                    href={student.current_browsed_url}
+                    className="activity-card__url"
+                    title={student.current_browsed_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                >
+                    {student.current_browsed_url}
+                </a>
             </div>
         </div>
     );

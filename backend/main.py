@@ -1,4 +1,7 @@
 # main.py
+from dotenv import load_dotenv
+
+load_dotenv()  # This line reads the .env file and loads the variables
 
 import os
 import uuid
@@ -116,6 +119,23 @@ def delete_file(file_id: int):
     )
 
 
+# --- Student Activity API Endpoint ---
+@app.get("/api/activity/students")
+def get_student_activity():
+    """
+    Provides the data for the live student activity dashboard.
+    Fetches only students who are currently marked as 'online'.
+    """
+    online_students = database.get_online_students()
+
+    # Unlike the /get_devices endpoint, we don't need to rename the keys.
+    # The frontend component has already been updated to expect the snake_case
+    # names directly from the database (e.g., computer_name, risk_level).
+    # FastAPI will automatically convert the list of dictionaries to a JSON array.
+
+    return online_students
+
+
 # Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
@@ -124,11 +144,10 @@ app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downl
 
 @app.get("/get_devices")
 def get_devices():
-    """Fetches and formats all devices for the frontend."""
-    devices_from_db = database.get_all_devices()
+    """Fetches and formats all devices with their online status for the frontend."""
+    # Call the new, more powerful database function
+    devices_from_db = database.get_all_devices_with_status()
 
-    # --- THIS IS THE FIX ---
-    # Transform the list to match the frontend's camelCase expectation.
     formatted_devices = []
     for device in devices_from_db:
         formatted_devices.append(
@@ -136,11 +155,10 @@ def get_devices():
                 "id": device["device_id"],
                 "macAddress": device["MAC_address"],
                 "studentEmail": device["student_using"],
+                "is_online": device["is_online"],  # <-- ADD THIS NEW FIELD
             }
         )
-    # --- END OF FIX ---
 
-    # Return the newly formatted list inside the "devices" key
     return {"devices": formatted_devices}
 
 

@@ -242,7 +242,7 @@ body {
 }
 
 .stats-text {
-    font-size: 1.1rem;
+    font-size: 1rem;
     color: var(--text-dark);
     white-space: nowrap;
     /* ADD this: Prevents the text from wrapping */

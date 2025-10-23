@@ -1,54 +1,66 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios'; // Make sure axios is imported
 import { StudentActivityCard } from '../components/StudentActivityCard';
-import './StudentActivityPage.css'; // New CSS file for the page layout
+import './StudentActivityPage.css';
 
-// A TypeScript interface to define the shape of our student data
-interface StudentData {
+// TypeScript interface for the student data from the API
+interface Student {
     id: number;
     name: string;
-    computerName: string;
-    screenshotUrl: string;
-    currentUrl: string;
-    riskLevel: 'Low' | 'Medium' | 'High' | 'Critical';
-    lastUpdated: string;
+    computer_name: string; // Snake_case from the database
+    risk_level: 'Low' | 'Medium' | 'High' | 'Critical';
+    current_browsed_url: string;
+    last_screenshot_url: string;
+    // last_seen is available from the API but not used in the card, which is fine
 }
-// This snippet is inside StudentActivityPage.tsx
-
-// VVV --- UPDATE THIS ARRAY --- VVV
-const mockStudentData: StudentData[] = [
-    {
-        id: 1, name: 'Alice Smith', computerName: 'LAB-PC-01', screenshotUrl: 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=Activity+Looks+OK', currentUrl: 'https://www.university.edu/testing-portal', riskLevel: 'Low', lastUpdated: 'Updated 5s ago'
-    }, // <-- CHANGED name to 'Alice Smith'
-    {
-        id: 2, name: 'Bob Jones', computerName: 'LAB-PC-02', screenshotUrl: 'https://via.placeholder.com/400x225.png/DC143C/FFFFFF?text=CRITICAL:+Social+Media', currentUrl: 'https://www.social-network.com/feed', riskLevel: 'Critical', lastUpdated: 'Updated 8s ago'
-    }, // <-- CHANGED name to 'Bob Jones'
-    {
-        id: 3, name: 'Carol Taylor', computerName: 'LAB-PC-03', screenshotUrl: 'https://via.placeholder.com/400x225.png/FFD700/000000?text=MEDIUM:+News+Site', currentUrl: 'https://www.news-website.com/article', riskLevel: 'Medium', lastUpdated: 'Updated 2s ago'
-    }, // <-- CHANGED name to 'Carol Taylor'
-    {
-        id: 4, name: 'Diana Miller', computerName: 'LAB-PC-04', screenshotUrl: 'https://via.placeholder.com/400x225.png/FF8C00/FFFFFF?text=HIGH:+Stack+Overflow', currentUrl: 'https://stackoverflow.com/questions/ask', riskLevel: 'High', lastUpdated: 'Updated 15s ago'
-    }, // <-- Name is already consistent
-    {
-        id: 5, name: 'Ethan Jones', computerName: 'LAB-PC-05', screenshotUrl: 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=OK:+Testing+Portal', currentUrl: 'https://www.university.edu/testing-portal/section-2', riskLevel: 'Low', lastUpdated: 'Updated 4s ago'
-    }, // <-- Name is already consistent
-];
-// ^^^ ----------------------- ^^^
 
 export const StudentActivityPage = () => {
+    // State to hold the list of online students
+    const [students, setStudents] = useState<Student[]>([]);
+    // State to manage loading UI
+    const [loading, setLoading] = useState<boolean>(true);
+    // State to handle any errors during the fetch
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        // Function to fetch data from the backend
+        const fetchStudentActivity = async () => {
+            try {
+                // The API endpoint we defined in main.py
+                const response = await axios.get<Student[]>('http://127.0.0.1:8000/api/activity/students');
+                setStudents(response.data); // Set the state with the fetched data
+            } catch (err) {
+                console.error("Failed to fetch student activity:", err);
+                setError("Could not load student data. Please ensure the backend server is running and accessible.");
+            } finally {
+                setLoading(false); // Stop loading, whether successful or not
+            }
+        };
+
+        fetchStudentActivity();
+    }, []); // The empty array [] ensures this effect runs only once on component mount
+
     return (
         <div className="content-card">
             <h1>Student Activity Dashboard</h1>
             <p>Live monitoring of student screens and application usage.</p>
+            <div className="activity-controls">{/* Future filters */}</div>
 
-            {/* Future: Add controls for sorting and filtering here */}
-            <div className="activity-controls">
-                {/* Placeholder for future filter buttons, e.g., "Show High Risk Only" */}
-            </div>
+            {/* --- Conditional Rendering Logic --- */}
+            <div className="activity-grid">
+                {loading && <p>Loading student activity...</p>}
 
-            <div className="student-grid">
-                {mockStudentData.map((student) => (
-                    <StudentActivityCard key={student.id} student={student} />
-                ))}
+                {error && <p style={{ color: 'red' }}>{error}</p>}
+
+                {!loading && !error && students.length === 0 && (
+                    <p>No students are currently online.</p>
+                )}
+
+                {!loading && !error && students.length > 0 && (
+                    students.map((student) => (
+                        <StudentActivityCard key={student.id} student={student} />
+                    ))
+                )}
             </div>
         </div>
     );

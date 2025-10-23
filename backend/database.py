@@ -68,20 +68,23 @@ def initialize_database():
         );
     """
     )
+    # Create devices table
     cursor.execute(
-        """ 
-        CREATE TABLE IF NOT EXISTS device( 
-            device_id int AUTO_INCREMENT, MAC_address varchar(50),
-            student_using varchar(50), PRIMARY KEY (device_id)
+        """
+        CREATE TABLE IF NOT EXISTS devices (
+            device_id INT AUTO_INCREMENT PRIMARY KEY,
+            MAC_address VARCHAR(17) NOT NULL UNIQUE,
+            student_using VARCHAR(255)
         );
-    """
+        """
     )
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS lab(
             lab_id varchar(50), device_id int, student_email varchar(50), 
             proctor_id int, PRIMARY KEY (lab_id),
-            CONSTRAINT fk_lab_device FOREIGN KEY (device_id) REFERENCES device(device_id),
+            CONSTRAINT fk_lab_device FOREIGN KEY (device_id) REFERENCES devices(device_id),
             CONSTRAINT fk_lab_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id)
         );
     """
@@ -94,7 +97,7 @@ def initialize_database():
             PRIMARY KEY (session_id),
             CONSTRAINT fk_session_lab FOREIGN KEY (lab_id) REFERENCES lab(lab_id),
             CONSTRAINT fk_session_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id),
-            CONSTRAINT fk_session_device FOREIGN KEY (device_id) REFERENCES device(device_id)
+            CONSTRAINT fk_session_device FOREIGN KEY (device_id) REFERENCES devices(device_id)
         );
     """
     )
@@ -116,6 +119,20 @@ def initialize_database():
         );
     """
     )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS students (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(100) NOT NULL,
+            computer_name VARCHAR(50) NOT NULL,
+            is_online BOOLEAN DEFAULT FALSE,
+            last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            risk_level ENUM('Low', 'Medium', 'High', 'Critical') DEFAULT 'Low',
+            current_browsed_url VARCHAR(2048) DEFAULT '',
+            last_screenshot_url VARCHAR(2048) DEFAULT ''
+        );
+    """
+    )
 
     cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
 
@@ -123,6 +140,17 @@ def initialize_database():
     if cursor.fetchone()[0] == 0:
         # ... (All your sample data insertion logic remains the same)
         print("Tables are empty. Populating with sample data...")
+
+        cursor.execute(
+            """
+            INSERT INTO students (name, computer_name, is_online, risk_level, current_browsed_url, last_screenshot_url) VALUES
+            ('Alice Smith', 'LAB-PC-01', TRUE, 'Low', 'https://www.university.edu/testing-portal', 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=Activity+Looks+OK'),
+            ('Bob Jones', 'LAB-PC-02', TRUE, 'Critical', 'https://www.social-network.com/feed', 'https://via.placeholder.com/400x225.png/DC143C/FFFFFF?text=CRITICAL:+Social+Media'),
+            ('Carol Taylor', 'LAB-PC-03', FALSE, 'Medium', 'https://www.news-website.com/article', 'https://via.placeholder.com/400x225.png/FFD700/000000?text=MEDIUM:+News+Site'),
+            ('Diana Miller', 'LAB-PC-04', TRUE, 'High', 'https://stackoverflow.com/questions/ask', 'https://via.placeholder.com/400x225.png/FF8C00/FFFFFF?text=HIGH:+Stack+Overflow'),
+            ('Ethan Jones', 'LAB-PC-05', FALSE, 'Low', 'https://www.university.edu/testing-portal/section-2', 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=OK:+Testing+Portal');
+        """
+        )
         proctors = [
             ("pass123", "Alice", "Smith", "LabA", "alice.smith@example.com"),
             ("pass234", "Bob", "Jones", "LabB", "bob.jones@example.com"),
@@ -143,9 +171,10 @@ def initialize_database():
             ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"),  # <-- ADD THIS LINE
         ]
 
-        for d in devices:
+        for device in devices:
             cursor.execute(
-                "INSERT INTO device (MAC_address, student_using) VALUES (%s, %s)", d
+                "INSERT INTO devices (MAC_address, student_using) VALUES (%s, %s)",
+                device,
             )
 
         labs = [
@@ -190,26 +219,28 @@ def initialize_database():
 
 
 # --- API Helper Functions ---
-
-
-def get_all_devices():
-    """Fetches all records from the device table."""
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return []
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM device")
-        return cursor.fetchall()
-    except Error as e:
-        print(f"Failed to get devices: {e}")
+def get_all_devices_with_status():
+    """
+    Fetches all devices and joins them with student data to get their live online status.
+    """
+    db = get_db_connection()
+    if not db:
         return []
-    finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
+    cursor = db.cursor(dictionary=True)
+    query = """
+        SELECT 
+            d.device_id, 
+            d.MAC_address, 
+            d.student_using,
+            COALESCE(s.is_online, FALSE) AS is_online
+        FROM devices d
+        LEFT JOIN students s ON s.name LIKE CONCAT(REPLACE(SUBSTRING_INDEX(d.student_using, '@', 1), '.', ' '), '%')
+    """
+    cursor.execute(query)
+    devices = cursor.fetchall()
+    cursor.close()
+    db.close()
+    return devices
 
 
 def add_file_record(original_filename, stored_filename, file_type, file_size):
@@ -256,6 +287,61 @@ def get_all_shared_files():
 
 
 # Add this function to the bottom of your database.py file
+
+
+def get_online_students():
+    """
+    Fetches all records from the students table where the is_online flag is TRUE.
+    This directly powers the Student Activity dashboard.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            return []
+        # dictionary=True is essential for easy conversion to JSON
+        cursor = conn.cursor(dictionary=True)
+        # The key of this query is the WHERE clause
+        query = "SELECT * FROM students WHERE is_online = TRUE"
+        cursor.execute(query)
+        return cursor.fetchall()
+    except Error as e:
+        print(f"Failed to get online students: {e}")
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+def get_all_devices_with_status():
+    """
+    Fetches all devices and joins them with student data to get their live online status.
+    This function will replace the old get_all_devices().
+    """
+    db = get_db_connection()
+    cursor = db.cursor(dictionary=True)
+
+    # This LEFT JOIN query is the core of the solution. It gets all devices
+    # and includes the 'is_online' status from the students table if a match is found.
+    # COALESCE ensures that if a student doesn't exist for a device, it defaults to FALSE (offline).
+    # NOTE: The join condition assumes the student's name can be derived from the email.
+    query = """
+        SELECT 
+            d.device_id, 
+            d.MAC_address, 
+            d.student_using,
+            COALESCE(s.is_online, FALSE) AS is_online
+        FROM devices d
+        LEFT JOIN students s ON s.name LIKE CONCAT(REPLACE(SUBSTRING_INDEX(d.student_using, '@', 1), '.', ' '), '%')
+    """
+
+    cursor.execute(query)
+    devices = cursor.fetchall()
+    cursor.close()
+    db.close()
+    return devices
 
 
 def delete_file_record_and_get_filename(file_id: int):
