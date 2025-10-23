@@ -62,7 +62,7 @@ async def upload_file(file: UploadFile = File(...)):
 
 @app.get("/api/files")
 def list_files():
-    files = database.get_all_files()
+    files = database.get_all_shared_files()
     if files is None:
         raise HTTPException(status_code=500, detail="Could not fetch files from database.")
     return files

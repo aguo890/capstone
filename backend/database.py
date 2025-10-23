@@ -163,7 +163,7 @@ def add_file_record(original_filename, stored_filename, file_type, file_size):
         if cursor: cursor.close()
         if conn and conn.is_connected(): conn.close()
 
-def get_all_files():
+def get_all_shared_files():
     conn, cursor = None, None
     try:
         conn = get_db_connection()
