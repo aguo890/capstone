@@ -72,6 +72,9 @@ def default_tokenize(cmd: str) -> str:
     prog = alias.get(prog, prog)
     return prog
 
+# Restrict a command sequence to only the most recent 'max_len' entries.
+# If 'max_len' is None or non-positive, the full sequence is returned.
+# Otherwise, this returns the last 'max_len' tokens in chronological order.
 def window_sequence(seq: List[str], max_len: Optional[int]) -> List[str]:
     if max_len is None or max_len <= 0:
         return seq
@@ -98,6 +101,7 @@ class MarkovModel:
             self.trans[a][b] += 1
             self.counts[a] += 1
 
+    # Update transition counts by recording each observed pair (A -> B) in the token sequence.
     def observe_sequence(self, tokens: List[str]) -> None:
         for i in range(len(tokens) - 1):
             a, b = tokens[i], tokens[i + 1]
@@ -180,25 +184,30 @@ class AnomalyScorer:
         # −log10(p), bounded since p_trunc ∈ [0.01, 1.00]
         return -math.log10(p_trunc)
 
+    # Compute weighted anomaly scores for each transition (A -> B) in the token list.
     def sequence_scores(self, tokens: List[str]) -> List[Tuple[str, str, float]]:
-        # Returns list of (A, B, weighted_score) for each transition observed.
         scores = []
         for i in range(len(tokens) - 1):
             a, b = tokens[i], tokens[i + 1]
             if not a or not b:
                 continue
-            p = self.model.prob.get(a, {}).get(b, 0.01)  # unseen -> 0.01
-            base = self._base_score(p)  # in [0,2]
-            cat_b = self.cats.category_of(b)
-            wc = self.cats.weight(cat_b)
-            scores.append((a, b, base * wc))
+            p = self.model.prob.get(a, {}).get(b, 0.01)     # fallback prob if unseen
+            base = self._base_score(p)                      # in [0,2] - rarity-based score
+            cat_b = self.cats.category_of(b)                # get category of target command
+            wc = self.cats.weight(cat_b)                    # category weight multiplier
+            scores.append((a, b, base * wc))                # final weighted score
         return scores
 
     def suspicion_index(self, tokens: List[str]) -> float:
+        # Apply windowing to limit how many recent commands we consider
         toks = window_sequence(tokens, self.cfg.window_n)
+
+        # Compute per-transition scores
         triples = self.sequence_scores(toks)
         if not triples:
             return 0.0
+        
+        # Final score = average weighted transition score
         avg = sum(s for _, _, s in triples) / len(triples)
         return avg
 
@@ -220,11 +229,14 @@ def compute_category_usage_fractions(
     per_cat_users: Dict[str, int] = Counter()
     total_students = len(student_tokens) or 1
     for sid, toks in student_tokens.items():
-        used_categories = set()
+        used_categories = set() 
+        # Track unique categories used by this student
         for t in set(toks):
             used_categories.add(cats.category_of(t))
+        # Increment category counts once per student
         for c in used_categories:
             per_cat_users[c] += 1
+    # Convert counts into fractions of total students
     return {c: per_cat_users[c] / total_students for c in per_cat_users.keys()}
 
 def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, List[str]]) -> None:
