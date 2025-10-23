@@ -1,7 +1,7 @@
 .PHONY: build
 build:
 	@echo "Building app" && \
-	docker-compose build --no-cache 
+	docker-compose build --no-cache
 
 .PHONY: run
 run:
@@ -13,8 +13,5 @@ stop:
 	@echo "Stopping app" && \
 	docker-compose down
 
-
 .PHONY: all
-all:
-	$(MAKE) build
-	$(MAKE) run
+all: build run
