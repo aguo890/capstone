@@ -31,18 +31,15 @@ const API_BASE_URL = 'http://localhost:8000';
 
 export const FileSharingPage = () => {
     // --- State Management ---
-    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]); // MODIFIED: Handle an array of files
     const [files, setFiles] = useState<SharedFile[]>([]);
     const [isDragging, setIsDragging] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-
-    // Using useRef for the axios cancel token source so it persists across re-renders
     const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
-
 
     // --- Data Fetching & Handling ---
     // --- Data Fetching & Handling ---
@@ -67,19 +64,17 @@ export const FileSharingPage = () => {
 
 
     // --- File Selection Handlers ---
-    const handleFileSelected = (uploadedFile: File) => {
-        // Reset progress and cancel token from previous uploads
+    const handleFilesSelected = (uploadedFiles: FileList | null) => {
+        if (!uploadedFiles) return;
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
-        setSelectedFile(uploadedFile);
+        setSelectedFiles(Array.from(uploadedFiles)); // MODIFIED: Convert FileList to array and store
         setError(null);
     };
 
 
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-        if (event.target.files && event.target.files[0]) {
-            handleFileSelected(event.target.files[0]);
-        }
+        handleFilesSelected(event.target.files);
     };
 
 
@@ -97,20 +92,22 @@ export const FileSharingPage = () => {
         e.preventDefault(); e.stopPropagation();
         setIsDragging(false);
         if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-            handleFileSelected(e.dataTransfer.files[0]);
+            handleFilesSelected(e.dataTransfer.files);
         }
     };
 
 
     // --- Upload and Cancel ---
     const handleUpload = async () => {
-        if (!selectedFile) { setError("No file selected."); return; }
-
+        if (selectedFiles.length === 0) { setError("No files selected."); return; }
 
         cancelTokenSourceRef.current = axios.CancelToken.source();
         const formData = new FormData();
-        formData.append('file', selectedFile);
-
+        // MODIFIED: Append all selected files to the form data.
+        // The key 'files' must match the argument name in the FastAPI endpoint.
+        selectedFiles.forEach(file => {
+            formData.append('files', file);
+        });
 
         try {
             await axios.post(`${API_BASE_URL}/api/upload`, formData, {
@@ -121,7 +118,7 @@ export const FileSharingPage = () => {
                     setUploadProgress(percentCompleted);
                 },
             });
-            await fetchFiles(); // Re-fetch file list on success
+            await fetchFiles();
             resetState();
         } catch (error) {
             if (axios.isCancel(error)) {
@@ -140,9 +137,8 @@ export const FileSharingPage = () => {
         resetState();
     };
 
-
     const resetState = () => {
-        setSelectedFile(null);
+        setSelectedFiles([]); // MODIFIED: Reset to empty array
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
         if (fileInputRef.current) { fileInputRef.current.value = ""; }
@@ -186,42 +182,42 @@ export const FileSharingPage = () => {
         <div className="content-card">
             <h1>File Sharing</h1>
 
-
-            {/* NEW Uploader Component */}
             <div className="file-uploader-card">
-                <h3>Upload a File</h3>
+                <h3>Upload Files</h3>
 
-
-                {/* --- 1. Drop Zone & Selected File Display --- */}
-                {!selectedFile ? (
+                {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
+                {selectedFiles.length === 0 ? (
                     <div
                         className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
-                        onDragOver={handleDragOver}
-                        onDragLeave={handleDragLeave}
-                        onDrop={handleDrop}
+                        onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
                     >
                         <FileIcon />
-                        <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose File</u></strong></p>
-                        <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} />
+                        <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
+                        {/* MODIFIED: Added `multiple` attribute */}
+                        <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
                     </div>
                 ) : (
-                    <div className="file-selected-info">
-                        <p>Ready to Upload:</p>
-                        <strong>{selectedFile.name}</strong>
-                        <span>({formatBytes(selectedFile.size)})</span>
+                    // NEW: Display for multiple selected files
+                    <div className="file-selected-info-list">
+                        <h4>Files Ready for Upload:</h4>
+                        <ul>
+                            {selectedFiles.map((file, index) => (
+                                <li key={index}>
+                                    <span>{file.name}</span>
+                                    <span>{formatBytes(file.size)}</span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
 
-
-                {/* --- 2. Information Row --- */}
                 <div className="upload-info">
-                    <span>Supported formats: PDF, TXT, DOCX</span>
-                    <span>Maximum size: 50MB</span>
+                    <span>Supported formats: PDF, TXT, DOCX, etc.</span>
+                    <span>Maximum size: 50MB (per file)</span>
                 </div>
 
-
-                {/* --- 3. Progress Bar & Action Buttons (Conditional) --- */}
-                {selectedFile && (
+                {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
+                {selectedFiles.length > 0 && (
                     <>
                         <div className="progress-bar-container">
                             <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
@@ -229,15 +225,12 @@ export const FileSharingPage = () => {
                         <div className="action-buttons">
                             <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
                             <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
-                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : 'Upload'}
+                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : `Upload ${selectedFiles.length} File(s)`}
                             </button>
                         </div>
                     </>
                 )}
-
-
             </div>
-            {/* End of Uploader Component */}
 
 
 

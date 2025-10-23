@@ -10,7 +10,7 @@ DB_CONFIG = {
     "user": os.getenv("SQL_USER", "root"),
     "password": os.getenv("SQL_PASS", ""),
     "database": os.getenv("SQL_DB", "testing_facility_database"),
-    "autocommit": True,
+    "autocommit": False,
 }
 
 # Validate configuration
@@ -210,6 +210,8 @@ def initialize_database():
                 lt,
             )
 
+        conn.commit()  # <-- ADD THIS LINE HERE to save the data
+
         print("Sample data loaded.")
     else:
         print("Database already contains data. Skipping sample data insertion.")
@@ -241,29 +243,6 @@ def get_all_devices_with_status():
     cursor.close()
     db.close()
     return devices
-
-
-def add_file_record(original_filename, stored_filename, file_type, file_size):
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return False
-        cursor = conn.cursor()
-        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)"
-        cursor.execute(
-            query, (original_filename, stored_filename, file_type, file_size)
-        )
-        # No need for conn.commit() anymore due to autocommit=True
-        return True
-    except Error as e:
-        print(f"Failed to add file record: {e}")
-        return False
-    finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
 
 
 def get_all_shared_files():
@@ -344,19 +323,57 @@ def get_all_devices_with_status():
     return devices
 
 
-def delete_file_record_and_get_filename(file_id: int):
+# In backend/database.py
+
+
+# REPLACEMENT for add_file_record
+def add_file_record_and_get_id(
+    original_filename, stored_filename, file_type, file_size
+) -> int | None:
     """
-    Deletes a file record by its ID and returns the stored_filename for filesystem deletion.
-    Returns: The stored_filename on success, None on failure or if not found.
+    Adds a file record and returns the new auto-incremented ID for rollback purposes.
+    Returns the new ID on success, None on failure.
     """
-    conn, cursor = None, None
+    conn = None
     try:
         conn = get_db_connection()
-        if not conn:
-            return None
         cursor = conn.cursor()
 
-        # First, find the stored filename before deleting the record
+        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)"
+        cursor.execute(
+            query, (original_filename, stored_filename, file_type, file_size)
+        )
+
+        new_id = cursor.lastrowid  # Get the ID of the row we just inserted
+        conn.commit()  # MODIFIED: Explicitly commit the transaction
+
+        return new_id
+    except Error as e:
+        print(f"Failed to add file record: {e}")
+        if conn:
+            conn.rollback()  # MODIFIED: Rollback changes if an error occurs
+        return None
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
+
+
+# In backend/database.py
+
+
+# FIXED version of your existing delete function
+def delete_file_record_and_get_filename(file_id: int) -> str | None:
+    """
+    Deletes a file record by its ID, commits the change, and returns the stored_filename.
+    Used for the user-initiated DELETE endpoint.
+    """
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)  # Using dictionary=True is often easier
+
+        # First, find the stored filename before deleting
         cursor.execute(
             "SELECT stored_filename FROM shared_files WHERE id = %s", (file_id,)
         )
@@ -365,17 +382,42 @@ def delete_file_record_and_get_filename(file_id: int):
         if not result:
             return None  # File ID does not exist
 
-        stored_filename = result[0]
+        stored_filename = result["stored_filename"]
 
         # Now, delete the record
         cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
+        conn.commit()  # MODIFIED: This is critical to make the deletion permanent!
 
         return stored_filename
     except Error as e:
         print(f"Failed to delete file record (ID: {file_id}): {e}")
+        if conn:
+            conn.rollback()  # Good practice to rollback on error
         return None
     finally:
-        if cursor:
+        if conn and conn.is_connected():
             cursor.close()
+            conn.close()
+
+
+# In backend/database.py
+
+
+# NEW function required for the upload rollback logic
+def delete_file_record(file_id: int):
+    """
+    Deletes a file record by its ID. Used internally for rolling back failed uploads.
+    """
+    conn = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
+        conn.commit()
+    except Error as e:
+        print(f"Error during rollback deletion of file record (ID: {file_id}): {e}")
+        if conn:
+            conn.rollback()
+    finally:
         if conn and conn.is_connected():
             conn.close()
