@@ -41,46 +41,48 @@ def on_startup():
     database.initialize_database()
     print("FastAPI application started and database initialization complete.")
 
-
 # --- Configuration (Best Practice) ---
 # Move constraints to the top to make them easy to change
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
-ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png"}
+
+# Set ALLOWED_EXTENSIONS to None to accept ALL file types.
+# To re-enable validation, replace 'None' with a set of extensions.
+# Example for future use: 
+# ALLOWED_EXTENSIONS = {
+#     ".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png", 
+#     ".tar", ".zip", ".c", ".py", ".java", ".cpp", 
+#     ".cs", ".yml", ".toml", ".json"
+# }
+ALLOWED_EXTENSIONS = None
 
 # --- File Sharing API Endpoints ---
-
 
 @app.post("/api/upload")
 async def upload_files(
     files: List[UploadFile] = File(...),
-    # NEW: Add dependency for file size validation
     content_length: Optional[int] = Header(None),
 ):
     """
-    Handles uploading multiple files. Includes size/type validation and full transactional rollback.
+    Handles uploading multiple files. Includes size validation and full transactional rollback.
+    File type validation is currently disabled but can be re-enabled in the config.
     """
-    # NEW: Validate total upload size early to prevent large uploads from being processed
     if content_length is None:
         raise HTTPException(
             status_code=411, detail="Content-Length header is required."
         )
-    if content_length > MAX_FILE_SIZE_BYTES * len(
-        files
-    ):  # A rough check on the total batch size
+    if content_length > MAX_FILE_SIZE_BYTES * len(files):
         raise HTTPException(
-            status_code=413,  # 413 Payload Too Large
+            status_code=413,
             detail=f"Total upload size exceeds the server limit.",
         )
 
-    saved_file_records = (
-        []
-    )  # MODIFIED: We will store dicts with path and ID for rollback
+    saved_file_records = []
 
     try:
         for file in files:
-            # NEW: Validate file extension
+            # Validate file extension IF the allow-list is configured
             original_ext = os.path.splitext(file.filename)[1].lower()
-            if original_ext not in ALLOWED_EXTENSIONS:
+            if ALLOWED_EXTENSIONS and original_ext not in ALLOWED_EXTENSIONS:
                 raise HTTPException(
                     status_code=400,  # 400 Bad Request
                     detail=f"File extension '{original_ext}' for file '{file.filename}' is not allowed.",
@@ -93,7 +95,7 @@ async def upload_files(
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
 
-            # NEW: Validate individual file size *after* saving (most reliable way)
+            # Validate individual file size *after* saving (most reliable way)
             file_size = os.path.getsize(file_path)
             if file_size > MAX_FILE_SIZE_BYTES:
                 os.remove(file_path)  # Clean up the oversized file immediately
@@ -102,14 +104,11 @@ async def upload_files(
                     detail=f"File '{file.filename}' exceeds the {MAX_FILE_SIZE_BYTES // 1024 // 1024}MB size limit.",
                 )
 
-            # Write to database and get the newly created ID for potential rollback
-            new_file_id = (
-                database.add_file_record_and_get_id(  # Assumes a new DB function
-                    original_filename=file.filename,
-                    stored_filename=stored_filename,
-                    file_type=file.content_type,
-                    file_size=file_size,
-                )
+            new_file_id = database.add_file_record_and_get_id(
+                original_filename=file.filename,
+                stored_filename=stored_filename,
+                file_type=file.content_type,
+                file_size=file_size,
             )
 
             if not new_file_id:
@@ -118,9 +117,7 @@ async def upload_files(
                     detail=f"Failed to write metadata for {file.filename}.",
                 )
 
-            # Add all necessary info for rollback and the final success response
-            saved_file_records.append(
-                {
+            saved_file_records.append({
                     "id": new_file_id,
                     "path": file_path,
                     "original_filename": file.filename,
@@ -128,7 +125,6 @@ async def upload_files(
                 }
             )
 
-        # Create the final content for the JSON response
         final_files_metadata = [
             {"original": rec["original_filename"], "stored": rec["stored_filename"]}
             for rec in saved_file_records
@@ -142,26 +138,18 @@ async def upload_files(
             },
         )
     except Exception as e:
-        # ** THE COMPLETE ROLLBACK **
         for record in saved_file_records:
-            # 1. Delete from filesystem
             if os.path.exists(record["path"]):
                 os.remove(record["path"])
-            # 2. Delete from database
-            database.delete_file_record(
-                record["id"]
-            )  # Assumes a new DB function `delete_file_record`
+            database.delete_file_record(record["id"])
 
-        # Re-raise the exception for FastAPI to handle
         if isinstance(e, HTTPException):
             raise e
         else:
-            # Log the unexpected error for debugging
             print(f"Unexpected error during file upload: {e}")
             raise HTTPException(
                 status_code=500, detail=f"An unexpected error occurred."
             )
-
 
 @app.get("/api/files")
 def list_files():

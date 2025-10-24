@@ -236,3 +236,108 @@
     border-radius: 8px;
     text-align: center;
 }
+
+/* 
+==================================================
+--- NEW: Sleek Selected File List Styles ---
+==================================================
+*/
+
+/* --- The main container for the scrollable list --- */
+.file-selected-info-list {
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    background-color: #f9fafb;
+    /* Matches drop-zone bg */
+    max-height: 200px;
+    /* Crucial for handling many files */
+    overflow-y: auto;
+    /* Enables vertical scrolling */
+    margin-top: 1rem;
+    padding: 0.5rem;
+}
+
+.file-selected-info-list h4 {
+    margin: 0.5rem 0.75rem 1rem;
+    color: #495057;
+    font-weight: 600;
+}
+
+/* --- Removing default list styling --- */
+.file-selected-info-list ul {
+    list-style-type: none;
+    padding: 0;
+    margin: 0;
+}
+
+/* --- Styling for EACH file item in the list --- */
+.file-selected-info-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    margin: 0 0.25rem 0.5rem;
+    /* Add spacing between items */
+    background-color: #fff;
+    border: 1px solid #e9ecef;
+    border-radius: 6px;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.file-selected-info-list li:hover {
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.08);
+    transform: translateY(-2px);
+}
+
+/* Container for filename and size to group them */
+.file-details {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    /* Allow this to take up space */
+    min-width: 0;
+    /* Crucial for text-overflow to work */
+}
+
+/* Styling for the filename */
+.file-details .file-name {
+    font-weight: 500;
+    color: #333;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* Handles very long filenames gracefully */
+}
+
+/* Styling for the file size */
+.file-details .file-size {
+    font-size: 0.8rem;
+    color: #888;
+}
+
+/* --- The remove button --- */
+.remove-file-btn {
+    background: none;
+    border: none;
+    color: #999;
+    font-size: 1.5rem;
+    font-weight: bold;
+    cursor: pointer;
+    padding: 0 0 0 1rem;
+    /* Space it away from the text */
+    line-height: 1;
+    opacity: 0.5;
+    transition: opacity 0.2s ease, color 0.2s ease;
+}
+
+.remove-file-btn:hover {
+    color: #dc3545;
+    /* 'danger' red on hover */
+    opacity: 1;
+}
+
+/* Error message styling within the uploader card */
+.upload-error {
+    margin-bottom: 1rem;
+}

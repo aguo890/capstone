@@ -95,6 +95,11 @@ export const FileSharingPage = () => {
             handleFilesSelected(e.dataTransfer.files);
         }
     };
+    const handleRemoveFile = (fileIndexToRemove: number) => {
+        setSelectedFiles(prevFiles =>
+            prevFiles.filter((_, index) => index !== fileIndexToRemove)
+        );
+    };
 
 
     // --- Upload and Cancel ---
@@ -123,8 +128,14 @@ export const FileSharingPage = () => {
         } catch (error) {
             if (axios.isCancel(error)) {
                 console.log('Upload canceled');
+            } else if (axios.isAxiosError(error) && error.response) {
+                // This is an error from the server (e.g., 4xx or 5xx status)
+                // We extract the 'detail' message from the backend's JSON response.
+                const serverMessage = error.response.data.detail || 'An unknown server error occurred.';
+                setError(serverMessage);
             } else {
-                setError('Upload failed. Please try again.');
+                // This handles network errors, etc., where no response was received.
+                setError('Upload failed. A network error may have occurred.');
             }
         }
     };
@@ -197,14 +208,22 @@ export const FileSharingPage = () => {
                         <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
                     </div>
                 ) : (
-                    // NEW: Display for multiple selected files
                     <div className="file-selected-info-list">
                         <h4>Files Ready for Upload:</h4>
                         <ul>
                             {selectedFiles.map((file, index) => (
                                 <li key={index}>
-                                    <span>{file.name}</span>
-                                    <span>{formatBytes(file.size)}</span>
+                                    <div className="file-details">
+                                        <span className="file-name" title={file.name}>{file.name}</span>
+                                        <span className="file-size">{formatBytes(file.size)}</span>
+                                    </div>
+                                    <button
+                                        onClick={() => handleRemoveFile(index)}
+                                        className="remove-file-btn"
+                                        title="Remove file"
+                                    >
+                                        &times;
+                                    </button>
                                 </li>
                             ))}
                         </ul>
@@ -219,6 +238,8 @@ export const FileSharingPage = () => {
                 {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
                 {selectedFiles.length > 0 && (
                     <>
+                        {/* ADD THIS LINE for displaying upload-specific errors */}
+                        {error && <div className="error-message upload-error">{error}</div>}
                         <div className="progress-bar-container">
                             <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
                         </div>
@@ -239,7 +260,7 @@ export const FileSharingPage = () => {
             <div className="file-list-section">
                 <h3>Currently Shared Files</h3>
                 {isLoading && <p>Loading files...</p>}
-                {error && <p className="error-message">{error}</p>}
+                {/* {error && <p className="error-message">{error}</p>} */}
                 {!isLoading && !error && files.length === 0 && <p>No files have been shared yet.</p>}
                 {files.length > 0 && (
                     <table>
