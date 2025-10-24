@@ -62,7 +62,7 @@ If you are connecting to the server via terminal use the following command:
 ssh -L 3001:localhost:3000 -L 8001:localhost:8000 <USERNAME>@161.253.73.112
 ```
 
-If you are using something else, google how to enable localhost port-forwarding over SSH
+If you are using something else, google how to enable localhost port-forwarding over SSH.
 
 
 
