@@ -1,0 +1,238 @@
+/* --- Card Styles --- */
+.file-uploader-card {
+    background-color: #fff;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    margin-bottom: 2rem;
+}
+
+.file-uploader-card h3 {
+    text-align: center;
+    font-size: 1.5rem;
+    margin-top: 0;
+    margin-bottom: 1.5rem;
+    color: #333;
+}
+
+/* --- Drop Zone Styles --- */
+.drop-zone {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border: 2px dashed #ccc;
+    border-radius: 10px;
+    padding: 2.5rem;
+    text-align: center;
+    color: #888;
+    transition: all 0.3s ease;
+    background-color: #f9fafb;
+}
+
+.drop-zone.drag-active {
+    border-color: #007bff;
+    background-color: #e8f3ff;
+    color: #007bff;
+}
+
+/* Change SVG stroke color when parent is active */
+.drop-zone.drag-active svg {
+    stroke: #007bff;
+}
+
+.file-browse-link {
+    color: #007bff;
+    cursor: pointer;
+}
+
+.file-browse-link:hover {
+    color: #0056b3;
+}
+
+/* --- Selected File Display --- */
+.file-selected-info {
+    text-align: center;
+    padding: 2.5rem;
+    background-color: #f0f8ff;
+    border-radius: 10px;
+    border: 1px solid #cce5ff;
+}
+
+.file-selected-info p {
+    margin: 0 0 0.5rem 0;
+    color: #555;
+}
+
+.file-selected-info strong {
+    font-size: 1.1rem;
+    color: #0056b3;
+}
+
+.file-selected-info span {
+    margin-left: 0.5rem;
+    color: #666;
+}
+
+/* --- Info and Action Area --- */
+.upload-info {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.8rem;
+    color: #999;
+    padding: 1rem 0.5rem 1.5rem;
+}
+
+/* --- Progress Bar --- */
+.progress-bar-container {
+    height: 12px;
+    width: 100%;
+    background-color: #e9ecef;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 1rem;
+}
+
+.progress-bar {
+    height: 100%;
+    background-color: #007bff;
+    border-radius: 6px;
+    width: 0%;
+    transition: width 0.3s ease-in-out;
+}
+
+/* --- Action Buttons --- */
+.action-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.btn {
+    padding: 0.6rem 1.2rem;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 0.9rem;
+    transition: all 0.2s ease;
+}
+
+.btn-primary {
+    background-color: #007bff;
+    color: white;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background-color: #0056b3;
+}
+
+.btn-primary:disabled {
+    background-color: #a0cfff;
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    background-color: #6c757d;
+    color: white;
+}
+
+.btn-secondary:hover {
+    background-color: #5a6268;
+}
+
+/* 
+===============================================
+--- NEW STYLES: File List & Table Section ---
+===============================================
+*/
+
+.file-list-section {
+    background-color: #fff;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    margin-top: 2rem;
+    /* Consistent margin */
+    overflow-x: auto;
+    /* Ensures table is responsive on small screens */
+}
+
+.file-list-section h3 {
+    font-size: 1.5rem;
+    margin-top: 0;
+    margin-bottom: 1.5rem;
+    color: #333;
+}
+
+.file-list-section table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 1rem;
+}
+
+.file-list-section th,
+.file-list-section td {
+    padding: 12px 15px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.file-list-section thead th {
+    background-color: #f8f9fa;
+    font-weight: 600;
+    color: #495057;
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.file-list-section tbody tr {
+    transition: background-color 0.2s ease;
+}
+
+.file-list-section tbody tr:hover {
+    background-color: #f1f1f1;
+}
+
+/* Actions column styling for links and buttons */
+.download-link {
+    color: #007bff;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.2s ease;
+}
+
+.download-link:hover {
+    color: #0056b3;
+    text-decoration: underline;
+}
+
+.delete-button {
+    background: none;
+    border: none;
+    color: #dc3545;
+    /* A standard 'danger' red */
+    cursor: pointer;
+    font-size: inherit;
+    font-weight: 500;
+    margin-left: 15px;
+    padding: 0;
+    transition: color 0.2s ease;
+}
+
+.delete-button:hover {
+    color: #a71d2a;
+    text-decoration: underline;
+}
+
+/* --- Utility & Message Styles --- */
+.error-message {
+    color: #dc3545;
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+    padding: 1rem;
+    border-radius: 8px;
+    text-align: center;
+}
