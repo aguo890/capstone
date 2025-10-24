@@ -1,11 +1,13 @@
-import React from 'react';
-// FaUser import removed
+// frontend/app/src/components/StudentCard.tsx
 
-// Define the type for the data this component will receive
+import React from 'react';
+import './StudentCard.css';
+
 export interface Device {
     id: number;
     macAddress: string;
     studentEmail: string;
+    is_online: boolean; // <-- ADD THIS PROPERTY
 }
 
 interface StudentCardProps {
@@ -14,13 +16,7 @@ interface StudentCardProps {
 }
 
 export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) => {
-    // const emailPrefix = (device.studentEmail || 'unknown.user@example.com').split('@')[0];
-
-    // const name = emailPrefix
-    //     .replace('.', ' ')
-    //     .replace(/(^\w|\s\w)/g, m => m.toUpperCase());
-
-    const name = (device.studentEmail || '') // Use empty string as a fallback
+    const name = (device.studentEmail || '')
         .split('@')[0]
         .replace('.', ' ')
         .replace(/(^\w|\s\w)/g, m => m.toUpperCase());
@@ -30,11 +26,18 @@ export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) =>
 
     return (
         <div className={`student-card ${statusClass}`}>
-            {/* FaUser component removed */}
-            <div className="student-info" style={{ marginLeft: '15px' }}> {/* Added margin for alignment */}
+
+            {/* --- FIX: RE-ADD THE ICON --- */}
+            {/* This icon acts as the first flex item, which restores the layout. */}
+            <i className="fa-solid fa-user student-avatar"></i>
+
+            {/* --- FIX: REMOVE THE INLINE STYLE --- */}
+            {/* The margin is now correctly handled by the .student-avatar class in the CSS file. */}
+            <div className="student-info">
                 <span className="student-name">{name}</span>
                 <span className="student-gwid">MAC: {device.macAddress}</span>
             </div>
+
             <div className="student-status">
                 <span className="status-indicator"></span>
                 <span className="status-text">{statusText}</span>

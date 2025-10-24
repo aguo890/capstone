@@ -1,0 +1,95 @@
+/* --- Styles for StudentCard Component --- */
+/* --- Definitive Styles for StudentCard Component --- */
+
+.student-card {
+    /* --- CORE LAYOUT FIX --- */
+    display: flex;
+    /* Establishes the flex container */
+    flex-direction: row;
+    /* **Ensures items are laid out horizontally** */
+    align-items: center;
+    /* **Vertically centers the items in the card** */
+    width: 100%;
+    /* Ensures the card takes up its available grid space */
+
+    padding: 15px;
+    background-color: #fff;
+    border: 1px solid #e9ecef;
+    border-radius: 6px;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.student-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* 1. Icon styles */
+.student-avatar {
+    font-size: 1.5rem;
+    color: #adb5bd;
+    margin-right: 15px;
+    /* Space between icon and name */
+    flex-shrink: 0;
+    /* Prevents the icon from shrinking */
+}
+
+/* 2. Student Info styles (Name and MAC Address) */
+.student-info {
+    display: flex;
+    flex-direction: column;
+    /* Stacks Name and MAC vertically, which is correct */
+    flex-grow: 1;
+    /* Allows this section to grow and take available space */
+}
+
+.student-name {
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.student-gwid {
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+/* 3. Status styles (Dot and Text) */
+.student-status {
+    /* We don't need margin-left: auto; anymore if student-info has flex-grow */
+    display: flex;
+    align-items: center;
+    font-size: 0.9rem;
+    font-weight: 500;
+    flex-shrink: 0;
+    /* Prevents the status from shrinking */
+}
+
+.status-indicator {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 8px;
+}
+
+/* --- Status-Specific Coloring --- */
+.status-online .status-indicator {
+    background-color: #2ecc71;
+    /* Green */
+}
+
+.status-online .status-text {
+    color: #27ae60;
+}
+
+.status-offline {
+    opacity: 0.7;
+}
+
+.status-offline .status-indicator {
+    background-color: #95a5a6;
+    /* Grey */
+}
+
+.status-offline .status-text {
+    color: #7f8c8d;
+}
