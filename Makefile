@@ -1,7 +1,7 @@
 .PHONY: build
 build:
 	@echo "Building app" && \
-	docker-compose -p ${USER} build --no-cache
+	docker-compose -p ${USER} build
 
 .PHONY: run
 run:

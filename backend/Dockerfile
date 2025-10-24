@@ -8,7 +8,6 @@ WORKDIR /app
 COPY requirements.txt .
 
 # Environment variables (better to override with docker-compose or run -e)
-ENV SQL_PASS=SentDamRigging829!
 ENV SQL_USER=root
 ENV SQL_HOST=192.168.0.54
 ENV SQL_DB=testing_facility_database
