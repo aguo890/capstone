@@ -1,11 +1,4 @@
 
-networks:
-  mynet:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.25.0.0/16
-
 services:
   frontend:
     build: ./frontend
@@ -20,9 +13,6 @@ services:
       - CHOKIDAR_USEPOLLING=true
     depends_on:
       - backend
-    networks:
-      mynet:
-        ipv4_address: 172.25.0.10
 
   backend:
     build: ./backend
@@ -31,6 +21,3 @@ services:
       - "${EXT_PORT_BACK:-8000}:8000"
     environment:
       - SQL_PASS=${CON_SQL_PASS}
-    networks:
-      mynet:
-        ipv4_address: 172.25.0.11
