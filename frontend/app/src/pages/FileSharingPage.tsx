@@ -191,7 +191,7 @@ export const FileSharingPage = () => {
 
     return (
         <div className="content-card">
-            <h1>File Sharing</h1>
+            {/* <h1>File Sharing</h1> */}
 
             <div className="file-uploader-card">
                 <h3>Upload Files</h3>
@@ -231,7 +231,7 @@ export const FileSharingPage = () => {
                 )}
 
                 <div className="upload-info">
-                    <span>Supported formats: PDF, TXT, DOCX, etc.</span>
+                    <span>Supported formats: All </span>
                     <span>Maximum size: 50MB (per file)</span>
                 </div>
 
