@@ -179,6 +179,52 @@ def list_files():
     return files
 
 
+# In backend/main.py
+
+# When the frontend makes a DELETE request to /api/files/all, 
+# FastAPI's router first encounters the path @app.delete("/api/files/{file_id}").
+#  It incorrectly interprets "all" as the value for the file_id path parameter.
+@app.delete("/api/files/all")
+def delete_all_files():
+    """
+    Deletes ALL file records from the database and ALL corresponding files
+    from the filesystem. A highly destructive operation.
+    """
+    try:
+        # Step 1: Clear all records from the database.
+        # This is done first so if the disk cleanup fails, the app state is still clean
+        # and our startup sync can clean the disk later if needed.
+        database.clear_all_shared_files_records()
+
+        # Step 2: Delete all files from the upload directory.
+        cleared_files_count = 0
+        for filename in os.listdir(UPLOAD_DIRECTORY):
+            file_path = os.path.join(UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    cleared_files_count += 1
+            except Exception as e:
+                # Log an error but continue trying to delete other files
+                print(f"Failed to delete {file_path}. Reason: {e}")
+        
+        print(f"Cleared {cleared_files_count} files from the upload directory.")
+
+        return JSONResponse(
+            status_code=200,
+            content={"message": "All shared files and their records have been deleted successfully."}
+        )
+
+    except Exception as e:
+        # This will catch errors from the database operation or other unexpected issues
+        raise HTTPException(
+            status_code=500,
+            detail=f"An unexpected server error occurred during file cleanup: {str(e)}"
+        )
+
+        
+
+
 @app.delete("/api/files/{file_id}")
 def delete_file(file_id: int):
     """
@@ -213,6 +259,7 @@ def delete_file(file_id: int):
     return JSONResponse(
         status_code=200, content={"message": "File deleted successfully."}
     )
+
 
 
 # --- Student Activity API Endpoint ---

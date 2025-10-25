@@ -156,22 +156,42 @@ export const FileSharingPage = () => {
     };
 
 
+    // Suggested replacement for handleDelete to be consistent
     const handleDelete = async (fileId: number, filename: string) => {
         if (!window.confirm(`Are you sure you want to delete the file "${filename}"? This cannot be undone.`)) {
             return;
         }
         try {
-            const response = await fetch(`${API_BASE_URL}/api/files/${fileId}`, {
-                method: 'DELETE',
-            });
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.detail || 'Failed to delete the file.');
-            }
+            await axios.delete(`${API_BASE_URL}/api/files/${fileId}`);
             setFiles(currentFiles => currentFiles.filter(file => file.id !== fileId));
             alert('File deleted successfully.');
         } catch (err: any) {
-            alert(`Error: ${err.message}`);
+            const errorMsg = err.response?.data?.detail || err.message;
+            alert(`Error: ${errorMsg}`);
+        }
+    };
+
+    // --- NEW: All Files Deletion Handler ---
+    const handleClearAll = async () => {
+        if (!window.confirm("ARE YOU SURE you want to delete ALL shared files?\nThis action cannot be undone.")) {
+            return;
+        }
+
+        try {
+            const response = await axios.delete(`${API_BASE_URL}/api/files/all`);
+            if (response.status !== 200) {
+                const errorData = response.data;
+                throw new Error(errorData.detail || 'Failed to clear files.');
+            }
+            // If successful, clear the files from the frontend state
+            setFiles([]);
+            alert('All shared files have been deleted successfully.');
+        } catch (err: any) {
+            // Display error from backend or a generic message
+            const errorMsg = err.response?.data?.detail || err.message;
+            alert(`An error occurred: ${errorMsg}`);
+            // Optional: refetch files to get the current state from the server
+            fetchFiles();
         }
     };
 
@@ -258,7 +278,18 @@ export const FileSharingPage = () => {
 
             {/* Existing File List Section (largely unchanged) */}
             <div className="file-list-section">
-                <h3>Currently Shared Files</h3>
+                <div className="file-list-header">
+                    <h3>Currently Shared Files</h3>
+                    {/* NEW: Wrapper for action buttons */}
+                    <div className="file-list-actions">
+                        {files.length > 0 && !isLoading && (
+                            <button className="btn btn-danger" onClick={handleClearAll}>
+                                Clear All Files
+                            </button>
+                        )}
+                        {/* Future buttons can be added here */}
+                    </div>
+                </div>
                 {isLoading && <p>Loading files...</p>}
                 {/* {error && <p className="error-message">{error}</p>} */}
                 {!isLoading && !error && files.length === 0 && <p>No files have been shared yet.</p>}

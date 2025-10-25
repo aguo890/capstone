@@ -470,3 +470,43 @@ def sync_db_with_filesystem(upload_dir: str):
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+
+
+# In backend/database.py
+
+# ... (add this new function at the end of the file, after sync_db_with_filesystem) ...
+
+def clear_all_shared_files_records():
+    """
+    Deletes ALL records from the shared_files table. This is a destructive operation.
+    Returns the number of rows deleted.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            print("Failed to connect to DB for clearing files.")
+            return 0
+            
+        cursor = conn.cursor()
+        
+        # A simple DELETE is transaction-safe. TRUNCATE is faster but sometimes less safe.
+        cursor.execute("DELETE FROM shared_files")
+        
+        # Get the count of deleted rows before committing
+        deleted_row_count = cursor.rowcount
+        
+        conn.commit()
+        
+        print(f"Cleared all shared files from the database. {deleted_row_count} records removed.")
+        return deleted_row_count
+    except Error as e:
+        print(f"Failed to clear shared_files table: {e}")
+        if conn:
+            conn.rollback()
+        return 0 # Indicate failure
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
