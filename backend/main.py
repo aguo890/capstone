@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
+from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
 
 # NEW: Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
@@ -21,7 +22,32 @@ import database
 UPLOAD_DIRECTORY = "./project_uploads"
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 
-app = FastAPI()
+# --- NEW: Lifespan Context Manager ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Handles application startup and shutdown events. This is the recommended
+    approach instead of the older @app.on_event decorators.
+    """
+    # --- Startup Logic ---
+    print("--- Running Application Startup Logic ---")
+    
+    # 1. Initialize database schema and populate with dummy data if needed
+    database.initialize_database()
+    
+    # 2. Synchronize the database with the actual files on disk to remove orphans
+    database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
+    
+    print("--- Startup Complete. Application is ready. ---")
+
+    yield  # The application runs here
+
+    # --- Shutdown Logic ---
+    print("--- Application Shutting Down ---")
+    # (No specific cleanup actions are needed for our current use case, but this is where they would go)
+
+
+app = FastAPI(lifespan=lifespan)
 
 # --- Middleware (CORS) ---
 origins = ["http://localhost:3000"]
@@ -32,14 +58,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-# --- Application Startup Event ---
-@app.on_event("startup")
-def on_startup():
-    # This single function handles all table creation and initial data loading safely.
-    database.initialize_database()
-    print("FastAPI application started and database initialization complete.")
 
 # --- Configuration (Best Practice) ---
 # Move constraints to the top to make them easy to change
@@ -239,7 +257,7 @@ def get_devices():
 
     return {"devices": formatted_devices}
 
-
+    
 # Root endpoint
 @app.get("/")
 def read_root():

@@ -221,28 +221,7 @@ def initialize_database():
 
 
 # --- API Helper Functions ---
-def get_all_devices_with_status():
-    """
-    Fetches all devices and joins them with student data to get their live online status.
-    """
-    db = get_db_connection()
-    if not db:
-        return []
-    cursor = db.cursor(dictionary=True)
-    query = """
-        SELECT 
-            d.device_id, 
-            d.MAC_address, 
-            d.student_using,
-            COALESCE(s.is_online, FALSE) AS is_online
-        FROM devices d
-        LEFT JOIN students s ON s.name LIKE CONCAT(REPLACE(SUBSTRING_INDEX(d.student_using, '@', 1), '.', ' '), '%')
-    """
-    cursor.execute(query)
-    devices = cursor.fetchall()
-    cursor.close()
-    db.close()
-    return devices
+
 
 
 def get_all_shared_files():
@@ -419,5 +398,75 @@ def delete_file_record(file_id: int):
         if conn:
             conn.rollback()
     finally:
+        if conn and conn.is_connected():
+            conn.close()
+
+
+# In backend/database.py
+
+# ... (add this new function at the end of the file) ...
+
+def sync_db_with_filesystem(upload_dir: str):
+    """
+    Checks for orphaned file records in the database and removes them.
+    An orphan is a record that points to a file that no longer exists
+    in the upload directory. This is crucial for maintaining data integrity.
+    """
+    print("Running database and filesystem synchronization for shared files...")
+    conn, cursor = None, None
+    try:
+        # Step 1: Get all file records from the database
+        conn = get_db_connection()
+        if not conn:
+            print("Sync failed: could not connect to database.")
+            return
+        
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id, stored_filename FROM shared_files")
+        db_files = cursor.fetchall()
+        
+        if not db_files:
+            print("No shared files in the database. Sync complete.")
+            return
+
+        # Step 2: Get all actual files from the filesystem
+        try:
+            # Use a set for efficient lookup
+            disk_files = set(os.listdir(upload_dir))
+        except FileNotFoundError:
+            print(f"Warning: Upload directory '{upload_dir}' not found. Assuming no files exist.")
+            disk_files = set()
+
+        # Step 3: Find orphaned database records
+        orphaned_file_ids = []
+        for db_file in db_files:
+            if db_file['stored_filename'] not in disk_files:
+                orphaned_file_ids.append(db_file['id'])
+
+        # Step 4: Delete the orphans from the database
+        if orphaned_file_ids:
+            print(f"Found {len(orphaned_file_ids)} orphaned file record(s). Removing them...")
+            
+            # Use IN clause for efficient bulk deletion.
+            # The format string ensures we have the right number of placeholders.
+            query_placeholder = ','.join(['%s'] * len(orphaned_file_ids))
+            delete_query = f"DELETE FROM shared_files WHERE id IN ({query_placeholder})"
+            
+            # We need a new cursor for the delete operation as the previous one might have unread results
+            del_cursor = conn.cursor()
+            del_cursor.execute(delete_query, tuple(orphaned_file_ids))
+            conn.commit()
+            print(f"{del_cursor.rowcount} record(s) deleted successfully.")
+            del_cursor.close()
+        else:
+            print("Database is perfectly in sync with the filesystem.")
+
+    except Error as e:
+        print(f"An error occurred during DB-filesystem sync: {e}")
+        if conn:
+            conn.rollback()
+    finally:
+        if cursor:
+            cursor.close()
         if conn and conn.is_connected():
             conn.close()
