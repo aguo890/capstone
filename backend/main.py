@@ -22,6 +22,7 @@ import database
 UPLOAD_DIRECTORY = "./project_uploads"
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 
+
 # --- NEW: Lifespan Context Manager ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,13 +32,13 @@ async def lifespan(app: FastAPI):
     """
     # --- Startup Logic ---
     print("--- Running Application Startup Logic ---")
-    
+
     # 1. Initialize database schema and populate with dummy data if needed
     database.initialize_database()
-    
+
     # 2. Synchronize the database with the actual files on disk to remove orphans
     database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
-    
+
     print("--- Startup Complete. Application is ready. ---")
 
     yield  # The application runs here
@@ -65,15 +66,16 @@ MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 
 # Set ALLOWED_EXTENSIONS to None to accept ALL file types.
 # To re-enable validation, replace 'None' with a set of extensions.
-# Example for future use: 
+# Example for future use:
 # ALLOWED_EXTENSIONS = {
-#     ".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png", 
-#     ".tar", ".zip", ".c", ".py", ".java", ".cpp", 
+#     ".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png",
+#     ".tar", ".zip", ".c", ".py", ".java", ".cpp",
 #     ".cs", ".yml", ".toml", ".json"
 # }
 ALLOWED_EXTENSIONS = None
 
 # --- File Sharing API Endpoints ---
+
 
 @app.post("/api/upload")
 async def upload_files(
@@ -135,7 +137,8 @@ async def upload_files(
                     detail=f"Failed to write metadata for {file.filename}.",
                 )
 
-            saved_file_records.append({
+            saved_file_records.append(
+                {
                     "id": new_file_id,
                     "path": file_path,
                     "original_filename": file.filename,
@@ -169,6 +172,7 @@ async def upload_files(
                 status_code=500, detail=f"An unexpected error occurred."
             )
 
+
 @app.get("/api/files")
 def list_files():
     files = database.get_all_shared_files()
@@ -181,7 +185,8 @@ def list_files():
 
 # In backend/main.py
 
-# When the frontend makes a DELETE request to /api/files/all, 
+
+# When the frontend makes a DELETE request to /api/files/all,
 # FastAPI's router first encounters the path @app.delete("/api/files/{file_id}").
 #  It incorrectly interprets "all" as the value for the file_id path parameter.
 @app.delete("/api/files/all")
@@ -207,22 +212,22 @@ def delete_all_files():
             except Exception as e:
                 # Log an error but continue trying to delete other files
                 print(f"Failed to delete {file_path}. Reason: {e}")
-        
+
         print(f"Cleared {cleared_files_count} files from the upload directory.")
 
         return JSONResponse(
             status_code=200,
-            content={"message": "All shared files and their records have been deleted successfully."}
+            content={
+                "message": "All shared files and their records have been deleted successfully."
+            },
         )
 
     except Exception as e:
         # This will catch errors from the database operation or other unexpected issues
         raise HTTPException(
             status_code=500,
-            detail=f"An unexpected server error occurred during file cleanup: {str(e)}"
+            detail=f"An unexpected server error occurred during file cleanup: {str(e)}",
         )
-
-        
 
 
 @app.delete("/api/files/{file_id}")
@@ -259,7 +264,6 @@ def delete_file(file_id: int):
     return JSONResponse(
         status_code=200, content={"message": "File deleted successfully."}
     )
-
 
 
 # --- Student Activity API Endpoint ---
@@ -304,7 +308,7 @@ def get_devices():
 
     return {"devices": formatted_devices}
 
-    
+
 # Root endpoint
 @app.get("/")
 def read_root():
