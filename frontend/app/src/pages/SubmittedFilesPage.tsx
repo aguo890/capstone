@@ -77,16 +77,20 @@ export const SubmittedFilesPage = () => {
 
             <div className="toolbar">
                 <div className="search-container">
-                    <i className="icon ph-magnifying-glass"></i>
+                    {/* --- CHANGED ICON CLASS HERE --- */}
+                    <i className="icon fa-solid fa-magnifying-glass"></i>
                     <input type="search" placeholder="Search by student, file name, or GWID..." />
                 </div>
                 <div className="page-actions">
                     <button className="btn btn-secondary">
-                        <i className="icon ph-download-simple"></i> Download All (.zip)
+                        {/* --- CHANGED ICON CLASS HERE --- */}
+                        <i className="icon fa-solid fa-download"></i> Download All (.zip)
                     </button>
                     <div className="dropdown-container">
                         <button className="btn btn-primary" onClick={() => setDropdownOpen(!isDropdownOpen)}>
-                            Export <i className={`icon ph-caret-down ${isDropdownOpen ? 'open' : ''}`}></i>
+                            Export
+                            {/* --- CHANGED ICON CLASS HERE --- */}
+                            <i className={`icon fa-solid fa-caret-down ${isDropdownOpen ? 'open' : ''}`}></i>
                         </button>
                         {isDropdownOpen && (
                             <ul className="dropdown-menu">
