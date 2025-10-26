@@ -2,6 +2,8 @@ import mysql.connector
 from mysql.connector import Error
 from datetime import datetime
 import os
+import mimetypes  # For determining file content types
+from typing import Set  # For type hinting a set of strings
 
 
 # --- Environment Configuration ---
@@ -223,7 +225,6 @@ def initialize_database():
 # --- API Helper Functions ---
 
 
-
 def get_all_shared_files():
     conn, cursor = None, None
     try:
@@ -406,13 +407,14 @@ def delete_file_record(file_id: int):
 
 # ... (add this new function at the end of the file) ...
 
+
 def sync_db_with_filesystem(upload_dir: str):
     """
-    Checks for orphaned file records in the database and removes them.
-    An orphan is a record that points to a file that no longer exists
-    in the upload directory. This is crucial for maintaining data integrity.
+    Performs a TWO-WAY sync between the filesystem and the database.
+    1.  Deletes orphaned database records for files that no longer exist on disk.
+    2.  Creates new database records for files that exist on disk but are not in the database.
     """
-    print("Running database and filesystem synchronization for shared files...")
+    print("Running two-way database and filesystem synchronization...")
     conn, cursor = None, None
     try:
         # Step 1: Get all file records from the database
@@ -420,61 +422,108 @@ def sync_db_with_filesystem(upload_dir: str):
         if not conn:
             print("Sync failed: could not connect to database.")
             return
-        
+
         cursor = conn.cursor(dictionary=True)
         cursor.execute("SELECT id, stored_filename FROM shared_files")
         db_files = cursor.fetchall()
-        
-        if not db_files:
-            print("No shared files in the database. Sync complete.")
-            return
 
         # Step 2: Get all actual files from the filesystem
         try:
             # Use a set for efficient lookup
-            disk_files = set(os.listdir(upload_dir))
+            disk_files: Set[str] = set(os.listdir(upload_dir))
         except FileNotFoundError:
-            print(f"Warning: Upload directory '{upload_dir}' not found. Assuming no files exist.")
+            print(
+                f"Warning: Upload directory '{upload_dir}' not found. Assuming no files exist."
+            )
             disk_files = set()
 
-        # Step 3: Find orphaned database records
+        # Step 3: Find and delete orphaned database records (ONE-WAY SYNC - Existing Logic)
         orphaned_file_ids = []
+        db_filenames = set()  # Keep track of filenames that are in the DB
         for db_file in db_files:
-            if db_file['stored_filename'] not in disk_files:
-                orphaned_file_ids.append(db_file['id'])
+            db_filenames.add(db_file["stored_filename"])
+            if db_file["stored_filename"] not in disk_files:
+                orphaned_file_ids.append(db_file["id"])
 
-        # Step 4: Delete the orphans from the database
         if orphaned_file_ids:
-            print(f"Found {len(orphaned_file_ids)} orphaned file record(s). Removing them...")
-            
-            # Use IN clause for efficient bulk deletion.
-            # The format string ensures we have the right number of placeholders.
-            query_placeholder = ','.join(['%s'] * len(orphaned_file_ids))
-            delete_query = f"DELETE FROM shared_files WHERE id IN ({query_placeholder})"
-            
-            # We need a new cursor for the delete operation as the previous one might have unread results
+            print(
+                f"Found {len(orphaned_file_ids)} orphaned file record(s). Removing them..."
+            )
+            # Using a single transaction cursor for deletion
             del_cursor = conn.cursor()
+            query_placeholder = ",".join(["%s"] * len(orphaned_file_ids))
+            delete_query = f"DELETE FROM shared_files WHERE id IN ({query_placeholder})"
             del_cursor.execute(delete_query, tuple(orphaned_file_ids))
             conn.commit()
             print(f"{del_cursor.rowcount} record(s) deleted successfully.")
             del_cursor.close()
         else:
-            print("Database is perfectly in sync with the filesystem.")
+            print("No orphaned database records found.")
+
+        # --- NEW LOGIC FOR TWO-WAY SYNC ---
+        # Step 4: Find and add orphaned files from the filesystem
+        new_files_on_disk = disk_files - db_filenames
+
+        if new_files_on_disk:
+            print(
+                f"Found {len(new_files_on_disk)} new file(s) on disk. Adding to database..."
+            )
+            added_count = 0
+            for filename in new_files_on_disk:
+                try:
+                    full_path = os.path.join(upload_dir, filename)
+
+                    # Protect against discovering directories
+                    if not os.path.isfile(full_path):
+                        continue
+
+                    # Determine missing metadata based on our strategy
+                    file_size = os.path.getsize(full_path)
+                    mime_type, _ = mimetypes.guess_type(full_path)
+                    if mime_type is None:
+                        mime_type = "application/octet-stream"  # Sensible default
+
+                    # Original filename defaults to stored filename
+                    original_filename = filename
+
+                    print(
+                        f"  -> Adding record for: '{filename}' (Size: {file_size}, Type: {mime_type})"
+                    )
+
+                    # Use the existing helper function to add the record
+                    # NOTE: This function opens and closes its own connection. In a high-performance
+                    # scenario, you might pass the existing `conn` object to it.
+                    new_id = add_file_record_and_get_id(
+                        original_filename, filename, mime_type, file_size
+                    )
+
+                    if new_id:
+                        added_count += 1
+
+                except Exception as e:
+                    # Log error for a single file but continue with the rest of the sync
+                    print(f"    Error processing and adding file '{filename}': {e}")
+
+            print(f"{added_count} new file record(s) added successfully.")
+        else:
+            print("No new files found on disk to add.")
 
     except Error as e:
         print(f"An error occurred during DB-filesystem sync: {e}")
-        if conn:
-            conn.rollback()
+        if conn and conn.is_connected():
+            conn.rollback()  # Rollback changes if any part of the main transaction fails
     finally:
         if cursor:
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+        print("Synchronization process finished.")
 
 
 # In backend/database.py
 
 # ... (add this new function at the end of the file, after sync_db_with_filesystem) ...
+
 
 def clear_all_shared_files_records():
     """
@@ -487,24 +536,26 @@ def clear_all_shared_files_records():
         if not conn:
             print("Failed to connect to DB for clearing files.")
             return 0
-            
+
         cursor = conn.cursor()
-        
+
         # A simple DELETE is transaction-safe. TRUNCATE is faster but sometimes less safe.
         cursor.execute("DELETE FROM shared_files")
-        
+
         # Get the count of deleted rows before committing
         deleted_row_count = cursor.rowcount
-        
+
         conn.commit()
-        
-        print(f"Cleared all shared files from the database. {deleted_row_count} records removed.")
+
+        print(
+            f"Cleared all shared files from the database. {deleted_row_count} records removed."
+        )
         return deleted_row_count
     except Error as e:
         print(f"Failed to clear shared_files table: {e}")
         if conn:
             conn.rollback()
-        return 0 # Indicate failure
+        return 0  # Indicate failure
     finally:
         if cursor:
             cursor.close()
