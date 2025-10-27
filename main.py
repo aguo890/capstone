@@ -100,6 +100,29 @@ def delete_file(file_id: int):
 # Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
+#Let the students dowload the uploaded file on the database
+@app.get("/api/files/{file_id}")
+def dowload_file():
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="File not found.")
+    
+    # Get original filename from database for better download experience
+    file_record = database.get_file_by_stored_filename(stored_filename)
+    
+    if file_record:
+        original_filename = file_record.get('original_filename', stored_filename)
+    else:
+        # Fallback if database lookup fails
+        original_filename = stored_filename
+    
+    # Return file with original filename
+    return FileResponse(
+        path=file_path,
+        filename=original_filename,
+        media_type='application/octet-stream'
+    )
+
+
 # --- Original Endpoints (Now correctly implemented) ---
 
 @app.get("/get_devices")
@@ -120,6 +143,7 @@ def get_devices():
 
     # Return the newly formatted list inside the "devices" key
     return {"devices": formatted_devices}
+
 
 # Root endpoint
 @app.get("/")
