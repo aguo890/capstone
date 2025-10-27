@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
+from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
 
 # NEW: Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
@@ -21,7 +22,33 @@ import database
 UPLOAD_DIRECTORY = "./project_uploads"
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 
-app = FastAPI()
+
+# --- NEW: Lifespan Context Manager ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Handles application startup and shutdown events. This is the recommended
+    approach instead of the older @app.on_event decorators.
+    """
+    # --- Startup Logic ---
+    print("--- Running Application Startup Logic ---")
+
+    # 1. Initialize database schema and populate with dummy data if needed
+    database.initialize_database()
+
+    # 2. Synchronize the database with the actual files on disk to remove orphans
+    database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
+
+    print("--- Startup Complete. Application is ready. ---")
+
+    yield  # The application runs here
+
+    # --- Shutdown Logic ---
+    print("--- Application Shutting Down ---")
+    # (No specific cleanup actions are needed for our current use case, but this is where they would go)
+
+
+app = FastAPI(lifespan=lifespan)
 
 # --- Middleware (CORS) ---
 origins = ["http://localhost:3000"]
@@ -33,19 +60,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-# --- Application Startup Event ---
-@app.on_event("startup")
-def on_startup():
-    # This single function handles all table creation and initial data loading safely.
-    database.initialize_database()
-    print("FastAPI application started and database initialization complete.")
-
-
 # --- Configuration (Best Practice) ---
 # Move constraints to the top to make them easy to change
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
-ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png"}
+
+# Set ALLOWED_EXTENSIONS to None to accept ALL file types.
+# To re-enable validation, replace 'None' with a set of extensions.
+# Example for future use:
+# ALLOWED_EXTENSIONS = {
+#     ".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png",
+#     ".tar", ".zip", ".c", ".py", ".java", ".cpp",
+#     ".cs", ".yml", ".toml", ".json"
+# }
+ALLOWED_EXTENSIONS = None
 
 # --- File Sharing API Endpoints ---
 
@@ -53,34 +80,29 @@ ALLOWED_EXTENSIONS = {".pdf", ".txt", ".docx", ".jpg", ".jpeg", ".png"}
 @app.post("/api/upload")
 async def upload_files(
     files: List[UploadFile] = File(...),
-    # NEW: Add dependency for file size validation
     content_length: Optional[int] = Header(None),
 ):
     """
-    Handles uploading multiple files. Includes size/type validation and full transactional rollback.
+    Handles uploading multiple files. Includes size validation and full transactional rollback.
+    File type validation is currently disabled but can be re-enabled in the config.
     """
-    # NEW: Validate total upload size early to prevent large uploads from being processed
     if content_length is None:
         raise HTTPException(
             status_code=411, detail="Content-Length header is required."
         )
-    if content_length > MAX_FILE_SIZE_BYTES * len(
-        files
-    ):  # A rough check on the total batch size
+    if content_length > MAX_FILE_SIZE_BYTES * len(files):
         raise HTTPException(
-            status_code=413,  # 413 Payload Too Large
+            status_code=413,
             detail=f"Total upload size exceeds the server limit.",
         )
 
-    saved_file_records = (
-        []
-    )  # MODIFIED: We will store dicts with path and ID for rollback
+    saved_file_records = []
 
     try:
         for file in files:
-            # NEW: Validate file extension
+            # Validate file extension IF the allow-list is configured
             original_ext = os.path.splitext(file.filename)[1].lower()
-            if original_ext not in ALLOWED_EXTENSIONS:
+            if ALLOWED_EXTENSIONS and original_ext not in ALLOWED_EXTENSIONS:
                 raise HTTPException(
                     status_code=400,  # 400 Bad Request
                     detail=f"File extension '{original_ext}' for file '{file.filename}' is not allowed.",
@@ -93,7 +115,7 @@ async def upload_files(
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
 
-            # NEW: Validate individual file size *after* saving (most reliable way)
+            # Validate individual file size *after* saving (most reliable way)
             file_size = os.path.getsize(file_path)
             if file_size > MAX_FILE_SIZE_BYTES:
                 os.remove(file_path)  # Clean up the oversized file immediately
@@ -102,14 +124,11 @@ async def upload_files(
                     detail=f"File '{file.filename}' exceeds the {MAX_FILE_SIZE_BYTES // 1024 // 1024}MB size limit.",
                 )
 
-            # Write to database and get the newly created ID for potential rollback
-            new_file_id = (
-                database.add_file_record_and_get_id(  # Assumes a new DB function
-                    original_filename=file.filename,
-                    stored_filename=stored_filename,
-                    file_type=file.content_type,
-                    file_size=file_size,
-                )
+            new_file_id = database.add_file_record_and_get_id(
+                original_filename=file.filename,
+                stored_filename=stored_filename,
+                file_type=file.content_type,
+                file_size=file_size,
             )
 
             if not new_file_id:
@@ -118,7 +137,6 @@ async def upload_files(
                     detail=f"Failed to write metadata for {file.filename}.",
                 )
 
-            # Add all necessary info for rollback and the final success response
             saved_file_records.append(
                 {
                     "id": new_file_id,
@@ -128,7 +146,6 @@ async def upload_files(
                 }
             )
 
-        # Create the final content for the JSON response
         final_files_metadata = [
             {"original": rec["original_filename"], "stored": rec["stored_filename"]}
             for rec in saved_file_records
@@ -142,21 +159,14 @@ async def upload_files(
             },
         )
     except Exception as e:
-        # ** THE COMPLETE ROLLBACK **
         for record in saved_file_records:
-            # 1. Delete from filesystem
             if os.path.exists(record["path"]):
                 os.remove(record["path"])
-            # 2. Delete from database
-            database.delete_file_record(
-                record["id"]
-            )  # Assumes a new DB function `delete_file_record`
+            database.delete_file_record(record["id"])
 
-        # Re-raise the exception for FastAPI to handle
         if isinstance(e, HTTPException):
             raise e
         else:
-            # Log the unexpected error for debugging
             print(f"Unexpected error during file upload: {e}")
             raise HTTPException(
                 status_code=500, detail=f"An unexpected error occurred."
@@ -171,6 +181,53 @@ def list_files():
             status_code=500, detail="Could not fetch files from database."
         )
     return files
+
+
+# In backend/main.py
+
+
+# When the frontend makes a DELETE request to /api/files/all,
+# FastAPI's router first encounters the path @app.delete("/api/files/{file_id}").
+#  It incorrectly interprets "all" as the value for the file_id path parameter.
+@app.delete("/api/files/all")
+def delete_all_files():
+    """
+    Deletes ALL file records from the database and ALL corresponding files
+    from the filesystem. A highly destructive operation.
+    """
+    try:
+        # Step 1: Clear all records from the database.
+        # This is done first so if the disk cleanup fails, the app state is still clean
+        # and our startup sync can clean the disk later if needed.
+        database.clear_all_shared_files_records()
+
+        # Step 2: Delete all files from the upload directory.
+        cleared_files_count = 0
+        for filename in os.listdir(UPLOAD_DIRECTORY):
+            file_path = os.path.join(UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    cleared_files_count += 1
+            except Exception as e:
+                # Log an error but continue trying to delete other files
+                print(f"Failed to delete {file_path}. Reason: {e}")
+
+        print(f"Cleared {cleared_files_count} files from the upload directory.")
+
+        return JSONResponse(
+            status_code=200,
+            content={
+                "message": "All shared files and their records have been deleted successfully."
+            },
+        )
+
+    except Exception as e:
+        # This will catch errors from the database operation or other unexpected issues
+        raise HTTPException(
+            status_code=500,
+            detail=f"An unexpected server error occurred during file cleanup: {str(e)}",
+        )
 
 
 @app.delete("/api/files/{file_id}")
