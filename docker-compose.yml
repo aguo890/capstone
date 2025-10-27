@@ -1,0 +1,23 @@
+
+services:
+  frontend:
+    build: ./frontend
+    container_name: "${USER}-react-frontend"
+    ports:
+      - "${EXT_PORT_FRONT:-3000}:3000"
+    working_dir: /app
+    command: npm start
+    volumes:
+      - ./frontend:/app
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    depends_on:
+      - backend
+
+  backend:
+    build: ./backend
+    container_name: "${USER}-fastapi-backend"
+    ports:
+      - "${EXT_PORT_BACK:-8000}:8000"
+    environment:
+      - SQL_PASS=${CON_SQL_PASS}

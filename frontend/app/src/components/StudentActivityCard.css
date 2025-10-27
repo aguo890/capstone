@@ -1,0 +1,114 @@
+/* --- Styles specific to the StudentActivityCard Component --- */
+
+.activity-card {
+    background-color: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+.activity-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.activity-card__screenshot {
+    width: 100%;
+    display: block;
+    aspect-ratio: 16 / 9;
+    background-color: #e9ecef;
+    /* A light grey for image loading background */
+    border-bottom: 1px solid #e9ecef;
+}
+
+.activity-card__info-container {
+    padding: 10px;
+    /* This gets a colored top border based on risk */
+    border-top: 4px solid transparent;
+    /* background-color: rgb(157, 159, 161); */
+    transition: border-color 0.3s ease;
+}
+
+.activity-card__details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    /* Change from flex-start to center */
+    margin-bottom: 12px;
+}
+
+.activity-card__name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--text-dark);
+}
+
+.activity-card__computer {
+    font-size: 0.85rem;
+    color: #6c757d;
+}
+
+.activity-card__risk-badge {
+    padding: 4px 12px;
+    border-radius: 5px;
+    /* Pill shape */
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+/* Color theming for Badge AND Info Container Border */
+.risk-low {
+    background-color: rgb(137, 195, 65);
+    /* Light green */
+    color: black;
+    /* Dark green */
+}
+
+
+.risk-medium {
+    background-color: rgb(241, 181, 33);
+    /* Light yellow */
+    color: #000000;
+    /* Dark yellow */
+}
+
+.risk-high {
+    background-color: rgb(248, 110, 0);
+    /* Light orange/red */
+    color: white;
+    /* Dark orange/red */
+}
+
+
+
+.risk-critical {
+    background-color: #721c24;
+    /* Light red */
+    color: white;
+    /* Dark red */
+}
+
+.activity-card__info-container.risk-critical {
+    border-top-color: #dc3545;
+}
+
+
+.activity-card__url-container {
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9rem;
+    color: #6c757d;
+}
+
+.activity-card__url {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+}
