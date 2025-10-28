@@ -1,4 +1,4 @@
-/* frontend/app/src/pages/FileSharingPage.css */
+/* frontend/app/src/pages/StudentMainPage.css */
 
 .upload-section,
 .file-list-section {
@@ -56,8 +56,6 @@ th {
 .download-link:hover {
     text-decoration: underline;
 }
-
-/* Add this to frontend/app/src/pages/FileSharingPage.css */
 
 .download-link {
     margin-right: 15px;

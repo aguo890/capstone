@@ -58,14 +58,15 @@ def initialize_database():
     print("Checking database schema...")
 
     cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
-    # ... (all your CREATE TABLE statements remain the same) ...
-    # --- Create All Application Tables (if they don't exist) ---
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS proctors(
-            proctor_id int AUTO_INCREMENT, password varchar(50) not null,
-            first_name varchar(50) not null, last_name varchar(50) not null,  
-            lab_id varchar(50), email varchar(50) not null, 
+            proctor_id int AUTO_INCREMENT, 
+            password varchar(50) not null,
+            first_name varchar(50) not null, 
+            last_name varchar(50) not null,  
+            lab_id varchar(50), 
+            email varchar(50) not null, 
             PRIMARY KEY (proctor_id)
         );
     """
@@ -74,9 +75,10 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS devices (
-            device_id INT AUTO_INCREMENT PRIMARY KEY,
+            device_id INT AUTO_INCREMENT,
             MAC_address VARCHAR(17) NOT NULL UNIQUE,
-            student_using VARCHAR(255)
+            student_using VARCHAR(255),
+            PRIMARY KEY (device_id)
         );
         """
     )
@@ -84,8 +86,11 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS lab(
-            lab_id varchar(50), device_id int, student_email varchar(50), 
-            proctor_id int, PRIMARY KEY (lab_id),
+            lab_id varchar(50), 
+            device_id int, 
+            student_email varchar(50), 
+            proctor_id int, 
+            PRIMARY KEY (lab_id),
             CONSTRAINT fk_lab_device FOREIGN KEY (device_id) REFERENCES devices(device_id),
             CONSTRAINT fk_lab_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id)
         );
@@ -94,8 +99,12 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS session(
-            session_id int AUTO_INCREMENT, lab_id varchar(50), student_email varchar(50), 
-            proctor_id int, device_id int, date DATETIME, 
+            session_id int AUTO_INCREMENT, 
+            lab_id varchar(50), 
+            student_email varchar(50), 
+            proctor_id int, 
+            device_id int, 
+            date DATETIME, 
             PRIMARY KEY (session_id),
             CONSTRAINT fk_session_lab FOREIGN KEY (lab_id) REFERENCES lab(lab_id),
             CONSTRAINT fk_session_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id),
@@ -106,7 +115,9 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS lab_template( 
-            quiz_test varchar(50), session_id int, student_id varchar(50), 
+            quiz_test varchar(50), 
+            session_id int, 
+            student_id varchar(50), 
             PRIMARY KEY (session_id),
             CONSTRAINT fk_lab_template_session FOREIGN KEY (session_id) REFERENCES session(session_id)
         );
@@ -115,23 +126,28 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS shared_files (
-            id INT AUTO_INCREMENT PRIMARY KEY, original_filename VARCHAR(255) NOT NULL,
-            stored_filename VARCHAR(255) NOT NULL UNIQUE, file_type VARCHAR(100),
-            file_size INT, upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            id INT AUTO_INCREMENT, 
+            original_filename VARCHAR(255) NOT NULL,
+            stored_filename VARCHAR(255) NOT NULL UNIQUE, 
+            file_type VARCHAR(100),
+            file_size INT, 
+            upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id)
         );
     """
     )
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS students (
-            id INT AUTO_INCREMENT PRIMARY KEY,
+            id INT AUTO_INCREMENT,
             name VARCHAR(100) NOT NULL,
             computer_name VARCHAR(50) NOT NULL,
             is_online BOOLEAN DEFAULT FALSE,
             last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             risk_level ENUM('Low', 'Medium', 'High', 'Critical') DEFAULT 'Low',
             current_browsed_url VARCHAR(2048) DEFAULT '',
-            last_screenshot_url VARCHAR(2048) DEFAULT ''
+            last_screenshot_url VARCHAR(2048) DEFAULT '',
+            PRIMARY KEY (id)
         );
     """
     )
@@ -140,7 +156,6 @@ def initialize_database():
 
     cursor.execute("SELECT COUNT(*) FROM proctors")
     if cursor.fetchone()[0] == 0:
-        # ... (All your sample data insertion logic remains the same)
         print("Tables are empty. Populating with sample data...")
 
         cursor.execute(
@@ -168,9 +183,8 @@ def initialize_database():
             ("00:11:22:33:44:55", "alice.smith@example.com"),
             ("66:77:88:99:AA:BB", "bob.jones@example.com"),
             ("CC:DD:EE:FF:00:11", "carol.taylor@example.com"),
-            # --- NEW DUMMY DATA ---
-            ("1A:2B:3C:4D:5E:6F", "diana.miller@example.com"),  # <-- ADD THIS LINE
-            ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"),  # <-- ADD THIS LINE
+            ("1A:2B:3C:4D:5E:6F", "diana.miller@example.com"),
+            ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"), 
         ]
 
         for device in devices:
@@ -212,7 +226,7 @@ def initialize_database():
                 lt,
             )
 
-        conn.commit()  # <-- ADD THIS LINE HERE to save the data
+        conn.commit()
 
         print("Sample data loaded.")
     else:
@@ -243,9 +257,6 @@ def get_all_shared_files():
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
-
-
-# Add this function to the bottom of your database.py file
 
 
 def get_online_students():
@@ -303,10 +314,6 @@ def get_all_devices_with_status():
     return devices
 
 
-# In backend/database.py
-
-
-# REPLACEMENT for add_file_record
 def add_file_record_and_get_id(
     original_filename, stored_filename, file_type, file_size
 ) -> int | None:
@@ -324,14 +331,14 @@ def add_file_record_and_get_id(
             query, (original_filename, stored_filename, file_type, file_size)
         )
 
-        new_id = cursor.lastrowid  # Get the ID of the row we just inserted
-        conn.commit()  # MODIFIED: Explicitly commit the transaction
+        new_id = cursor.lastrowid
+        conn.commit() 
 
         return new_id
     except Error as e:
         print(f"Failed to add file record: {e}")
         if conn:
-            conn.rollback()  # MODIFIED: Rollback changes if an error occurs
+            conn.rollback()
         return None
     finally:
         if conn and conn.is_connected():
@@ -339,10 +346,6 @@ def add_file_record_and_get_id(
             conn.close()
 
 
-# In backend/database.py
-
-
-# FIXED version of your existing delete function
 def delete_file_record_and_get_filename(file_id: int) -> str | None:
     """
     Deletes a file record by its ID, commits the change, and returns the stored_filename.
@@ -351,7 +354,7 @@ def delete_file_record_and_get_filename(file_id: int) -> str | None:
     conn = None
     try:
         conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)  # Using dictionary=True is often easier
+        cursor = conn.cursor(dictionary=True)
 
         # First, find the stored filename before deleting
         cursor.execute(
@@ -360,19 +363,17 @@ def delete_file_record_and_get_filename(file_id: int) -> str | None:
         result = cursor.fetchone()
 
         if not result:
-            return None  # File ID does not exist
+            return None 
 
         stored_filename = result["stored_filename"]
 
-        # Now, delete the record
         cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
-        conn.commit()  # MODIFIED: This is critical to make the deletion permanent!
-
+        conn.commit() 
         return stored_filename
     except Error as e:
         print(f"Failed to delete file record (ID: {file_id}): {e}")
         if conn:
-            conn.rollback()  # Good practice to rollback on error
+            conn.rollback()
         return None
     finally:
         if conn and conn.is_connected():
@@ -380,10 +381,6 @@ def delete_file_record_and_get_filename(file_id: int) -> str | None:
             conn.close()
 
 
-# In backend/database.py
-
-
-# NEW function required for the upload rollback logic
 def delete_file_record(file_id: int):
     """
     Deletes a file record by its ID. Used internally for rolling back failed uploads.
@@ -402,10 +399,6 @@ def delete_file_record(file_id: int):
         if conn and conn.is_connected():
             conn.close()
 
-
-# In backend/database.py
-
-# ... (add this new function at the end of the file) ...
 
 
 def sync_db_with_filesystem(upload_dir: str):
@@ -439,7 +432,7 @@ def sync_db_with_filesystem(upload_dir: str):
 
         # Step 3: Find and delete orphaned database records (ONE-WAY SYNC - Existing Logic)
         orphaned_file_ids = []
-        db_filenames = set()  # Keep track of filenames that are in the DB
+        db_filenames = set() 
         for db_file in db_files:
             db_filenames.add(db_file["stored_filename"])
             if db_file["stored_filename"] not in disk_files:
@@ -460,7 +453,6 @@ def sync_db_with_filesystem(upload_dir: str):
         else:
             print("No orphaned database records found.")
 
-        # --- NEW LOGIC FOR TWO-WAY SYNC ---
         # Step 4: Find and add orphaned files from the filesystem
         new_files_on_disk = disk_files - db_filenames
 
@@ -491,8 +483,6 @@ def sync_db_with_filesystem(upload_dir: str):
                     )
 
                     # Use the existing helper function to add the record
-                    # NOTE: This function opens and closes its own connection. In a high-performance
-                    # scenario, you might pass the existing `conn` object to it.
                     new_id = add_file_record_and_get_id(
                         original_filename, filename, mime_type, file_size
                     )
@@ -511,18 +501,13 @@ def sync_db_with_filesystem(upload_dir: str):
     except Error as e:
         print(f"An error occurred during DB-filesystem sync: {e}")
         if conn and conn.is_connected():
-            conn.rollback()  # Rollback changes if any part of the main transaction fails
+            conn.rollback()
     finally:
         if cursor:
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
         print("Synchronization process finished.")
-
-
-# In backend/database.py
-
-# ... (add this new function at the end of the file, after sync_db_with_filesystem) ...
 
 
 def clear_all_shared_files_records():
@@ -555,7 +540,7 @@ def clear_all_shared_files_records():
         print(f"Failed to clear shared_files table: {e}")
         if conn:
             conn.rollback()
-        return 0  # Indicate failure
+        return 0
     finally:
         if cursor:
             cursor.close()

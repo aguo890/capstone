@@ -1,7 +1,18 @@
-// frontend/app/src/pages/SubmissionPage.tsx (COMPLETE CODE)
+// frontend/app/src/pages/StudentSubmissionPage.tsx
 
-import React, { useState, useEffect, ChangeEvent } from 'react';
+import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
+import axios, { CancelTokenSource } from 'axios';
 import './StudentSubmissionPage.css';
+
+// SVG Icon for the upload area
+const FileIcon = () => (
+    <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#a0a0a0" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+        <polyline points="14 2 14 8 20 8"></polyline>
+        <line x1="12" y1="18" x2="12" y2="12"></line>
+        <line x1="9" y1="15" x2="15" y2="15"></line>
+    </svg>
+);
 
 interface SharedFile {
     id: number;
@@ -15,93 +26,171 @@ interface SharedFile {
 const API_BASE_URL = 'http://localhost:8000';
 
 export const StudentSubmissionPage = () => {
-    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    // --- State Management ---
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]); // MODIFIED: Handle an array of files
     const [files, setFiles] = useState<SharedFile[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [isDragging, setIsDragging] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [error, setError] = useState<string | null>(null);
-    const [uploadStatus, setUploadStatus] = useState<string>('');
+    const [isLoading, setIsLoading] = useState(true);
 
-    // Function to fetch the list of files from the backend
+    const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    // --- Data Fetching & Handling ---
+    // --- Data Fetching & Handling ---
     const fetchFiles = async () => {
-        setIsLoading(true);
+        setIsLoading(true); // Set loading to true at the start of the fetch
+        setError(null);     // Clear any previous errors
+
         try {
-            const response = await fetch(`${API_BASE_URL}/api/files`);
-            if (!response.ok) {
-                throw new Error('Failed to fetch files from server.');
-            }
-            const data: SharedFile[] = await response.json();
-            setFiles(data);
-            setError(null);
-        } catch (err: any) {
-            setError(err.message);
+            const response = await axios.get(`${API_BASE_URL}/api/files`);
+            // Assuming the backend returns the array of files directly
+            setFiles(response.data);
+        } catch (err) {
+            console.error("Error fetching files:", err);
+            setError('Failed to fetch files. Please ensure the backend server is running and accessible.');
         } finally {
+            // This is crucial: always set loading to false after the attempt,
+            // whether it succeeded or failed.
             setIsLoading(false);
         }
     };
+    useEffect(() => { fetchFiles(); }, []);
 
-    // useEffect hook to call fetchFiles() once when the component is first rendered
-    useEffect(() => {
-        fetchFiles();
-    }, []);
 
-    // Handles the user selecting a file from their computer
-    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-        if (event.target.files && event.target.files[0]) {
-            setSelectedFile(event.target.files[0]);
-            setUploadStatus('');
-        }
+    // --- File Selection Handlers ---
+    const handleFilesSelected = (uploadedFiles: FileList | null) => {
+        if (!uploadedFiles) return;
+        setUploadProgress(0);
+        cancelTokenSourceRef.current = null;
+        setSelectedFiles(Array.from(uploadedFiles)); // MODIFIED: Convert FileList to array and store
+        setError(null);
     };
 
-    // Handles the upload button click
-    const handleUpload = async () => {
-        if (!selectedFile) {
-            setUploadStatus('Please select a file first.');
-            return;
-        }
 
-        setUploadStatus('Uploading...');
+    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+        handleFilesSelected(event.target.files);
+    };
+
+
+    const chooseFile = () => { fileInputRef.current?.click(); };
+
+
+    // --- Drag and Drop Handlers ---
+    const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault(); e.stopPropagation(); setIsDragging(true);
+    };
+    const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault(); e.stopPropagation(); setIsDragging(false);
+    };
+    const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+        e.preventDefault(); e.stopPropagation();
+        setIsDragging(false);
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+            handleFilesSelected(e.dataTransfer.files);
+        }
+    };
+    const handleRemoveFile = (fileIndexToRemove: number) => {
+        setSelectedFiles(prevFiles =>
+            prevFiles.filter((_, index) => index !== fileIndexToRemove)
+        );
+    };
+
+
+    // --- Upload and Cancel ---
+    const handleUpload = async () => {
+        if (selectedFiles.length === 0) { setError("No files selected."); return; }
+
+        cancelTokenSourceRef.current = axios.CancelToken.source();
         const formData = new FormData();
-        formData.append('file', selectedFile);
+        // MODIFIED: Append all selected files to the form data.
+        // The key 'files' must match the argument name in the FastAPI endpoint.
+        selectedFiles.forEach(file => {
+            formData.append('files', file);
+        });
 
         try {
-            const response = await fetch(`${API_BASE_URL}/api/upload`, {
-                method: 'POST',
-                body: formData,
+            await axios.post(`${API_BASE_URL}/api/upload`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+                cancelToken: cancelTokenSourceRef.current.token,
+                onUploadProgress: (progressEvent) => {
+                    const percentCompleted = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
+                    setUploadProgress(percentCompleted);
+                },
             });
-
-            const result = await response.json();
-            if (!response.ok) {
-                throw new Error(result.detail || 'Upload failed.');
+            await fetchFiles();
+            resetState();
+        } catch (error) {
+            if (axios.isCancel(error)) {
+                console.log('Upload canceled');
+            } else if (axios.isAxiosError(error) && error.response) {
+                // This is an error from the server (e.g., 4xx or 5xx status)
+                // We extract the 'detail' message from the backend's JSON response.
+                const serverMessage = error.response.data.detail || 'An unknown server error occurred.';
+                setError(serverMessage);
+            } else {
+                // This handles network errors, etc., where no response was received.
+                setError('Upload failed. A network error may have occurred.');
             }
-
-            setUploadStatus(`File '${selectedFile.name}' uploaded successfully!`);
-            setSelectedFile(null);
-            const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
-            if (fileInput) fileInput.value = "";
-            fetchFiles();
-        } catch (err: any) {
-            setUploadStatus(`Error: ${err.message}`);
         }
     };
 
+
+    const handleCancel = () => {
+        if (cancelTokenSourceRef.current) {
+            cancelTokenSourceRef.current.cancel("Upload canceled by user.");
+        }
+        resetState();
+    };
+
+    const resetState = () => {
+        setSelectedFiles([]); // MODIFIED: Reset to empty array
+        setUploadProgress(0);
+        cancelTokenSourceRef.current = null;
+        if (fileInputRef.current) { fileInputRef.current.value = ""; }
+    };
+
+
+    // Suggested replacement for handleDelete to be consistent
     const handleDelete = async (fileId: number, filename: string) => {
         if (!window.confirm(`Are you sure you want to delete the file "${filename}"? This cannot be undone.`)) {
             return;
         }
         try {
-            const response = await fetch(`${API_BASE_URL}/api/files/${fileId}`, {
-                method: 'DELETE',
-            });
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.detail || 'Failed to delete the file.');
-            }
+            await axios.delete(`${API_BASE_URL}/api/files/${fileId}`);
             setFiles(currentFiles => currentFiles.filter(file => file.id !== fileId));
             alert('File deleted successfully.');
         } catch (err: any) {
-            alert(`Error: ${err.message}`);
+            const errorMsg = err.response?.data?.detail || err.message;
+            alert(`Error: ${errorMsg}`);
         }
     };
+
+    // --- NEW: All Files Deletion Handler ---
+    const handleClearAll = async () => {
+        if (!window.confirm("ARE YOU SURE you want to delete ALL shared files?\nThis action cannot be undone.")) {
+            return;
+        }
+
+        try {
+            const response = await axios.delete(`${API_BASE_URL}/api/files/all`);
+            if (response.status !== 200) {
+                const errorData = response.data;
+                throw new Error(errorData.detail || 'Failed to clear files.');
+            }
+            // If successful, clear the files from the frontend state
+            setFiles([]);
+            alert('All shared files have been deleted successfully.');
+        } catch (err: any) {
+            // Display error from backend or a generic message
+            const errorMsg = err.response?.data?.detail || err.message;
+            alert(`An error occurred: ${errorMsg}`);
+            // Optional: refetch files to get the current state from the server
+            fetchFiles();
+        }
+    };
+
 
     // ** FIX IS HERE: The full implementation of the function **
     const formatBytes = (bytes: number, decimals = 2): string => {
@@ -113,24 +202,92 @@ export const StudentSubmissionPage = () => {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
     };
 
+
+
+
     return (
         <div className="content-card">
-            <h1>File Sharing Hub</h1>
-            <p>Upload files here. They will be available for distribution to all student machines.</p>
+            {/* <h1>File Sharing</h1> */}
 
-            <div className="upload-section">
-                <h3>Upload New File</h3>
-                <input type="file" onChange={handleFileChange} />
-                <button onClick={handleUpload} disabled={!selectedFile || uploadStatus === 'Uploading...'}>
-                    {uploadStatus === 'Uploading...' ? 'Uploading...' : 'Upload File'}
-                </button>
-                {uploadStatus && <p className="upload-status">{uploadStatus}</p>}
+            <div className="file-uploader-card">
+                <h3>Upload Files</h3>
+
+                {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
+                {selectedFiles.length === 0 ? (
+                    <div
+                        className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
+                        onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
+                    >
+                        <FileIcon />
+                        <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
+                        {/* MODIFIED: Added `multiple` attribute */}
+                        <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
+                    </div>
+                ) : (
+                    <div className="file-selected-info-list">
+                        <h4>Files Ready for Upload:</h4>
+                        <ul>
+                            {selectedFiles.map((file, index) => (
+                                <li key={index}>
+                                    <div className="file-details">
+                                        <span className="file-name" title={file.name}>{file.name}</span>
+                                        <span className="file-size">{formatBytes(file.size)}</span>
+                                    </div>
+                                    <button
+                                        onClick={() => handleRemoveFile(index)}
+                                        className="remove-file-btn"
+                                        title="Remove file"
+                                    >
+                                        &times;
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
+                <div className="upload-info">
+                    <span>Supported formats: All </span>
+                    <span>Maximum size: 50MB (per file)</span>
+                </div>
+
+                {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
+                {selectedFiles.length > 0 && (
+                    <>
+                        {/* ADD THIS LINE for displaying upload-specific errors */}
+                        {error && <div className="error-message upload-error">{error}</div>}
+                        <div className="progress-bar-container">
+                            <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
+                        </div>
+                        <div className="action-buttons">
+                            <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
+                            <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
+                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : `Upload ${selectedFiles.length} File(s)`}
+                            </button>
+                        </div>
+                    </>
+                )}
             </div>
 
+
+
+
+            {/* Existing File List Section (largely unchanged) */}
             <div className="file-list-section">
-                <h3>Currently Shared Files</h3>
+                <div className="file-list-header">
+                    <h3>Currently Shared Files</h3>
+                    {/* NEW: Wrapper for action buttons */}
+                    <div className="file-list-actions">
+                        {files.length > 0 && !isLoading && (
+                            <button className="btn btn-danger" onClick={handleClearAll}>
+                                Clear All Files
+                            </button>
+                        )}
+                        {/* Future buttons can be added here */}
+                    </div>
+                </div>
                 {isLoading && <p>Loading files...</p>}
-                {error && <p className="error-message">{error}</p>}
+                {/* {error && <p className="error-message">{error}</p>} */}
                 {!isLoading && !error && files.length === 0 && <p>No files have been shared yet.</p>}
                 {files.length > 0 && (
                     <table>
@@ -166,3 +323,4 @@ export const StudentSubmissionPage = () => {
         </div>
     );
 };
+
