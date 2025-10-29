@@ -12,6 +12,7 @@ import { StudentActivityPage } from './pages/StudentActivityPage';
 import { SubmittedFilesPage } from './pages/SubmittedFilesPage';
 import { StudentMainPage } from './pages/StudentMainPage';
 import { StudentSubmissionPage } from './pages/StudentSubmissionPage';
+import { LogInPage } from './pages/LogInPage';
 
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
       <main className="main-content">
         <Routes>
           <Route path="/" element={<LabOverview />} />
+          <Route path="/login" element={<LogInPage />} />
           <Route path="/file-sharing" element={<FileSharingPage />} />
           <Route path="/student-activity" element={<StudentActivityPage />} />
           <Route path="/submitted-files" element={<SubmittedFilesPage />} />

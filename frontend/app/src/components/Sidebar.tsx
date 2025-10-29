@@ -48,18 +48,7 @@ export const Sidebar = () => {
                         <span>Submitted Files</span>
                     </NavLink>
                 </li>
-                <li>
-                    <NavLink to="/student" className={getNavLinkClass}>
-                        <i className="fa-solid fa-inbox"></i>
-                        <span>Student Assigment</span>
-                    </NavLink>
-                </li>
-                <li>
-                    <NavLink to="/student-submission" className={getNavLinkClass}>
-                        <i className="fa-solid fa-inbox"></i>
-                        <span>Student File Submission</span>
-                    </NavLink>
-                </li>
+                
             </ul>
 
             <footer className="sidebar-footer">

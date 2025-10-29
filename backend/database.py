@@ -2,28 +2,21 @@ import mysql.connector
 from mysql.connector import Error
 from datetime import datetime
 import os
-import mimetypes  # For determining file content types
-from typing import Set  # For type hinting a set of strings
+import mimetypes 
+from typing import Set 
 
-
-# --- Environment Configuration ---
 DB_CONFIG = {
-    "host": os.getenv("SQL_HOST", "localhost"),  # e.g., "db" if using Docker Compose
+    "host": os.getenv("SQL_HOST", "localhost"),
     "user": os.getenv("SQL_USER", "root"),
     "password": os.getenv("SQL_PASS", ""),
     "database": os.getenv("SQL_DB", "testing_facility_database"),
     "autocommit": False,
 }
 
-# Validate configuration
-# if not DB_CONFIG["password"]:
-#     raise ValueError("FATAL ERROR: 'SQL_PASS' environment variable is not set.")
-
 print(f"[DB CONFIG] Connecting to {DB_CONFIG['host']} as {DB_CONFIG['user']}")
 
 
 def get_db_connection():
-    """Establishes and returns a database connection."""
     try:
         # Create database if it doesn't exist
         conn_init = mysql.connector.connect(
@@ -236,7 +229,7 @@ def initialize_database():
     conn.close()
 
 
-# --- API Helper Functions ---
+# --- API Functions ---
 
 
 def get_all_shared_files():
