@@ -13,6 +13,7 @@ Notes:
 - Base anomaly score uses -log10(P). With P∈[0.01,1.00], score ∈ [0, 2].
 - “Tamper” alert: if a student's log shrinks (prior_len > current_len), alert.
 - Ansible fetch is yet to be implemented
+- INCORPORATE ADJUSTABLE CAT WEIGHTS
 """
 
 from __future__ import annotations
@@ -21,8 +22,12 @@ from collections import defaultdict, Counter
 from typing import Dict, List, Tuple, Iterable, Optional
 import math
 import re
+import requests
 # Planning on using later
 import time
+
+# URL for backend endpoint to push alerts to
+BACKEND_URL = "http://localhost:8000/alerts/push"
 
 # Phase 1 - Data Collection -----------------------------------------------------
 
@@ -256,7 +261,7 @@ def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, L
     model.refresh_probabilities()
 
 
-# Pipeline Orchestration (Demo) -----------------------------------------------------
+# Pipeline Orchestration -----------------------------------------------------
 
 @dataclass
 class PipelineConfig:
@@ -394,11 +399,32 @@ if __name__ == "__main__":
         ],
     }
 
+    alerts = []
+
     print("\n--- Epoch 2: Train/Score ---")
     tokens2 = pipe.train_epoch(raw_logs_epoch2)
     scores2 = pipe.score_students(tokens2)
+
+    # SEND ALERTS
     for sid, res in scores2.items():
         print(f"{sid:>5}: suspicion_index={res['suspicion_index']:.3f}  flag={res['flag']}")
+        if res['flag'] != "OK":
+            alert = {
+                "student": sid,
+                "flag": res['flag'],
+                "suspicion": res['suspicion_index'],
+                "reason": "WIP"
+            }
+            alerts.append(alert)
+    
+    if len(alerts) > 0:
+        try:
+            res = requests.post(BACKEND_URL, json=alerts, timeout=2)
+            res.raise_for_status()
+            print("Alert sent:", alerts)
+        except requests.RequestException as e:
+            print("Failed to send alert:", e)
+    time.sleep(1)
 
     new_weights2 = pipe.calibrate(tokens2)
     print("\nCategory weights after epoch 2 calibration:")
