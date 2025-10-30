@@ -1,11 +1,16 @@
 /* frontend/app/src/pages/LogInPage.css */
 
 .login-container {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     display: flex;
     justify-content: center;
     align-items: center;
-    min-height: 100vh;
-    padding: 20px;
+    background-color: #f5f5f5;
+    z-index: 9999;
 }
 
 .login-card {

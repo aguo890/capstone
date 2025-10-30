@@ -1,7 +1,6 @@
 // frontend/app/src/pages/LogInPage.tsx
 
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import './LogInPage.css';
 
 // SVG Icon for login
@@ -13,17 +12,15 @@ const UserIcon = () => (
 );
 
 export const LogInPage = () => {
-    const navigate = useNavigate();
-
     const handleLogin = (role: 'student' | 'instructor') => {
         // Store the role
         localStorage.setItem('userRole', role);
         
         // Navigate to appropriate page
         if (role === 'student') {
-            navigate('/student');
+            window.location.href = '/student';
         } else {
-            navigate('/');
+            window.location.href = '/';
         }
     };
 

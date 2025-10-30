@@ -1,16 +1,19 @@
-// frontend/app/src/components/Sidebar.tsx
+// frontend/app/src/components/StudentSidebar.tsx
 
 import React from 'react';
-// CORRECTED: Import NavLink from 'react-router-dom'
 import { NavLink } from 'react-router-dom';
 
 import '../homepage.css';
 
-export const Sidebar = () => {
+export const StudentSidebar = () => {
 
     // Helper function to dynamically set class names
     const getNavLinkClass = ({ isActive }: { isActive: boolean }) => {
         return isActive ? 'nav-link active' : 'nav-link';
+    };
+
+     const handleSignOut = () => {
+        localStorage.removeItem('userRole');
     };
 
     return (
@@ -38,10 +41,10 @@ export const Sidebar = () => {
             </ul>
 
             <footer className="sidebar-footer">
-                <a href="#" className="nav-link sign-out">
+                <NavLink to="/login" className="nav-link sign-out" onClick={handleSignOut}>
                     <i className="fa-solid fa-arrow-right-from-bracket"></i>
                     <span>Sign Out</span>
-                </a>
+                </NavLink>
             </footer>
         </div>
     );
