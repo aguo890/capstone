@@ -146,11 +146,11 @@ def initialize_database():
         cursor.execute(
             """
             INSERT INTO students (name, computer_name, is_online, risk_level, current_browsed_url, last_screenshot_url) VALUES
-            ('Alice Smith', 'LAB-PC-01', TRUE, 'Low', 'https://www.university.edu/testing-portal', 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=Activity+Looks+OK'),
-            ('Bob Jones', 'LAB-PC-02', TRUE, 'Critical', 'https://www.social-network.com/feed', 'https://via.placeholder.com/400x225.png/DC143C/FFFFFF?text=CRITICAL:+Social+Media'),
-            ('Carol Taylor', 'LAB-PC-03', FALSE, 'Medium', 'https://www.news-website.com/article', 'https://via.placeholder.com/400x225.png/FFD700/000000?text=MEDIUM:+News+Site'),
-            ('Diana Miller', 'LAB-PC-04', TRUE, 'High', 'https://stackoverflow.com/questions/ask', 'https://via.placeholder.com/400x225.png/FF8C00/FFFFFF?text=HIGH:+Stack+Overflow'),
-            ('Ethan Jones', 'LAB-PC-05', FALSE, 'Low', 'https://www.university.edu/testing-portal/section-2', 'https://via.placeholder.com/400x225.png/008000/FFFFFF?text=OK:+Testing+Portal');
+            ('Alice Smith', 'LAB-PC-01', TRUE, 'Low', 'https://www.university.edu/testing-portal', 'screenshots/image1.png'),
+            ('Bob Jones', 'LAB-PC-02', TRUE, 'Critical', 'https://www.social-network.com/feed', 'screenshots/image2.png'),
+            ('Carol Taylor', 'LAB-PC-03', TRUE, 'Medium', 'https://www.news-website.com/article', 'screenshots/image3.png'),
+            ('Diana Miller', 'LAB-PC-04', TRUE, 'High', 'https://stackoverflow.com/questions/ask', 'screenshots/image4.png'),
+            ('Ethan Jones', 'LAB-PC-05', TRUE, 'Low', 'https://www.university.edu/testing-portal/section-2', 'screenshots/image5.png');
         """
         )
         proctors = [
