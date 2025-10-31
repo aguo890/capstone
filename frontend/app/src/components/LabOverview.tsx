@@ -39,31 +39,29 @@ export const LabOverview = () => {
     const progress = (onlineCount / totalStudents) * 100;
 
     return (
-        <main className="main-content">
-            <div className="content-card">
-                <h1>Lab Overview: CS 101 - Section 12</h1>
+        <div className="content-card">
+            <h1>Lab Overview: CS 101 - Section 12</h1>
 
-                <div className="lab-summary">
-                    <div className="stats-text">
-                        <strong>{onlineCount} / {totalStudents}</strong> Students Online
-                    </div>
-                    <div className="progress-bar-container">
-                        <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
-                    </div>
+            <div className="lab-summary">
+                <div className="stats-text">
+                    <strong>{onlineCount} / {totalStudents}</strong> Students Online
                 </div>
-
-                <div className="student-grid">
-                    {loading && <p>Loading device data...</p>}
-                    {error && <p style={{ color: 'red' }}>{error}</p>}
-                    {!loading && !error && devices.map((device, index) => (
-                        <StudentCard
-                            key={device.id}
-                            device={device}
-                            isOnline={device.is_online}
-                        />
-                    ))}
+                <div className="progress-bar-container">
+                    <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
                 </div>
             </div>
-        </main>
+
+            <div className="student-grid">
+                {loading && <p>Loading device data...</p>}
+                {error && <p style={{ color: 'red' }}>{error}</p>}
+                {!loading && !error && devices.map((device, index) => (
+                    <StudentCard
+                        key={device.id}
+                        device={device}
+                        isOnline={device.is_online}
+                    />
+                ))}
+            </div>
+        </div>
     );
 };

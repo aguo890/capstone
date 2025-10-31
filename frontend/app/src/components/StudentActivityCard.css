@@ -25,7 +25,7 @@
 }
 
 .activity-card__info-container {
-    padding: 10px;
+    padding: 0px 10px;
     /* This gets a colored top border based on risk */
     border-top: 4px solid transparent;
     /* background-color: rgb(157, 159, 161); */
@@ -37,7 +37,7 @@
     justify-content: space-between;
     align-items: center;
     /* Change from flex-start to center */
-    margin-bottom: 12px;
+    /* margin-bottom: 12px; */
 }
 
 .activity-card__name {
@@ -94,6 +94,7 @@
 
 .activity-card__info-container.risk-critical {
     border-top-color: #dc3545;
+
 }
 
 
