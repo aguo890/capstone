@@ -14,13 +14,13 @@ An open-source, full-stack application for creating a secure, proctored environm
 
 ### Application Screenshots
 
-![Lab Overview Dashboard](laboverview.png)
+![Lab Overview Dashboard](documentation/assets/laboverview.png)
 _A view of the main dashboard showing the real-time status of student stations._
 
-![Student Activity Monitoring](studentactivity.png)
+![Student Activity Monitoring](documentation/assets/studentactivity.png)
 _A view of the student screens showing the real-time data of student laptops._
 
-![Submitted Files View](submittedfiles.png)
+![Submitted Files View](documentation/assets/submittedfiles.png)
 _A view of the submitted files page where proctors can review submissions._
 
 ---
