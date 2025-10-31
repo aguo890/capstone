@@ -2,7 +2,7 @@ import mysql.connector
 from mysql.connector import Error
 from datetime import datetime
 import os
-import mimetypes  # For determining file content types
+import mimetypes  # For determining file content
 from typing import Set  # For type hinting a set of strings
 
 
