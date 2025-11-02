@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { StudentActivityCard } from '../components/StudentActivityCard';
-import { StudentListItem } from '../components/StudentListItem'; // <-- ADD THIS IMPORT
+import { StudentActivityCard } from './StudentActivityCard';
+import { StudentListItem } from './StudentListItem'; // <-- ADD THIS IMPORT
 import './StudentActivityPage.css';
 
 // TypeScript interface for the student data from the API

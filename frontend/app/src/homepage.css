@@ -398,3 +398,22 @@ body {
 .status-offline .status-text {
     color: #7f8c8d;
 }
+
+/* This targets the Sign Out button specifically to override default button styles */
+.sign-out {
+    background: none;
+    /* Removes default button background */
+    border: none;
+    /* Removes default button border */
+    width: 100%;
+    /* Makes the button take the full width of the footer */
+    font-family: inherit;
+    /* Ensures it uses the same font as other links */
+    cursor: pointer;
+    /* Keeps the pointer cursor */
+}
+
+.sign-out:hover {
+    color: #e74c3c;
+    /* Give sign-out a red hint on hover for clarity */
+}
