@@ -27,7 +27,7 @@ import requests
 import time
 
 # URL for backend endpoint to push alerts to
-BACKEND_URL = "http://localhost:8000/alerts/push"
+BACKEND_URL = "http://localhost:8004/alerts/push"
 
 # Phase 1 - Data Collection -----------------------------------------------------
 
@@ -174,7 +174,7 @@ class CategoryWeights:
 
 @dataclass
 class ScoringConfig:
-    yellow_threshold: float = 0.65
+    yellow_threshold: float = 0.05 #0.65
     red_threshold: float = 1.00
     window_n: Optional[int] = 200  # consider most-recent N tokens for scoring
 
@@ -358,7 +358,7 @@ if __name__ == "__main__":
     pipe = DetectionPipeline(
         baseline_transitions=baseline,
         token_category=token_category,
-        cfg=PipelineConfig(window_n=200, alpha=1.0, yellow_threshold=0.65, red_threshold=1.00),
+        cfg=PipelineConfig(window_n=200, alpha=1.0, yellow_threshold=0.01, red_threshold=1.00),
     )
 
     # Mock: logs for three students
