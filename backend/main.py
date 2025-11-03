@@ -6,11 +6,13 @@ load_dotenv()  # This line reads the .env file and loads the variables
 import os
 import uuid
 import shutil
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Header, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
+import asyncio
+import json
 from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
 
 # NEW: Add Header and Depends for validation
@@ -307,6 +309,37 @@ def get_devices():
         )
 
     return {"devices": formatted_devices}
+
+# Algorithm alerts receiver:
+
+# Create a queue for alerts sent by the external algorithm script
+alert_queue = asyncio.Queue()
+
+@app.post("/alerts/push")
+async def push_alert(request: Request):
+    # Receives JSON alerts (in list of dicts form) from algorithm using requests.post()
+    data = await request.json()
+    if isinstance(data, list):
+        for alert in data:
+            await alert_queue.put(alert)
+    else:
+        await alert_queue.put(data)
+    return {"status": "ok"}
+
+
+@app.get("/alerts/stream")
+async def stream_alerts():
+    # Streams alerts to frontend via server-sent events (SSE).
+    # Frontend example:
+    #    const es = new EventSource("http://localhost:8000/alerts/stream");
+    #    es.onmessage = (e) => console.log(JSON.parse(e.data));
+    
+    async def event_generator():
+        while True:
+            alert = await alert_queue.get()
+            yield f"data: {json.dumps(alert)}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 # Root endpoint
