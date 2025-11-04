@@ -3,6 +3,7 @@
 import React from 'react';
 // CORRECTED: Import NavLink from 'react-router-dom'
 import { NavLink } from 'react-router-dom';
+import gwLogo from '../assets/gw_white.png';
 
 import '../homepage.css';
 import LogInPage from '../pages/LogInPage';
@@ -21,7 +22,13 @@ export const Sidebar = () => {
     return (
         <div className="sidebar">
             <header className="sidebar-header">
-                <h3>Testing Facility</h3>
+                {/* frontend/app/src/assets/gw_white.png */}
+                <img
+                    src={gwLogo}
+                    alt="George Washington University Logo"
+                    className="sidebar-logo"
+                />
+                <h3>Instructor</h3>
             </header>
             <div className="user-info">
                 <span>Instructor: Dr. Smith</span>

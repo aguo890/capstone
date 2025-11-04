@@ -1,3 +1,13 @@
+@font-face {
+    font-family: 'AvenirLTProHeavy';
+    /* 1. Changed font name */
+    src: url('./assets/fonts/AvenirLTProHeavy.otf') format('opentype');
+    /* 2. Changed path and format */
+    font-weight: normal;
+    /* Often best to use 'normal' or 'bold' and let the font file handle the weight */
+    font-style: normal;
+}
+
 /* --- Global Styles & Modern Reset --- */
 :root {
     --sidebar-bg: #1d2127;
@@ -51,11 +61,36 @@ body {
 }
 
 .sidebar-header {
-    padding: 25px 20px;
-    font-size: 1.2rem;
-    text-align: center;
-    letter-spacing: 1px;
+    display: flex;
+    justify-content: center;
+    /*  <-- CHANGE: Centers the items as a group */
+    align-items: center;
+    /*  <-- Keep this for vertical alignment */
+    gap: 12px;
+    /*  <-- ADD: Creates a nice space between the logo and text */
+    padding: 15px 20px;
     border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-logo {
+    /* 4. Control logo size and remove old centering styles */
+    height: 35px;
+    /* Adjust as needed */
+    width: auto;
+    /* Maintain aspect ratio */
+    /* REMOVED: display: block, max-width, margin: 0 auto */
+}
+
+.sidebar-header h3 {
+    margin: 0;
+    font-family: 'AvenirLTProHeavy', Helvetica, Arial, sans-serif;
+    /* 3. Apply the new font here */
+    font-weight: 900;
+    /* Avenir Heavy is very bold, so a high numeric weight is a good fallback */
+    font-size: 1.1rem;
+    /* Avenir is very legible, you might need to adjust size */
+    letter-spacing: 0.5px;
+    color: var(--text-light);
 }
 
 .user-info {

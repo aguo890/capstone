@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""
+Academic Testing Environment — Anomaly Detection (Markov + Adaptive Weights)
+
+Phases:
+- Phase 1  - Data Collection (pluggable loader; basic tokenization + windowing)
+- Phase 2  - Model Training (first-order Markov chain with 2-decimal probs)
+- Phase 3  - Anomaly Scoring (-log10(P) x category weight; yellow/red flags)
+- Phase 4  - Adaptive Calibration (transition freq refresh + weight updates)
+
+Notes:
+- Transition probabilities are truncated to 2 decimals as specified.
+- Base anomaly score uses -log10(P). With P∈[0.01,1.00], score ∈ [0, 2].
+- “Tamper” alert: if a student's log shrinks (prior_len > current_len), alert.
+- Ansible fetch is yet to be implemented
+- INCORPORATE ADJUSTABLE CAT WEIGHTS
+"""
+
+from __future__ import annotations
+from dataclasses import dataclass, field
+from collections import defaultdict, Counter
+from typing import Dict, List, Tuple, Iterable, Optional
+import math
+import re
+import requests
+# Planning on using later
+import time
+
+# URL for backend endpoint to push alerts to
+BACKEND_URL = "http://localhost:8004/alerts/push"
+
+# Phase 1 - Data Collection -----------------------------------------------------
+
+class LogSource:
+    # Plug-in point for real-time collection (e.g., Ansible fetch).
+    # For demo, we accept an in-memory dict: {student_id: [commands...]}.
+    def __init__(self):
+        self._last_lengths: Dict[str, int] = {}
+        self._alerts: List[Tuple[str, str]] = []  # (student_id, reason)
+
+    def fetch_student_logs(self) -> Dict[str, List[str]]:
+        ### NEED TO REPLACE WITH ANSIBLE FETCH
+        ### COMMAND LIST MUST BE CHRONOLOGICAL (latest at end)
+        return {}
+
+    # Detect if the log files are tampered with
+    def detect_tamper(self, current_logs: Dict[str, List[str]]) -> None:
+        for sid, seq in current_logs.items():
+            prev_len = self._last_lengths.get(sid, 0)
+            cur_len = len(seq)
+            if prev_len > 0 and cur_len < prev_len:
+                self._alerts.append((sid, "Log shrink detected (possible tampering)."))
+            self._last_lengths[sid] = cur_len
+
+    @property
+    def alerts(self) -> List[Tuple[str, str]]:
+        return list(self._alerts)
+
+def default_tokenize(cmd: str) -> str:
+    # Tokenize/standardize a shell command.
+    # May extend this to keep argument categories (e.g., 'curl[https]').
+
+    # Normalize whitespace and strip
+    c = cmd.strip()
+    if not c:
+        return ""
+    # First token = program; strip version suffixes like gcc-12 -> gcc
+    prog = c.split()[0]
+    prog = re.sub(r"-\d+$", "", prog)  # gcc-12 -> gcc
+    # Simple alias normalization map (may be extended later)
+    alias = {
+        "cc": "gcc",
+        "python3": "python",
+        "pip3": "pip",
+        "vi": "vim",
+    }
+    prog = alias.get(prog, prog)
+    return prog
+
+# Restrict a command sequence to only the most recent 'max_len' entries.
+# If 'max_len' is None or non-positive, the full sequence is returned.
+# Otherwise, this returns the last 'max_len' tokens in chronological order.
+def window_sequence(seq: List[str], max_len: Optional[int]) -> List[str]:
+    if max_len is None or max_len <= 0:
+        return seq
+    return seq[-max_len:]
+
+
+# Phase 2 – Markov Chain Model Construction --------------------------------------------
+
+@dataclass
+class MarkovModel:
+    # counts[A] = number of times state A observed
+    counts: Counter = field(default_factory=Counter)
+    # trans[A][B] = number of times transition A -> B observed
+    trans: Dict[str, Counter] = field(default_factory=lambda: defaultdict(Counter))
+    # prob[A][B] = truncated P(B|A) to 2 decimals (recomputed per refresh)
+    prob: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    # Baseline seed transitions to avoid cold-start (A->B): count to add
+    seed_transitions: List[Tuple[str, str, int]] = field(default_factory=list)
+
+    def seed(self, baseline: Iterable[Tuple[str, str]]) -> None:
+        # Initialize with a baseline list of expected transitions.
+        for a, b in baseline:
+            # Each transition contributes a single pseudo-count by default.
+            self.trans[a][b] += 1
+            self.counts[a] += 1
+
+    # Update transition counts by recording each observed pair (A -> B) in the token sequence.
+    def observe_sequence(self, tokens: List[str]) -> None:
+        for i in range(len(tokens) - 1):
+            a, b = tokens[i], tokens[i + 1]
+            if not a or not b:
+                continue
+            self.trans[a][b] += 1
+            self.counts[a] += 1
+
+    def refresh_probabilities(self) -> None:
+        # Compute truncated probabilities: P(B|A) = count(A->B) / count(A)
+        # Truncate to 2 decimals (not round).
+        self.prob = {}
+        for a, counterB in self.trans.items():
+            denom = self.counts[a]
+            if denom <= 0:
+                continue
+            self.prob[a] = {}
+            for b, c_ab in counterB.items():
+                p = c_ab / denom
+                # truncate to 2 decimals
+                p_trunc = math.floor(p * 100) / 100.0
+                # ensure at least 0.01 to keep −log10 bounded by 2.0
+                p_trunc = max(0.01, min(1.0, p_trunc))
+                self.prob[a][b] = p_trunc
+
+# Categories and Weight Handling
+
+@dataclass
+class CategoryWeights:
+    # Category mapping and adaptive weights wc.
+    # fc (fraction of students using category) is computed per cycle;
+    # update rule: wc' = wc * exp(alpha * fc)
+
+    # Map token -> category
+    token_category: Dict[str, str] = field(default_factory=dict)
+    # per-category weight
+    weights: Dict[str, float] = field(default_factory=lambda: {
+        "network": 1.50,            # curl, wget
+        "priv_esc": 1.75,           # sudo, su
+        "file_mgmt": 1.10,          # mv, cp, rm, touch
+        "compilation": 0.90,        # gcc, make
+        "exec_run": 0.90,           # ./a.out, python
+        "repetition": 0.80,         # history, !!
+        "process_mgmt": 1.00,       # ps, top, kill
+        "misc": 1.00,
+    })
+    alpha: float = 1.0  # adaptation rate
+
+    def category_of(self, token: str) -> str:
+        return self.token_category.get(token, "misc")
+
+    def weight(self, category: str) -> float:
+        return self.weights.get(category, 1.0)
+
+    def update_weights(self, frac_used: Dict[str, float]) -> None:
+        # frac_used[c] ∈ [0,1] = fraction of students that used commands in category c.
+        # wc' = wc * exp(alpha * fc)
+
+        for c, fc in frac_used.items():
+            wc = self.weights.get(c, 1.0)
+            self.weights[c] = wc * math.exp(self.alpha * float(fc))
+
+
+# Phase 3 – Scoring/Flags -----------------------------------------------------
+
+@dataclass
+class ScoringConfig:
+    yellow_threshold: float = 0.05 #0.65
+    red_threshold: float = 1.00
+    window_n: Optional[int] = 200  # consider most-recent N tokens for scoring
+
+class AnomalyScorer:
+    def __init__(self, model: MarkovModel, cats: CategoryWeights, cfg: ScoringConfig):
+        self.model = model
+        self.cats = cats
+        self.cfg = cfg
+
+    @staticmethod
+    def _base_score(p_trunc: float) -> float:
+        # −log10(p), bounded since p_trunc ∈ [0.01, 1.00]
+        return -math.log10(p_trunc)
+
+    # Compute weighted anomaly scores for each transition (A -> B) in the token list.
+    def sequence_scores(self, tokens: List[str]) -> List[Tuple[str, str, float]]:
+        scores = []
+        for i in range(len(tokens) - 1):
+            a, b = tokens[i], tokens[i + 1]
+            if not a or not b:
+                continue
+            p = self.model.prob.get(a, {}).get(b, 0.01)     # fallback prob if unseen
+            base = self._base_score(p)                      # in [0,2] - rarity-based score
+            cat_b = self.cats.category_of(b)                # get category of target command
+            wc = self.cats.weight(cat_b)                    # category weight multiplier
+            scores.append((a, b, base * wc))                # final weighted score
+        return scores
+
+    def suspicion_index(self, tokens: List[str]) -> float:
+        # Apply windowing to limit how many recent commands we consider
+        toks = window_sequence(tokens, self.cfg.window_n)
+
+        # Compute per-transition scores
+        triples = self.sequence_scores(toks)
+        if not triples:
+            return 0.0
+        
+        # Final score = average weighted transition score
+        avg = sum(s for _, _, s in triples) / len(triples)
+        return avg
+
+    def flag(self, s_index: float) -> str:
+        if s_index >= self.cfg.red_threshold:
+            return "RED"
+        if s_index >= self.cfg.yellow_threshold:
+            return "YELLOW"
+        return "OK"
+
+
+# Phase 4 – Adaptive Calibration Loop -----------------------------------------------------
+
+def compute_category_usage_fractions(
+    student_tokens: Dict[str, List[str]],
+    cats: CategoryWeights
+) -> Dict[str, float]:
+    # For each category c, compute fraction of students who used at least one token in c.
+    per_cat_users: Dict[str, int] = Counter()
+    total_students = len(student_tokens) or 1
+    for sid, toks in student_tokens.items():
+        used_categories = set() 
+        # Track unique categories used by this student
+        for t in set(toks):
+            used_categories.add(cats.category_of(t))
+        # Increment category counts once per student
+        for c in used_categories:
+            per_cat_users[c] += 1
+    # Convert counts into fractions of total students
+    return {c: per_cat_users[c] / total_students for c in per_cat_users.keys()}
+
+def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, List[str]]) -> None:
+    # Rebuild counts from scratch (epochal refresh) using all students' tokens.
+    model.counts = Counter()
+    model.trans = defaultdict(Counter)
+
+    # Re-apply seed (pseudo-counts)
+    for a, b, w in model.seed_transitions:
+        model.trans[a][b] += w
+        model.counts[a] += w
+
+    # Aggregate observed transitions
+    for toks in student_tokens.values():
+        model.observe_sequence(toks)
+
+    model.refresh_probabilities()
+
+
+# Pipeline Orchestration -----------------------------------------------------
+
+@dataclass
+class PipelineConfig:
+    window_n: Optional[int] = 200
+    alpha: float = 1.0
+    yellow_threshold: float = 0.65
+    red_threshold: float = 1.00
+
+class DetectionPipeline:
+    def __init__(
+        self,
+        baseline_transitions: Iterable[Tuple[str, str]] = (),
+        token_category: Optional[Dict[str, str]] = None,
+        cfg: PipelineConfig = PipelineConfig(),
+    ):
+        self.model = MarkovModel()
+        self.model.seed(baseline_transitions)
+        # store seed weights (1 each) so refresh can re-apply
+        self.model.seed_transitions = [(a, b, 1) for a, b in baseline_transitions]
+
+        cats = CategoryWeights(token_category or {})
+        cats.alpha = cfg.alpha
+        self.categories = cats
+
+        scoring_cfg = ScoringConfig(
+            yellow_threshold=cfg.yellow_threshold,
+            red_threshold=cfg.red_threshold,
+            window_n=cfg.window_n,
+        )
+        self.scorer = AnomalyScorer(self.model, self.categories, scoring_cfg)
+
+    @staticmethod
+    def tokenize_commands(raw_cmds: List[str]) -> List[str]:
+        return [default_tokenize(c) for c in raw_cmds if default_tokenize(c)]
+
+    def train_epoch(self, student_raw_logs: Dict[str, List[str]]) -> Dict[str, List[str]]:
+        # Phase 1+2: tokenizes, windows, rebuilds Markov chain.
+        # Returns student_tokens (token lists) used for this epoch.
+        student_tokens: Dict[str, List[str]] = {}
+        for sid, cmds in student_raw_logs.items():
+            tokens = self.tokenize_commands(cmds)
+            student_tokens[sid] = window_sequence(tokens, self.scorer.cfg.window_n)
+        refresh_markov_from_students(self.model, student_tokens)
+        return student_tokens
+
+    def score_students(self, student_tokens: Dict[str, List[str]]) -> Dict[str, Dict[str, float | str]]:
+        # Phase 3: compute suspicion index and flags per student.
+        out = {}
+        for sid, toks in student_tokens.items():
+            s = self.scorer.suspicion_index(toks)
+            out[sid] = {
+                "suspicion_index": round(s, 3),
+                "flag": self.scorer.flag(s),
+            }
+        return out
+
+    def calibrate(self, student_tokens: Dict[str, List[str]]) -> Dict[str, float]:
+        # Phase 4: update category weights based on class-wide usage fractions.
+        # Returns the new weights (snapshot).
+        frac = compute_category_usage_fractions(student_tokens, self.categories)
+        self.categories.update_weights(frac)
+        return dict(self.categories.weights)
+
+
+# Example Usage (Mocked Data)
+
+if __name__ == "__main__":
+    # Baseline for a C-lab: gcc → ./a.out → exit
+    baseline = [("gcc", "./a.out"), ("./a.out", "exit")]
+
+    # Category mapping (will extend as needed)
+    token_category = {
+        "curl": "network",
+        "wget": "network",
+        "sudo": "priv_esc",
+        "su": "priv_esc",
+        "gcc": "compilation",
+        "make": "compilation",
+        "./a.out": "exec_run",
+        "python": "exec_run",
+        "rm": "file_mgmt",
+        "cp": "file_mgmt",
+        "mv": "file_mgmt",
+        "ps": "process_mgmt",
+        "top": "process_mgmt",
+        "kill": "process_mgmt",
+        "history": "repetition",
+        "exit": "misc",
+        "vim": "misc",
+        "cat": "misc",
+        "ls": "misc",
+    }
+
+    pipe = DetectionPipeline(
+        baseline_transitions=baseline,
+        token_category=token_category,
+        cfg=PipelineConfig(window_n=200, alpha=1.0, yellow_threshold=0.01, red_threshold=1.00),
+    )
+
+    # Mock: logs for three students
+    raw_logs_epoch1 = {
+        "alice": [
+            "ls", "vim", "gcc main.c", "./a.out", "exit"
+        ],
+        "bob": [
+            "ls", "curl https://example.com/data.json", "gcc prog.c", "./a.out", "exit"
+        ],
+        "carol": [
+            "ls", "sudo apt update", "gcc lab.c", "./a.out", "exit"
+        ],
+    }
+
+    print("----- Epoch 1: Train/Score -----")
+    tokens1 = pipe.train_epoch(raw_logs_epoch1)
+    scores1 = pipe.score_students(tokens1)
+    for sid, res in scores1.items():
+        print(f"{sid:>5}: suspicion_index={res['suspicion_index']:.3f}  flag={res['flag']}")
+
+    # Adaptive calibration (curl/sudo should relax if widely used)
+    new_weights1 = pipe.calibrate(tokens1)
+    print("\nCategory weights after epoch 1 calibration:")
+    for k in sorted(new_weights1):
+        print(f"  {k:14s} -> {new_weights1[k]:.3f}")
+
+    # Mock: in epoch 2, more students use curl early in the lab
+    raw_logs_epoch2 = {
+        "alice": [
+            "ls", "curl https://example.com/dataset.csv", "gcc main.c", "./a.out", "exit"
+        ],
+        "bob": [
+            "curl https://example.com/dataset.csv", "gcc prog.c", "./a.out", "exit"
+        ],
+        "carol": [
+            "ls", "gcc lab.c", "./a.out", "exit"
+        ],
+    }
+
+    alerts = []
+
+    print("\n--- Epoch 2: Train/Score ---")
+    tokens2 = pipe.train_epoch(raw_logs_epoch2)
+    scores2 = pipe.score_students(tokens2)
+
+    # SEND ALERTS
+    for sid, res in scores2.items():
+        print(f"{sid:>5}: suspicion_index={res['suspicion_index']:.3f}  flag={res['flag']}")
+        if res['flag'] != "OK":
+            alert = {
+                "student": sid,
+                "flag": res['flag'],
+                "suspicion": res['suspicion_index'],
+                "reason": "WIP"
+            }
+            alerts.append(alert)
+    
+    if len(alerts) > 0:
+        try:
+            res = requests.post(BACKEND_URL, json=alerts, timeout=2)
+            res.raise_for_status()
+            print("Alert sent:", alerts)
+        except requests.RequestException as e:
+            print("Failed to send alert:", e)
+    time.sleep(1)
+
+    new_weights2 = pipe.calibrate(tokens2)
+    print("\nCategory weights after epoch 2 calibration:")
+    for k in sorted(new_weights2):
+        print(f"  {k:14s} -> {new_weights2[k]:.3f}")
+
+    # Example: inspect a specific student's transition scores
+    print("\nDetailed transition scores for Bob (epoch 2):")
+    triples = pipe.scorer.sequence_scores(tokens2["bob"])
+    for a, b, s in triples:
+        print(f"  {a:10s} -> {b:12s}  weighted_score={s:.3f}")
