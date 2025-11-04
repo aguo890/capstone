@@ -1,6 +1,7 @@
 // frontend/app/src/pages/LogInPage.tsx
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+
 import './LogInPage.css';
 
 // SVG Icon for login
@@ -15,7 +16,6 @@ export const LogInPage = () => {
     const handleLogin = (role: 'student' | 'instructor') => {
         // Store the role
         localStorage.setItem('userRole', role);
-        
         // Navigate to appropriate page
         if (role === 'student') {
             window.location.href = '/student';
@@ -51,5 +51,17 @@ export const LogInPage = () => {
         </div>
     );
 };
+
+// Hook to get current logged-in user role from localStorage
+function useUserRole() {
+  const [role, setRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    const storedRole = localStorage.getItem('userRole');
+    setRole(storedRole);
+  }, []);
+
+  return role;
+}
 
 export default LogInPage;

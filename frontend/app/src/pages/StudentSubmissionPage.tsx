@@ -26,8 +26,7 @@ interface SharedFile {
 const API_BASE_URL = 'http://localhost:8000';
 
 export const StudentSubmissionPage = () => {
-    // --- State Management ---
-    const [selectedFiles, setSelectedFiles] = useState<File[]>([]); // MODIFIED: Handle an array of files
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
     const [files, setFiles] = useState<SharedFile[]>([]);
     const [isDragging, setIsDragging] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -37,15 +36,13 @@ export const StudentSubmissionPage = () => {
     const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-    // --- Data Fetching & Handling ---
-    // --- Data Fetching & Handling ---
     const fetchFiles = async () => {
-        setIsLoading(true); // Set loading to true at the start of the fetch
-        setError(null);     // Clear any previous errors
-
+        setIsLoading(true);
+        // Clear any previous errors
+        setError(null); 
         try {
             const response = await axios.get(`${API_BASE_URL}/api/files`);
-            // Assuming the backend returns the array of files directly
+            // the backend returns the array of files directly
             setFiles(response.data);
         } catch (err) {
             console.error("Error fetching files:", err);
@@ -59,12 +56,12 @@ export const StudentSubmissionPage = () => {
     useEffect(() => { fetchFiles(); }, []);
 
 
-    // --- File Selection Handlers ---
+    //file selection
     const handleFilesSelected = (uploadedFiles: FileList | null) => {
         if (!uploadedFiles) return;
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
-        setSelectedFiles(Array.from(uploadedFiles)); // MODIFIED: Convert FileList to array and store
+        setSelectedFiles(Array.from(uploadedFiles));
         setError(null);
     };
 
@@ -77,7 +74,7 @@ export const StudentSubmissionPage = () => {
     const chooseFile = () => { fileInputRef.current?.click(); };
 
 
-    // --- Drag and Drop Handlers ---
+    // Drag and Drop
     const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
         e.preventDefault(); e.stopPropagation(); setIsDragging(true);
     };
@@ -98,13 +95,12 @@ export const StudentSubmissionPage = () => {
     };
 
 
-    // --- Upload and Cancel ---
+    // Upload and Cancel
     const handleUpload = async () => {
         if (selectedFiles.length === 0) { setError("No files selected."); return; }
 
         cancelTokenSourceRef.current = axios.CancelToken.source();
         const formData = new FormData();
-        // MODIFIED: Append all selected files to the form data.
         // The key 'files' must match the argument name in the FastAPI endpoint.
         selectedFiles.forEach(file => {
             formData.append('files', file);
@@ -167,7 +163,7 @@ export const StudentSubmissionPage = () => {
         }
     };
 
-    // --- NEW: All Files Deletion Handler ---
+    // All Files Deletion
     const handleClearAll = async () => {
         if (!window.confirm("ARE YOU SURE you want to delete ALL shared files?\nThis action cannot be undone.")) {
             return;
@@ -191,8 +187,6 @@ export const StudentSubmissionPage = () => {
         }
     };
 
-
-    // ** FIX IS HERE: The full implementation of the function **
     const formatBytes = (bytes: number, decimals = 2): string => {
         if (bytes === 0) return '0 Bytes';
         const k = 1024;

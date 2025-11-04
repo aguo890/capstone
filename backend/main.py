@@ -6,14 +6,14 @@ load_dotenv()  # This line reads the .env file and loads the variables
 import os
 import uuid
 import shutil
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends, Cookie, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
 
-# NEW: Add Header and Depends for validation
+#Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
 
 # Import our unified database module
@@ -81,11 +81,13 @@ ALLOWED_EXTENSIONS = None
 async def upload_files(
     files: List[UploadFile] = File(...),
     content_length: Optional[int] = Header(None),
+
 ):
     """
     Handles uploading multiple files. Includes size validation and full transactional rollback.
     File type validation is currently disabled but can be re-enabled in the config.
     """
+
     if content_length is None:
         raise HTTPException(
             status_code=411, detail="Content-Length header is required."
@@ -264,6 +266,98 @@ def delete_file(file_id: int):
     return JSONResponse(
         status_code=200, content={"message": "File deleted successfully."}
     )
+
+
+@app.get("/api/files/student")
+async def get_student_files():
+    """
+    Returns only files uploaded by the current student.
+    Used by StudentSubmissionPage to show student's own submissions.
+    
+    NOTE: In a production app, you would get the student_email from the session/auth.
+    For now, this returns all student files. You'll need to filter by specific student.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            raise HTTPException(status_code=500, detail="Database connection failed")
+        
+        cursor = conn.cursor(dictionary=True)
+        
+        # TODO: Get the actual logged-in student's email from session/JWT
+        # For now, we'll return all student files
+        # In production, add: WHERE uploaded_by = 'student' AND stored_filename LIKE %s
+        # with parameter f'%{student_email}%'
+        
+        query = """
+            SELECT 
+                id, 
+                original_filename, 
+                stored_filename, 
+                file_type, 
+                file_size, 
+                upload_timestamp,
+                uploaded_by
+            FROM shared_files 
+            WHERE uploaded_by = 'student'
+            ORDER BY upload_timestamp DESC
+        """
+        cursor.execute(query)
+        files = cursor.fetchall()
+        
+        return files
+        
+    except Error as e:
+        print(f"Database error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch student files")
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+
+@app.get("/api/files/instructor")
+async def get_instructor_files():
+    """
+    Returns only files uploaded by instructors (course materials).
+    Used by StudentMainPage to show course materials.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            raise HTTPException(status_code=500, detail="Database connection failed")
+        
+        cursor = conn.cursor(dictionary=True)
+        query = """
+            SELECT 
+                id, 
+                original_filename, 
+                stored_filename, 
+                file_type, 
+                file_size, 
+                upload_timestamp,
+                uploaded_by
+            FROM shared_files 
+            WHERE uploaded_by = 'instructor'
+            ORDER BY upload_timestamp DESC
+        """
+        cursor.execute(query)
+        files = cursor.fetchall()
+        return files
+        
+    except Error as e:
+        print(f"Database error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch instructor files")
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
 
 
 # --- Student Activity API Endpoint ---

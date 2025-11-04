@@ -125,6 +125,7 @@ def initialize_database():
             file_type VARCHAR(100),
             file_size INT, 
             upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            uploaded_by ENUM('instructor', 'student'),
             PRIMARY KEY (id)
         );
     """
@@ -239,7 +240,7 @@ def get_all_shared_files():
         if not conn:
             return []
         cursor = conn.cursor(dictionary=True)
-        query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
+        query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp, uploaded_by FROM shared_files ORDER BY upload_timestamp DESC"
         cursor.execute(query)
         return cursor.fetchall()
     except Error as e:
@@ -308,7 +309,7 @@ def get_all_devices_with_status():
 
 
 def add_file_record_and_get_id(
-    original_filename, stored_filename, file_type, file_size
+    original_filename, stored_filename, file_type, file_size, uploaded_by
 ) -> int | None:
     """
     Adds a file record and returns the new auto-incremented ID for rollback purposes.
@@ -319,9 +320,9 @@ def add_file_record_and_get_id(
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)"
+        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size, uploaded_by) VALUES (%s, %s, %s, %s, %s)"
         cursor.execute(
-            query, (original_filename, stored_filename, file_type, file_size)
+            query, (original_filename, stored_filename, file_type, file_size, uploaded_by)
         )
 
         new_id = cursor.lastrowid
