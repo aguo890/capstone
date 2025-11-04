@@ -13,7 +13,6 @@ Notes:
 - Base anomaly score uses -log10(P). With P∈[0.01,1.00], score ∈ [0, 2].
 - “Tamper” alert: if a student's log shrinks (prior_len > current_len), alert.
 - Ansible fetch is yet to be implemented
-- INCORPORATE ADJUSTABLE CAT WEIGHTS
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ from typing import Dict, List, Tuple, Iterable, Optional
 import math
 import re
 import requests
-# Planning on using later
+# Planning on using later (if time allows)
 import time
 
 # URL for backend endpoint to push alerts to
@@ -92,7 +91,7 @@ def window_sequence(seq: List[str], max_len: Optional[int]) -> List[str]:
 class MarkovModel:
     # counts[A] = number of times state A observed
     counts: Counter = field(default_factory=Counter)
-    # trans[A][B] = number of times transition A -> B observed
+    # trans[A][B] = number of times transition A (prev) -> B (next) observed
     trans: Dict[str, Counter] = field(default_factory=lambda: defaultdict(Counter))
     # prob[A][B] = truncated P(B|A) to 2 decimals (recomputed per refresh)
     prob: Dict[str, Dict[str, float]] = field(default_factory=dict)
@@ -115,9 +114,9 @@ class MarkovModel:
             self.trans[a][b] += 1
             self.counts[a] += 1
 
+    # Compute truncated probabilities: P(B|A) = count(A->B) / count(A)
+    # Truncate to 2 decimals (not round).
     def refresh_probabilities(self) -> None:
-        # Compute truncated probabilities: P(B|A) = count(A->B) / count(A)
-        # Truncate to 2 decimals (not round).
         self.prob = {}
         for a, counterB in self.trans.items():
             denom = self.counts[a]
@@ -131,8 +130,6 @@ class MarkovModel:
                 # ensure at least 0.01 to keep −log10 bounded by 2.0
                 p_trunc = max(0.01, min(1.0, p_trunc))
                 self.prob[a][b] = p_trunc
-
-# Categories and Weight Handling
 
 @dataclass
 class CategoryWeights:
@@ -162,6 +159,7 @@ class CategoryWeights:
         return self.weights.get(category, 1.0)
 
     def update_weights(self, frac_used: Dict[str, float]) -> None:
+        # Called after each epoch to make common behaviors less suspicious.
         # frac_used[c] ∈ [0,1] = fraction of students that used commands in category c.
         # wc' = wc * exp(alpha * fc)
 
@@ -174,16 +172,22 @@ class CategoryWeights:
 
 @dataclass
 class ScoringConfig:
-    yellow_threshold: float = 0.05 #0.65
-    red_threshold: float = 1.00
     window_n: Optional[int] = 200  # consider most-recent N tokens for scoring
 
 class AnomalyScorer:
-    def __init__(self, model: MarkovModel, cats: CategoryWeights, cfg: ScoringConfig):
+    # Computes per-student anomaly scores based on Markov transition probabilities
+    # and category-weight multipliers. Flags students exceeding set thresholds.
+
+    def __init__(self, model: MarkovModel, cats: CategoryWeights, cfg: ScoringConfig, 
+                    yellow_threshold: float, red_threshold: float):
         self.model = model
         self.cats = cats
         self.cfg = cfg
+        self.yellow_threshold = yellow_threshold
+        self.red_threshold = red_threshold
 
+
+    # Convert probability to rarity-based score (rarer transitions --> higher scores).
     @staticmethod
     def _base_score(p_trunc: float) -> float:
         # −log10(p), bounded since p_trunc ∈ [0.01, 1.00]
@@ -217,9 +221,9 @@ class AnomalyScorer:
         return avg
 
     def flag(self, s_index: float) -> str:
-        if s_index >= self.cfg.red_threshold:
+        if s_index >= self.red_threshold:
             return "RED"
-        if s_index >= self.cfg.yellow_threshold:
+        if s_index >= self.yellow_threshold:
             return "YELLOW"
         return "OK"
 
@@ -244,8 +248,8 @@ def compute_category_usage_fractions(
     # Convert counts into fractions of total students
     return {c: per_cat_users[c] / total_students for c in per_cat_users.keys()}
 
+# Resets and retrains the Markov model using all student logs for the new epoch.
 def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, List[str]]) -> None:
-    # Rebuild counts from scratch (epochal refresh) using all students' tokens.
     model.counts = Counter()
     model.trans = defaultdict(Counter)
 
@@ -271,6 +275,31 @@ class PipelineConfig:
     red_threshold: float = 1.00
 
 class DetectionPipeline:
+    # Runs all four anomaly detection phases. Also handles alerts
+
+    # Default Command to Category Mapping (will extend)
+    DEFAULT_TOKEN_CATEGORY = {
+        "curl": "network",
+        "wget": "network",
+        "sudo": "priv_esc",
+        "su": "priv_esc",
+        "gcc": "compilation",
+        "make": "compilation",
+        "./a.out": "exec_run",
+        "python": "exec_run",
+        "rm": "file_mgmt",
+        "cp": "file_mgmt",
+        "mv": "file_mgmt",
+        "ps": "process_mgmt",
+        "top": "process_mgmt",
+        "kill": "process_mgmt",
+        "history": "repetition",
+        "exit": "misc",
+        "vim": "misc",
+        "cat": "misc",
+        "ls": "misc",
+    }
+
     def __init__(
         self,
         baseline_transitions: Iterable[Tuple[str, str]] = (),
@@ -282,20 +311,16 @@ class DetectionPipeline:
         # store seed weights (1 each) so refresh can re-apply
         self.model.seed_transitions = [(a, b, 1) for a, b in baseline_transitions]
 
-        cats = CategoryWeights(token_category or {})
+        cats = CategoryWeights(token_category or DetectionPipeline.DEFAULT_TOKEN_CATEGORY)
         cats.alpha = cfg.alpha
         self.categories = cats
 
-        scoring_cfg = ScoringConfig(
-            yellow_threshold=cfg.yellow_threshold,
-            red_threshold=cfg.red_threshold,
-            window_n=cfg.window_n,
-        )
-        self.scorer = AnomalyScorer(self.model, self.categories, scoring_cfg)
+        scoring_cfg = ScoringConfig(window_n=cfg.window_n)
+        self.scorer = AnomalyScorer(self.model, self.categories, scoring_cfg, yellow_threshold=cfg.yellow_threshold, red_threshold=cfg.red_threshold)
 
     @staticmethod
     def tokenize_commands(raw_cmds: List[str]) -> List[str]:
-        return [default_tokenize(c) for c in raw_cmds if default_tokenize(c)]
+        return [t for c in raw_cmds if (t := default_tokenize(c))]
 
     def train_epoch(self, student_raw_logs: Dict[str, List[str]]) -> Dict[str, List[str]]:
         # Phase 1+2: tokenizes, windows, rebuilds Markov chain.
@@ -320,11 +345,37 @@ class DetectionPipeline:
 
     def calibrate(self, student_tokens: Dict[str, List[str]]) -> Dict[str, float]:
         # Phase 4: update category weights based on class-wide usage fractions.
-        # Returns the new weights (snapshot).
         frac = compute_category_usage_fractions(student_tokens, self.categories)
         self.categories.update_weights(frac)
         return dict(self.categories.weights)
+    
+    def run(self, raw_logs: Dict[str, List[str]]) -> Dict[str, Dict[str, float | str]]:
+        # Execute a full anomaly detection cycle:
+        # Returns a dict of results (and triggers alert POST if applicable).
 
+        tokens = self.train_epoch(raw_logs)
+        scores = self.score_students(tokens)
+
+        # Push alerts if flags were raised
+        alerts = [
+            {"student": sid, "flag": res["flag"], "suspicion": res["suspicion_index"]}
+            for sid, res in scores.items() if res["flag"] != "OK"
+        ]
+        if alerts:
+            try:
+                res = requests.post(BACKEND_URL, json=alerts, timeout=2)
+                res.raise_for_status()
+                print("Alerts sent:", alerts)
+            except requests.RequestException as e:
+                print("Failed to send alerts:", e)
+
+        new_weights = self.calibrate(tokens)
+
+        return {
+            "scores": scores,
+            "weights": new_weights,
+            "alerts": alerts,
+        }
 
 # Example Usage (Mocked Data)
 
@@ -332,107 +383,14 @@ if __name__ == "__main__":
     # Baseline for a C-lab: gcc → ./a.out → exit
     baseline = [("gcc", "./a.out"), ("./a.out", "exit")]
 
-    # Category mapping (will extend as needed)
-    token_category = {
-        "curl": "network",
-        "wget": "network",
-        "sudo": "priv_esc",
-        "su": "priv_esc",
-        "gcc": "compilation",
-        "make": "compilation",
-        "./a.out": "exec_run",
-        "python": "exec_run",
-        "rm": "file_mgmt",
-        "cp": "file_mgmt",
-        "mv": "file_mgmt",
-        "ps": "process_mgmt",
-        "top": "process_mgmt",
-        "kill": "process_mgmt",
-        "history": "repetition",
-        "exit": "misc",
-        "vim": "misc",
-        "cat": "misc",
-        "ls": "misc",
+    pipe = DetectionPipeline(baseline)
+
+    raw_logs = {
+        "alice": ["ls", "vim", "gcc main.c", "./a.out", "exit"],
+        "bob": ["ls", "curl https://example.com/data.json", "gcc prog.c", "./a.out", "exit"],
+        "carol": ["ls", "sudo apt update", "gcc lab.c", "./a.out", "exit"],
     }
 
-    pipe = DetectionPipeline(
-        baseline_transitions=baseline,
-        token_category=token_category,
-        cfg=PipelineConfig(window_n=200, alpha=1.0, yellow_threshold=0.01, red_threshold=1.00),
-    )
-
-    # Mock: logs for three students
-    raw_logs_epoch1 = {
-        "alice": [
-            "ls", "vim", "gcc main.c", "./a.out", "exit"
-        ],
-        "bob": [
-            "ls", "curl https://example.com/data.json", "gcc prog.c", "./a.out", "exit"
-        ],
-        "carol": [
-            "ls", "sudo apt update", "gcc lab.c", "./a.out", "exit"
-        ],
-    }
-
-    print("----- Epoch 1: Train/Score -----")
-    tokens1 = pipe.train_epoch(raw_logs_epoch1)
-    scores1 = pipe.score_students(tokens1)
-    for sid, res in scores1.items():
-        print(f"{sid:>5}: suspicion_index={res['suspicion_index']:.3f}  flag={res['flag']}")
-
-    # Adaptive calibration (curl/sudo should relax if widely used)
-    new_weights1 = pipe.calibrate(tokens1)
-    print("\nCategory weights after epoch 1 calibration:")
-    for k in sorted(new_weights1):
-        print(f"  {k:14s} -> {new_weights1[k]:.3f}")
-
-    # Mock: in epoch 2, more students use curl early in the lab
-    raw_logs_epoch2 = {
-        "alice": [
-            "ls", "curl https://example.com/dataset.csv", "gcc main.c", "./a.out", "exit"
-        ],
-        "bob": [
-            "curl https://example.com/dataset.csv", "gcc prog.c", "./a.out", "exit"
-        ],
-        "carol": [
-            "ls", "gcc lab.c", "./a.out", "exit"
-        ],
-    }
-
-    alerts = []
-
-    print("\n--- Epoch 2: Train/Score ---")
-    tokens2 = pipe.train_epoch(raw_logs_epoch2)
-    scores2 = pipe.score_students(tokens2)
-
-    # SEND ALERTS
-    for sid, res in scores2.items():
-        print(f"{sid:>5}: suspicion_index={res['suspicion_index']:.3f}  flag={res['flag']}")
-        if res['flag'] != "OK":
-            alert = {
-                "student": sid,
-                "flag": res['flag'],
-                "suspicion": res['suspicion_index'],
-                "reason": "WIP"
-            }
-            alerts.append(alert)
-    
-    if len(alerts) > 0:
-        try:
-            res = requests.post(BACKEND_URL, json=alerts, timeout=2)
-            res.raise_for_status()
-            print("Alert sent:", alerts)
-        except requests.RequestException as e:
-            print("Failed to send alert:", e)
-    time.sleep(1)
-
-    new_weights2 = pipe.calibrate(tokens2)
-    print("\nCategory weights after epoch 2 calibration:")
-    for k in sorted(new_weights2):
-        print(f"  {k:14s} -> {new_weights2[k]:.3f}")
-
-    # Example: inspect a specific student's transition scores
-    print("\nDetailed transition scores for Bob (epoch 2):")
-    triples = pipe.scorer.sequence_scores(tokens2["bob"])
-    for a, b, s in triples:
-        print(f"  {a:10s} -> {b:12s}  weighted_score={s:.3f}")
+    results = pipe.run(raw_logs)
+    print("\nFinal Results:")
+    print(results)
