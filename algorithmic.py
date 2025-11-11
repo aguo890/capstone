@@ -75,6 +75,7 @@ def default_tokenize(cmd: str) -> str:
         "python3": "python",
         "pip3": "pip",
         "vi": "vim",
+        "nano": "vim"   # nano and vim are functionally equivalent
     }
     # Normalize aliases
     prog = alias.get(prog, prog)
@@ -123,7 +124,8 @@ class MarkovModel:
             self.trans[a][b] += 1
             self.counts[a] += 1
 
-    # Compute truncated probabilities: P(B|A) = count(A->B) / count(A)
+    # Compute probabilities and apply laplace additive smoothing:
+    #  P(xi | y) = (count(xi,y) + α) / (count(y) + α*N)
     # Truncate to 2 decimals (not round).
     def refresh_probabilities(self) -> None:
         self.prob = {}
@@ -132,8 +134,11 @@ class MarkovModel:
             if denom <= 0:
                 continue
             self.prob[a] = {}
+            N = len(self.trans) # Total number of possible next states
+            laplace_alpha = 0.5
             for b, c_ab in counterB.items():
-                p = c_ab / denom
+                # Laplace additive smoothing
+                p = (c_ab + laplace_alpha) / (denom + laplace_alpha * N)
                 # truncate to 2 decimals
                 p_trunc = math.floor(p * 100) / 100.0
                 # ensure at least 0.01 to keep −log10 bounded by 2.0
@@ -170,11 +175,13 @@ class CategoryWeights:
     def update_weights(self, frac_used: Dict[str, float]) -> None:
         # Called after each epoch to make common behaviors less suspicious.
         # frac_used[c] ∈ [0,1] = fraction of students that used commands in category c.
-        # wc' = wc * exp(alpha * fc)
+        # wc' = wc * exp(-alpha * fc)   -   Should become less if more students use
 
         for c, fc in frac_used.items():
             wc = self.weights.get(c, 1.0)
-            self.weights[c] = wc * math.exp(self.alpha * float(fc))
+            self.weights[c] = wc * math.exp(-self.alpha * float(fc))
+            # Set reasonable range for category score.
+            self.weights[c] = max(0.5, min(3.0, self.weights[c]))
 
 
 # Phase 3 – Scoring/Flags -----------------------------------------------------
@@ -254,9 +261,24 @@ class AnomalyScorer:
         if not triples:
             return 0.0
         
-        # Final score = average weighted transition score
-        avg = sum(s for _, _, s in triples) / len(triples)
-        return avg
+        # Final score = hybrid value between average score and max score
+        avg_s = sum(s for _, _, s in triples) / len(triples)
+        max_s = max(s for _, _, s in triples)
+        final_score = 0.7 * avg_s + 0.3 * max_s
+
+        '''
+        risky_cats = {"priv_esc", "network", "exec_run"}
+        risky_scores = [s for (a, b, s) in triples if cats.category_of(b) in risky_cats]
+
+        avg_s = sum(s for _, _, s in triples) / len(triples)
+        if risky_scores:
+            max_risky = max(risky_scores)
+            return 0.7 * avg_s + 0.3 * max_risky
+        else:
+            return avg_s
+        '''
+
+        return final_score
 
     def flag(self, s_index: float) -> str:
         if s_index >= self.red_threshold:
