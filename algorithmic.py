@@ -28,6 +28,9 @@ import time
 # URL for backend endpoint to push alerts to
 BACKEND_URL = "http://localhost:8004/alerts/push"
 
+# Turn on to enable debug information in console
+DEBUG = True
+
 # Phase 1 - Data Collection -----------------------------------------------------
 
 class LogSource:
@@ -198,6 +201,35 @@ class AnomalyScorer:
     def _base_score(p_trunc: float) -> float:
         # −log10(p), bounded since p_trunc ∈ [0.01, 1.00]
         return -math.log10(p_trunc)
+
+    # Debug method to understand how a score was calculated
+    def sequence_scores_debug(model, cats, tokens):
+        out = []
+        for i in range(len(tokens) - 1):
+            a, b = tokens[i], tokens[i+1]
+            if not a or not b:
+                continue
+            p = model.prob.get(a, {}).get(b, 0.01)
+            base = -math.log10(p)
+            cat_b = cats.category_of(b)
+            wc = cats.weight(cat_b)
+            weighted = base * wc
+            out.append({
+                "transition": f"{a} -> {b}",
+                "p": p,
+                "base": round(base, 4),
+                "category": cat_b,
+                "weight": round(wc, 6),
+                "weighted": round(weighted, 6)
+            })
+        return out
+    
+    def dump_transition_info(model, a):
+        print("State:", a)
+        print("  counts[a]:", model.counts.get(a, 0))
+        print("  trans[a]:", dict(model.trans.get(a, {})))
+        print("  prob[a]:", model.prob.get(a, {}))
+
 
     # Compute weighted anomaly scores for each transition (A -> B) in the token list.
     def sequence_scores(self, tokens: List[str]) -> List[Tuple[str, str, float]]:
@@ -430,6 +462,104 @@ class DetectionPipeline:
             "weights": new_weights,
             "alerts": alerts,
         }
+
+
+# Debug Utilities (only active when DEBUG == True) ---------------------------
+
+def debug_sequence_scores(model, cats, tokens):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Transition scores:")
+    for i in range(len(tokens) - 1):
+        a, b = tokens[i], tokens[i+1]
+        if not a or not b:
+            continue
+        p = model.prob.get(a, {}).get(b, 0.01)
+        base = -math.log10(p)
+        cat_b = cats.category_of(b)
+        wc = cats.weight(cat_b)
+        weighted = base * wc
+        print(f"  {a:>10} -> {b:<10} | p={p:.2f} | base={base:.2f} | cat={cat_b:<12} | w={wc:.2f} | weighted={weighted:.2f}")
+
+def debug_model_state(model):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Markov model state:")
+    for a in list(model.prob.keys())[:10]:
+        print(f"  State '{a}': counts={model.counts.get(a,0)}, transitions={dict(model.trans[a])}")
+        print(f"    probs={model.prob[a]}")
+
+def debug_category_usage(student_tokens, cats):
+    if not DEBUG:
+        return
+    frac = compute_category_usage_fractions(student_tokens, cats)
+    print("\n[DEBUG] Category usage fractions:")
+    for c, f in frac.items():
+        print(f"  {c:<15}: {f:.2f}")
+    return frac
+
+def debug_weights_change(cats, frac):
+    if not DEBUG:
+        return
+    before = {k: round(v, 4) for k, v in cats.weights.items()}
+    cats.update_weights(frac)
+    after = {k: round(v, 4) for k, v in cats.weights.items()}
+    print("\n[DEBUG] Weights before/after update:")
+    for k in before.keys():
+        print(f"  {k:<15}: {before[k]:<6} → {after[k]}")
+
+def debug_tokenization(pipeline, raw_logs):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Tokenization results:")
+    for sid, cmds in raw_logs.items():
+        toks = pipeline.tokenize_commands(cmds)
+        cats = [pipeline.categories.category_of(t) for t in toks]
+        print(f"  {sid:<10}: tokens={toks}")
+        print(f"               cats={cats}")
+
+def debug_floor_transitions(model):
+    if not DEBUG:
+        return
+    n_floor = 0
+    n_total = 0
+    for a, counter in model.prob.items():
+        for _, p in counter.items():
+            n_total += 1
+            if p <= 0.01 + 1e-9:
+                n_floor += 1
+    print(f"\n[DEBUG] Floor-prob transitions: {n_floor}/{n_total} ({(n_floor/n_total)*100 if n_total else 0:.1f}%)")
+
+# Hook into pipeline run for debug
+old_run = DetectionPipeline.run
+def run_with_debug(self, raw_logs):
+    if DEBUG:
+        print("\n================ DEBUG RUN ================")
+        debug_tokenization(self, raw_logs)
+    tokens = self.train_epoch(raw_logs)
+    if DEBUG:
+        debug_model_state(self.model)
+    scores = self.score_students(tokens)
+    if DEBUG:
+        for sid, toks in tokens.items():
+            print(f"\n[DEBUG] Scores for {sid}:")
+            debug_sequence_scores(self.model, self.categories, toks)
+    frac = compute_category_usage_fractions(tokens, self.categories)
+    if DEBUG:
+        print("\n[DEBUG] Category usage fractions before weight update:")
+        for c, f in frac.items():
+            print(f"  {c:<15}: {f:.2f}")
+        debug_floor_transitions(self.model)
+    self.categories.update_weights(frac)
+    return {
+        "scores": scores,
+        "weights": dict(self.categories.weights),
+        "alerts": []
+    }
+
+DetectionPipeline.run = run_with_debug
+
+
 
 # Example Usage (Mocked Data)
 
