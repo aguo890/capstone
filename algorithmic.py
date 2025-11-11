@@ -66,14 +66,20 @@ def default_tokenize(cmd: str) -> str:
     # First token = program; strip version suffixes like gcc-12 -> gcc
     prog = c.split()[0]
     prog = re.sub(r"-\d+$", "", prog)  # gcc-12 -> gcc
-    # Simple alias normalization map (may be extended later)
+    # Simple alias normalization map (will be extended later)
     alias = {
         "cc": "gcc",
         "python3": "python",
         "pip3": "pip",
         "vi": "vim",
     }
+    # Normalize aliases
     prog = alias.get(prog, prog)
+
+    # Generalize local executables (e.g., ./a.out)
+    if prog.startswith("./"):
+        prog = "./exec"
+    
     return prog
 
 # Restrict a command sequence to only the most recent 'max_len' entries.
@@ -279,25 +285,73 @@ class DetectionPipeline:
 
     # Default Command to Category Mapping (will extend)
     DEFAULT_TOKEN_CATEGORY = {
+        # Network & Download
         "curl": "network",
         "wget": "network",
+        "ping": "network",
+        "ssh": "network",
+        "scp": "network",
+        "ftp": "network",
+        "nc": "network",
+        "telnet": "network",
+        "dig": "network",
+        "ifconfig": "network",
+
+        # Privilege & System Administration
         "sudo": "priv_esc",
         "su": "priv_esc",
-        "gcc": "compilation",
-        "make": "compilation",
-        "./a.out": "exec_run",
-        "python": "exec_run",
-        "rm": "file_mgmt",
-        "cp": "file_mgmt",
-        "mv": "file_mgmt",
+        "chmod": "priv_esc",
+        "chown": "priv_esc",
+        "passwd": "priv_esc",
+        "service": "priv_esc",
+        "systemctl": "priv_esc",
+        "kill": "process_mgmt",
         "ps": "process_mgmt",
         "top": "process_mgmt",
-        "kill": "process_mgmt",
-        "history": "repetition",
+
+        # File Management
+        "ls": "file_mgmt",
+        "cp": "file_mgmt",
+        "mv": "file_mgmt",
+        "rm": "file_mgmt",
+        "touch": "file_mgmt",
+        "mkdir": "file_mgmt",
+        "rmdir": "file_mgmt",
+        "find": "file_mgmt",
+        "tar": "file_mgmt",
+        "gzip": "file_mgmt",
+
+        # Compilation & Development
+        "gcc": "compilation",
+        "g++": "compilation",
+        "make": "compilation",
+        "cmake": "compilation",
+        "git": "version_ctrl",
+        "gdb": "compilation",
+        "ld": "compilation",
+        "objdump": "compilation",
+        "diff": "version_ctrl",
+        "patch": "version_ctrl",
+
+        # Execution & Scripting
+        "python": "exec_run",
+        "python3": "exec_run",
+        "bash": "exec_run",
+        "sh": "exec_run",
+        "perl": "exec_run",
+        "node": "exec_run",
+        "java": "exec_run",
+        "./exec": "exec_run", # Normalized all general executable files
+        "run": "exec_run",
         "exit": "misc",
+
+        # Text Editing / Misc Utilities
         "vim": "misc",
+        "nano": "misc",
         "cat": "misc",
-        "ls": "misc",
+        "grep": "misc",
+        "echo": "misc",
+        "history": "repetition",
     }
 
     def __init__(
@@ -385,10 +439,64 @@ if __name__ == "__main__":
 
     pipe = DetectionPipeline(baseline)
 
+    # CHAT-GPT GENERATED LOGS FOR BASIC TESTING
     raw_logs = {
-        "alice": ["ls", "vim", "gcc main.c", "./a.out", "exit"],
-        "bob": ["ls", "curl https://example.com/data.json", "gcc prog.c", "./a.out", "exit"],
-        "carol": ["ls", "sudo apt update", "gcc lab.c", "./a.out", "exit"],
+        # 5 normal / good students (similar ordering, small variations)
+        "alice": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "./run",          # tokenizes to ./exec by your tokenizer rule
+            "exit"
+        ],
+        "bob": [
+            "ls",
+            "vim helper.c",
+            "gcc helper.c",
+            "./helper",       # -> ./exec
+            "exit"
+        ],
+        "carol": [
+            "ls",
+            "gcc lab.c",
+            "make",
+            "./a.out",        # -> ./exec (you can normalize to ./exec)
+            "exit"
+        ],
+        "dave": [
+            "ls",
+            "nano main.c",
+            "gcc main.c",
+            "./program",      # -> ./exec
+            "exit"
+        ],
+        "eve": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "make",
+            "./a.out",        # -> ./exec
+            "exit"
+        ],
+
+        # 1 good-but-weird: does unusual-but-innocent steps (sudo make install)
+        "frank": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "sudo make install",   # odd for a student lab, but not cheating
+            "./a.out",             # -> ./exec
+            "exit"
+        ],
+
+        # 1 bad / cheating: downloads a script then runs it
+        "mallory": [
+            "ls",
+            "curl http://example.com/solution.sh",  # network fetch
+            "chmod +x solution.sh",                 # privileged file change (in map)
+            "./solution.sh",                        # -> ./exec
+            "exit"
+        ],
     }
 
     results = pipe.run(raw_logs)
