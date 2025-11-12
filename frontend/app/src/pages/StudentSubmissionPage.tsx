@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import './StudentSubmissionPage.css';
 
-// SVG Icon for the upload area
+//icon for the upload area
 const FileIcon = () => (
     <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#a0a0a0" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -201,12 +201,9 @@ export const StudentSubmissionPage = () => {
 
     return (
         <div className="content-card">
-            {/* <h1>File Sharing</h1> */}
 
             <div className="file-uploader-card">
                 <h3>Upload Files</h3>
-
-                {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
                 {selectedFiles.length === 0 ? (
                     <div
                         className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
@@ -214,7 +211,6 @@ export const StudentSubmissionPage = () => {
                     >
                         <FileIcon />
                         <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
-                        {/* MODIFIED: Added `multiple` attribute */}
                         <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
                     </div>
                 ) : (
@@ -244,11 +240,8 @@ export const StudentSubmissionPage = () => {
                     <span>Supported formats: All </span>
                     <span>Maximum size: 50MB (per file)</span>
                 </div>
-
-                {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
                 {selectedFiles.length > 0 && (
                     <>
-                        {/* ADD THIS LINE for displaying upload-specific errors */}
                         {error && <div className="error-message upload-error">{error}</div>}
                         <div className="progress-bar-container">
                             <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
@@ -262,15 +255,9 @@ export const StudentSubmissionPage = () => {
                     </>
                 )}
             </div>
-
-
-
-
-            {/* Existing File List Section (largely unchanged) */}
             <div className="file-list-section">
                 <div className="file-list-header">
                     <h3>Currently Shared Files</h3>
-                    {/* NEW: Wrapper for action buttons */}
                     <div className="file-list-actions">
                         {files.length > 0 && !isLoading && (
                             <button className="btn btn-danger" onClick={handleClearAll}>

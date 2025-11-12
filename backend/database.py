@@ -52,6 +52,22 @@ def initialize_database():
     print("Checking database schema...")
 
     cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users(
+            user_id int AUTO_INCREMENT, 
+            email varchar(100) not null,
+            password varchar(50) not null,
+            first_name varchar(50) not null, 
+            last_name varchar(50) not null,
+            user_type ENUM('student', 'instructor', 'admin') not null, 
+            lab_id varchar(50),
+            PRIMARY KEY (user_id)
+        );
+        """
+     )
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS proctors(
@@ -65,7 +81,7 @@ def initialize_database():
         );
     """
     )
-    # Create devices table
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS devices (
@@ -152,6 +168,30 @@ def initialize_database():
     if cursor.fetchone()[0] == 0:
         print("Tables are empty. Populating with sample data...")
 
+        users = [
+            # Students
+            ("aaron.smith@example.com", "pass123", "Aaron", "Smith", "student", "LabA"),
+            ("gustavo.jones@example.com", "pass234", "Gustavo", "Jones", "student", "LabB"),
+            ("joe.taylor@example.com", "pass345", "Joe", "Taylor", "student", "LabC"),
+            ("evelina.miller@example.com", "pass456", "Evelins", "Miller", "student", "LabA"),
+            ("jacob.jones@example.com", "pass567", "Jacob", "Jones", "student", "LabB"),
+            # Instructors
+            ("anderson@example.com", "prof123", "John", "Anderson", "instructor", "LabA"),
+            ("williams@example.com", "prof234", "Sarah", "Williams", "instructor", "LabB"),
+            ("brown@example.com", "prof345", "Michael", "Brown", "instructor", "LabC"),
+        ]
+        
+        for user in users:
+            cursor.execute(
+                """INSERT INTO users (email, password, first_name, last_name, user_type, lab_id) 
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                user,
+            )
+
+        # Get user IDs for foreign key references
+        cursor.execute("SELECT user_id, email FROM users ORDER BY user_id")
+        user_map = {email: uid for uid, email in cursor.fetchall()}
+
         cursor.execute(
             """
             INSERT INTO students (name, computer_name, is_online, risk_level, current_browsed_url, last_screenshot_url) VALUES
@@ -231,6 +271,30 @@ def initialize_database():
 
 
 # --- API Functions ---
+
+
+def user_authentication(email: str, password: str): 
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            return None
+        cursor = conn.cursor(dictionary=True)
+        
+        query = """SELECT user_id, email, first_name, last_name, user_type, lab_id
+                   FROM users WHERE email = %s AND password = %s """
+        cursor.execute(query, (email, password))
+        user = cursor.fetchone()
+        
+        return user
+    except Error as e:
+        print(f"Authentication error: {e}")
+        return None
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
 
 
 def get_all_shared_files():

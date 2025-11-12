@@ -14,6 +14,8 @@ import uvicorn
 import asyncio
 import json
 from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
+from pydantic import BaseModel
+from database import user_authentication 
 
 #Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
@@ -435,6 +437,24 @@ async def stream_alerts():
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
+
+# Validate the login. make sure the email and password are correct 
+class LogInRequest(BaseModel):
+    email: str
+    password: str
+
+@app.post("/api/login")
+def login(request: LogInRequest):
+    print(f"Login attempt for: {request.email}")
+    
+    user = user_authentication(request.email, request.password)
+    
+    if user is None:
+        print("Authentication failed")
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    print(f"Authentication successful for: {user['email']}")
+    return user
 
 # Root endpoint
 @app.get("/")

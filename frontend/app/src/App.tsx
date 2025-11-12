@@ -16,7 +16,10 @@ import { LogInPage } from './pages/LogInPage';
 
 
 function App() {
-  const userRole = localStorage.getItem('userRole');
+  // get the user type for proper log in
+  const userString = localStorage.getItem('user');
+  const user = userString ? JSON.parse(userString) : null;
+  const userType = user?.user_type;
 
   return (
     <Routes>
@@ -26,7 +29,8 @@ function App() {
       {/* All other routes */}
       <Route path="/*" element={
         <div className="App">
-          {userRole === 'student' ? <StudentSidebar /> : <Sidebar />}
+          {/* check the user type  */}
+          {userType === 'student' ? <StudentSidebar /> : <Sidebar />}
           <main className="main-content">
             <Routes>
               <Route path="/" element={<LabOverview />} />

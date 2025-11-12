@@ -1,7 +1,7 @@
 // frontend/app/src/components/StudentSidebar.tsx
 
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 
 import '../homepage.css';
 
@@ -12,8 +12,11 @@ export const StudentSidebar = () => {
         return isActive ? 'nav-link active' : 'nav-link';
     };
 
+    const navigate = useNavigate();
      const handleSignOut = () => {
-        localStorage.removeItem('userRole');
+        localStorage.removeItem('user');
+        navigate('/login');
+        window.location.reload();
     };
 
     return (
@@ -41,10 +44,10 @@ export const StudentSidebar = () => {
             </ul>
 
             <footer className="sidebar-footer">
-                <NavLink to="/login" className="nav-link sign-out" onClick={handleSignOut}>
+                <button className="nav-link sign-out" onClick={handleSignOut}>
                     <i className="fa-solid fa-arrow-right-from-bracket"></i>
                     <span>Sign Out</span>
-                </NavLink>
+                </button>
             </footer>
         </div>
     );
