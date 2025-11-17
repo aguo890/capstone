@@ -60,7 +60,6 @@ export const SubmittedFilesPage = () => {
     }, []);
 
 
-
     // roster and submissions
     const submissionData = useMemo(() => {
         return students.map(student => {
