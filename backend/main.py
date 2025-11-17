@@ -13,9 +13,9 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 import asyncio
 import json
-from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
+from contextlib import asynccontextmanager 
 from pydantic import BaseModel
-from database import user_authentication 
+from database import user_authentication , get_db_connection
 
 #Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
@@ -23,8 +23,14 @@ from typing import Optional, List  # Make sure List is imported from typing
 # Import our unified database module
 import database
 
+#for instructor uploads. They will do into the project_uploads folder
 UPLOAD_DIRECTORY = "./project_uploads"
+
+#for student uploads 
+STUD_UPLOAD_DIR = "./stud_submission_uploads"
+
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
+os.makedirs(STUD_UPLOAD_DIR, exist_ok=True)
 
 
 # --- NEW: Lifespan Context Manager ---
@@ -42,6 +48,7 @@ async def lifespan(app: FastAPI):
 
     # 2. Synchronize the database with the actual files on disk to remove orphans
     database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
+    database.sync_db_with_filesystem(STUD_UPLOAD_DIR)
 
     print("--- Startup Complete. Application is ready. ---")
 
@@ -80,7 +87,7 @@ ALLOWED_EXTENSIONS = None
 
 # --- File Sharing API Endpoints ---
 
-
+#file uploads for instructors ONLY
 @app.post("/api/upload")
 async def upload_files(
     files: List[UploadFile] = File(...),
@@ -179,14 +186,115 @@ async def upload_files(
             )
 
 
-@app.get("/api/files")
-def list_files():
-    files = database.get_all_shared_files()
-    if files is None:
+#file uploads for students ONLY
+@app.post("/api/upload/student")
+async def upload_student_files(
+    files: List[UploadFile] = File(...),
+    content_length: Optional[int] = Header(None),
+
+):
+    """
+    Handles uploading multiple files. Includes size validation and full transactional rollback.
+    File type validation is currently disabled but can be re-enabled in the config.
+    """
+
+    if content_length is None:
         raise HTTPException(
-            status_code=500, detail="Could not fetch files from database."
+            status_code=411, detail="Content-Length header is required."
         )
-    return files
+    if content_length > MAX_FILE_SIZE_BYTES * len(files):
+        raise HTTPException(
+            status_code=413,
+            detail=f"Total upload size exceeds the server limit.",
+        )
+
+    saved_file_records = []
+
+    try:
+        for file in files:
+            # Validate file extension IF the allow-list is configured
+            original_ext = os.path.splitext(file.filename)[1].lower()
+            if ALLOWED_EXTENSIONS and original_ext not in ALLOWED_EXTENSIONS:
+                raise HTTPException(
+                    status_code=400,  # 400 Bad Request
+                    detail=f"File extension '{original_ext}' for file '{file.filename}' is not allowed.",
+                )
+
+            # File processing logic is the same...
+            stored_filename = f"{uuid.uuid4()}{original_ext}"
+            file_path = os.path.join(STUD_UPLOAD_DIR, stored_filename)
+
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+
+            # Validate individual file size *after* saving (most reliable way)
+            file_size = os.path.getsize(file_path)
+            if file_size > MAX_FILE_SIZE_BYTES:
+                os.remove(file_path)  # Clean up the oversized file immediately
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File '{file.filename}' exceeds the {MAX_FILE_SIZE_BYTES // 1024 // 1024}MB size limit.",
+                )
+
+            new_file_id = database.add_file_record_and_get_id(
+                original_filename=file.filename,
+                stored_filename=stored_filename,
+                file_type=file.content_type,
+                file_size=file_size,
+            )
+
+            if not new_file_id:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Failed to write metadata for {file.filename}.",
+                )
+
+            saved_file_records.append(
+                {
+                    "id": new_file_id,
+                    "path": file_path,
+                    "original_filename": file.filename,
+                    "stored_filename": stored_filename,
+                }
+            )
+
+        final_files_metadata = [
+            {"original": rec["original_filename"], "stored": rec["stored_filename"]}
+            for rec in saved_file_records
+        ]
+
+        return JSONResponse(
+            status_code=201,
+            content={
+                "message": f"{len(saved_file_records)} file(s) uploaded successfully.",
+                "files": final_files_metadata,
+            },
+        )
+    except Exception as e:
+        for record in saved_file_records:
+            if os.path.exists(record["path"]):
+                os.remove(record["path"])
+            database.delete_file_record(record["id"])
+
+        if isinstance(e, HTTPException):
+            raise e
+        else:
+            print(f"Unexpected error during file upload: {e}")
+            raise HTTPException(
+                status_code=500, detail=f"An unexpected error occurred."
+            )
+
+
+
+
+# @app.get("/api/files")
+# def list_files():
+#     files = database.get_all_shared_files()
+#     if files is None:
+#         raise HTTPException(
+#             status_code=500, detail="Could not fetch files from database."
+#         )
+#     return files
 
 
 # In backend/main.py
@@ -271,16 +379,8 @@ def delete_file(file_id: int):
         status_code=200, content={"message": "File deleted successfully."}
     )
 
-
 @app.get("/api/files/student")
 async def get_student_files():
-    """
-    Returns only files uploaded by the current student.
-    Used by StudentSubmissionPage to show student's own submissions.
-    
-    NOTE: In a production app, you would get the student_email from the session/auth.
-    For now, this returns all student files. You'll need to filter by specific student.
-    """
     conn, cursor = None, None
     try:
         conn = get_db_connection()
@@ -288,29 +388,28 @@ async def get_student_files():
             raise HTTPException(status_code=500, detail="Database connection failed")
         
         cursor = conn.cursor(dictionary=True)
-        
-        # TODO: Get the actual logged-in student's email from session/JWT
-        # For now, we'll return all student files
-        # In production, add: WHERE uploaded_by = 'student' AND stored_filename LIKE %s
-        # with parameter f'%{student_email}%'
-        
+        #get files for the user 
         query = """
             SELECT 
-                id, 
-                original_filename, 
-                stored_filename, 
-                file_type, 
-                file_size, 
-                upload_timestamp,
-                uploaded_by
-            FROM shared_files 
-            WHERE uploaded_by = 'student'
-            ORDER BY upload_timestamp DESC
+                sf.id,
+                sf.original_filename,
+                sf.stored_filename,
+                sf.file_type,
+                sf.file_size,
+                sf.upload_timestamp,
+                u.email as student_email
+            FROM shared_files sf
+            LEFT JOIN users u 
+              ON sf.original_filename LIKE CONCAT('%', u.email, '%')
+                 OR sf.original_filename LIKE CONCAT(u.first_name, '.', u.last_name, '%')
         """
         cursor.execute(query)
         files = cursor.fetchall()
-        
-        return files
+        student_files = [
+            f for f in files
+            if os.path.exists(os.path.join(STUD_UPLOAD_DIR, f["stored_filename"]))
+        ]
+        return student_files
         
     except Error as e:
         print(f"Database error: {e}")
@@ -322,8 +421,7 @@ async def get_student_files():
             conn.close()
 
 
-
-@app.get("/api/files/instructor")
+@app.get("/api/files")
 async def get_instructor_files():
     """
     Returns only files uploaded by instructors (course materials).
@@ -343,15 +441,17 @@ async def get_instructor_files():
                 stored_filename, 
                 file_type, 
                 file_size, 
-                upload_timestamp,
-                uploaded_by
+                upload_timestamp
             FROM shared_files 
-            WHERE uploaded_by = 'instructor'
             ORDER BY upload_timestamp DESC
         """
         cursor.execute(query)
         files = cursor.fetchall()
-        return files
+        instructor_files = [
+            f for f in files
+            if os.path.exists(os.path.join(UPLOAD_DIRECTORY, f["stored_filename"]))
+        ]
+        return instructor_files
         
     except Error as e:
         print(f"Database error: {e}")
@@ -382,7 +482,8 @@ def get_student_activity():
 
 
 # Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
-app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
+app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="instructor_downloads")
+app.mount("/api/downloads/student", StaticFiles(directory=STUD_UPLOAD_DIR), name="student_downloads")
 
 # --- Original Endpoints (Now correctly implemented) ---
 
@@ -455,6 +556,36 @@ def login(request: LogInRequest):
     
     print(f"Authentication successful for: {user['email']}")
     return user
+
+
+@app.get("/api/students")
+def student_roster():
+    print("I am in the FUNCTION")
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        print("TEST")
+        cursor = conn.cursor(dictionary=True)
+        query = """
+            SELECT 
+                user_id, 
+                email,
+                first_name,
+                last_name,
+                lab_id
+            FROM users
+            WHERE user_type = 'student' 
+        """
+        cursor.execute(query)
+        students = cursor.fetchall()
+        print(f"DEBUG: Fetched {len(students)} students from DB.")
+        return students
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
 
 # Root endpoint
 @app.get("/")

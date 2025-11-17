@@ -136,13 +136,15 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS shared_files (
-            id INT AUTO_INCREMENT, 
+            id int AUTO_INCREMENT, 
             original_filename VARCHAR(255) NOT NULL,
             stored_filename VARCHAR(255) NOT NULL UNIQUE, 
             file_type VARCHAR(100),
-            file_size INT, 
+            file_size int, 
             upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            # user_id int,
             PRIMARY KEY (id)
+            # FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
         );
     """
     )
@@ -604,3 +606,47 @@ def clear_all_shared_files_records():
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+
+
+def get_files_from_directory(upload_dir: str):
+    """
+    Gets all files from the database that exist in the specified directory.
+    Verifies each file exists on disk before including it in results.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            return []
+        cursor = conn.cursor(dictionary=True)
+        
+        # Get all files from database
+        query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
+        cursor.execute(query)
+        all_files = cursor.fetchall()
+        
+        # Filter files that exist in the specified directory
+        filtered_files = []
+        for file in all_files:
+            file_path = os.path.join(upload_dir, file['stored_filename'])
+            if os.path.exists(file_path):
+                filtered_files.append(file)
+        
+        return filtered_files
+    except Error as e:
+        print(f"Failed to get files from directory: {e}")
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+
+def get_instructor_files(instructor_upload_dir: str):
+    return get_files_from_directory(instructor_upload_dir)
+
+
+def get_student_files(student_upload_dir: str):
+    return get_files_from_directory(student_upload_dir)
