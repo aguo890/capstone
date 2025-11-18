@@ -3,15 +3,15 @@
 Academic Testing Environment — Anomaly Detection (Markov + Adaptive Weights)
 
 Phases:
-- Phase 1  - Data Collection (pluggable loader; basic tokenization + windowing)
-- Phase 2  - Model Training (first-order Markov chain with 2-decimal probs)
-- Phase 3  - Anomaly Scoring (-log10(P) x category weight; yellow/red flags)
-- Phase 4  - Adaptive Calibration (transition freq refresh + weight updates)
+- Phase 1 - Data Collection (pluggable loader; basic tokenization + windowing)
+- Phase 2 - Model Training (first-order Markov chain with 2-decimal probs)
+- Phase 3 - Anomaly Scoring (-log10(P) x category weight; yellow/red flags)
+- Phase 4 - Adaptive Calibration (transition freq refresh + weight updates)
 
 Notes:
 - Transition probabilities are truncated to 2 decimals as specified.
 - Base anomaly score uses -log10(P). With P∈[0.01,1.00], score ∈ [0, 2].
-- “Tamper” alert: if a student's log shrinks (prior_len > current_len), alert.
+- "Tamper" alert: if a student's log shrinks (prior_len > current_len), alert.
 - Ansible fetch is yet to be implemented
 """
 
