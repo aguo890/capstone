@@ -28,6 +28,9 @@ import time
 # URL for backend endpoint to push alerts to
 BACKEND_URL = "http://localhost:8004/alerts/push"
 
+# Turn on to enable debug information in console
+DEBUG = True
+
 # Phase 1 - Data Collection -----------------------------------------------------
 
 class LogSource:
@@ -66,14 +69,21 @@ def default_tokenize(cmd: str) -> str:
     # First token = program; strip version suffixes like gcc-12 -> gcc
     prog = c.split()[0]
     prog = re.sub(r"-\d+$", "", prog)  # gcc-12 -> gcc
-    # Simple alias normalization map (may be extended later)
+    # Simple alias normalization map (will be extended later)
     alias = {
         "cc": "gcc",
         "python3": "python",
         "pip3": "pip",
         "vi": "vim",
+        "nano": "vim"   # nano and vim are functionally equivalent
     }
+    # Normalize aliases
     prog = alias.get(prog, prog)
+
+    # Generalize local executables (e.g., ./a.out)
+    if prog.startswith("./"):
+        prog = "./exec"
+    
     return prog
 
 # Restrict a command sequence to only the most recent 'max_len' entries.
@@ -114,7 +124,8 @@ class MarkovModel:
             self.trans[a][b] += 1
             self.counts[a] += 1
 
-    # Compute truncated probabilities: P(B|A) = count(A->B) / count(A)
+    # Compute probabilities and apply laplace additive smoothing:
+    #  P(xi | y) = (count(xi,y) + α) / (count(y) + α*N)
     # Truncate to 2 decimals (not round).
     def refresh_probabilities(self) -> None:
         self.prob = {}
@@ -123,8 +134,11 @@ class MarkovModel:
             if denom <= 0:
                 continue
             self.prob[a] = {}
+            N = len(self.trans) # Total number of possible next states
+            laplace_alpha = 0.5
             for b, c_ab in counterB.items():
-                p = c_ab / denom
+                # Laplace additive smoothing
+                p = (c_ab + laplace_alpha) / (denom + laplace_alpha * N)
                 # truncate to 2 decimals
                 p_trunc = math.floor(p * 100) / 100.0
                 # ensure at least 0.01 to keep −log10 bounded by 2.0
@@ -161,11 +175,13 @@ class CategoryWeights:
     def update_weights(self, frac_used: Dict[str, float]) -> None:
         # Called after each epoch to make common behaviors less suspicious.
         # frac_used[c] ∈ [0,1] = fraction of students that used commands in category c.
-        # wc' = wc * exp(alpha * fc)
+        # wc' = wc * exp(-alpha * fc)   -   Should become less if more students use
 
         for c, fc in frac_used.items():
             wc = self.weights.get(c, 1.0)
-            self.weights[c] = wc * math.exp(self.alpha * float(fc))
+            self.weights[c] = wc * math.exp(-self.alpha * float(fc))
+            # Set reasonable range for category score.
+            self.weights[c] = max(0.5, min(3.0, self.weights[c]))
 
 
 # Phase 3 – Scoring/Flags -----------------------------------------------------
@@ -193,6 +209,35 @@ class AnomalyScorer:
         # −log10(p), bounded since p_trunc ∈ [0.01, 1.00]
         return -math.log10(p_trunc)
 
+    # Debug method to understand how a score was calculated
+    def sequence_scores_debug(model, cats, tokens):
+        out = []
+        for i in range(len(tokens) - 1):
+            a, b = tokens[i], tokens[i+1]
+            if not a or not b:
+                continue
+            p = model.prob.get(a, {}).get(b, 0.01)
+            base = -math.log10(p)
+            cat_b = cats.category_of(b)
+            wc = cats.weight(cat_b)
+            weighted = base * wc
+            out.append({
+                "transition": f"{a} -> {b}",
+                "p": p,
+                "base": round(base, 4),
+                "category": cat_b,
+                "weight": round(wc, 6),
+                "weighted": round(weighted, 6)
+            })
+        return out
+    
+    def dump_transition_info(model, a):
+        print("State:", a)
+        print("  counts[a]:", model.counts.get(a, 0))
+        print("  trans[a]:", dict(model.trans.get(a, {})))
+        print("  prob[a]:", model.prob.get(a, {}))
+
+
     # Compute weighted anomaly scores for each transition (A -> B) in the token list.
     def sequence_scores(self, tokens: List[str]) -> List[Tuple[str, str, float]]:
         scores = []
@@ -216,9 +261,24 @@ class AnomalyScorer:
         if not triples:
             return 0.0
         
-        # Final score = average weighted transition score
-        avg = sum(s for _, _, s in triples) / len(triples)
-        return avg
+        # Final score = hybrid value between average score and max score
+        avg_s = sum(s for _, _, s in triples) / len(triples)
+        max_s = max(s for _, _, s in triples)
+        final_score = 0.7 * avg_s + 0.3 * max_s
+
+        '''
+        risky_cats = {"priv_esc", "network", "exec_run"}
+        risky_scores = [s for (a, b, s) in triples if cats.category_of(b) in risky_cats]
+
+        avg_s = sum(s for _, _, s in triples) / len(triples)
+        if risky_scores:
+            max_risky = max(risky_scores)
+            return 0.7 * avg_s + 0.3 * max_risky
+        else:
+            return avg_s
+        '''
+
+        return final_score
 
     def flag(self, s_index: float) -> str:
         if s_index >= self.red_threshold:
@@ -279,25 +339,73 @@ class DetectionPipeline:
 
     # Default Command to Category Mapping (will extend)
     DEFAULT_TOKEN_CATEGORY = {
+        # Network & Download
         "curl": "network",
         "wget": "network",
+        "ping": "network",
+        "ssh": "network",
+        "scp": "network",
+        "ftp": "network",
+        "nc": "network",
+        "telnet": "network",
+        "dig": "network",
+        "ifconfig": "network",
+
+        # Privilege & System Administration
         "sudo": "priv_esc",
         "su": "priv_esc",
-        "gcc": "compilation",
-        "make": "compilation",
-        "./a.out": "exec_run",
-        "python": "exec_run",
-        "rm": "file_mgmt",
-        "cp": "file_mgmt",
-        "mv": "file_mgmt",
+        "chmod": "priv_esc",
+        "chown": "priv_esc",
+        "passwd": "priv_esc",
+        "service": "priv_esc",
+        "systemctl": "priv_esc",
+        "kill": "process_mgmt",
         "ps": "process_mgmt",
         "top": "process_mgmt",
-        "kill": "process_mgmt",
-        "history": "repetition",
+
+        # File Management
+        "ls": "file_mgmt",
+        "cp": "file_mgmt",
+        "mv": "file_mgmt",
+        "rm": "file_mgmt",
+        "touch": "file_mgmt",
+        "mkdir": "file_mgmt",
+        "rmdir": "file_mgmt",
+        "find": "file_mgmt",
+        "tar": "file_mgmt",
+        "gzip": "file_mgmt",
+
+        # Compilation & Development
+        "gcc": "compilation",
+        "g++": "compilation",
+        "make": "compilation",
+        "cmake": "compilation",
+        "git": "version_ctrl",
+        "gdb": "compilation",
+        "ld": "compilation",
+        "objdump": "compilation",
+        "diff": "version_ctrl",
+        "patch": "version_ctrl",
+
+        # Execution & Scripting
+        "python": "exec_run",
+        "python3": "exec_run",
+        "bash": "exec_run",
+        "sh": "exec_run",
+        "perl": "exec_run",
+        "node": "exec_run",
+        "java": "exec_run",
+        "./exec": "exec_run", # Normalized all general executable files
+        "run": "exec_run",
         "exit": "misc",
+
+        # Text Editing / Misc Utilities
         "vim": "misc",
+        "nano": "misc",
         "cat": "misc",
-        "ls": "misc",
+        "grep": "misc",
+        "echo": "misc",
+        "history": "repetition",
     }
 
     def __init__(
@@ -377,6 +485,104 @@ class DetectionPipeline:
             "alerts": alerts,
         }
 
+
+# Debug Utilities (only active when DEBUG == True) ---------------------------
+
+def debug_sequence_scores(model, cats, tokens):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Transition scores:")
+    for i in range(len(tokens) - 1):
+        a, b = tokens[i], tokens[i+1]
+        if not a or not b:
+            continue
+        p = model.prob.get(a, {}).get(b, 0.01)
+        base = -math.log10(p)
+        cat_b = cats.category_of(b)
+        wc = cats.weight(cat_b)
+        weighted = base * wc
+        print(f"  {a:>10} -> {b:<10} | p={p:.2f} | base={base:.2f} | cat={cat_b:<12} | w={wc:.2f} | weighted={weighted:.2f}")
+
+def debug_model_state(model):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Markov model state:")
+    for a in list(model.prob.keys())[:10]:
+        print(f"  State '{a}': counts={model.counts.get(a,0)}, transitions={dict(model.trans[a])}")
+        print(f"    probs={model.prob[a]}")
+
+def debug_category_usage(student_tokens, cats):
+    if not DEBUG:
+        return
+    frac = compute_category_usage_fractions(student_tokens, cats)
+    print("\n[DEBUG] Category usage fractions:")
+    for c, f in frac.items():
+        print(f"  {c:<15}: {f:.2f}")
+    return frac
+
+def debug_weights_change(cats, frac):
+    if not DEBUG:
+        return
+    before = {k: round(v, 4) for k, v in cats.weights.items()}
+    cats.update_weights(frac)
+    after = {k: round(v, 4) for k, v in cats.weights.items()}
+    print("\n[DEBUG] Weights before/after update:")
+    for k in before.keys():
+        print(f"  {k:<15}: {before[k]:<6} → {after[k]}")
+
+def debug_tokenization(pipeline, raw_logs):
+    if not DEBUG:
+        return
+    print("\n[DEBUG] Tokenization results:")
+    for sid, cmds in raw_logs.items():
+        toks = pipeline.tokenize_commands(cmds)
+        cats = [pipeline.categories.category_of(t) for t in toks]
+        print(f"  {sid:<10}: tokens={toks}")
+        print(f"               cats={cats}")
+
+def debug_floor_transitions(model):
+    if not DEBUG:
+        return
+    n_floor = 0
+    n_total = 0
+    for a, counter in model.prob.items():
+        for _, p in counter.items():
+            n_total += 1
+            if p <= 0.01 + 1e-9:
+                n_floor += 1
+    print(f"\n[DEBUG] Floor-prob transitions: {n_floor}/{n_total} ({(n_floor/n_total)*100 if n_total else 0:.1f}%)")
+
+# Hook into pipeline run for debug
+old_run = DetectionPipeline.run
+def run_with_debug(self, raw_logs):
+    if DEBUG:
+        print("\n================ DEBUG RUN ================")
+        debug_tokenization(self, raw_logs)
+    tokens = self.train_epoch(raw_logs)
+    if DEBUG:
+        debug_model_state(self.model)
+    scores = self.score_students(tokens)
+    if DEBUG:
+        for sid, toks in tokens.items():
+            print(f"\n[DEBUG] Scores for {sid}:")
+            debug_sequence_scores(self.model, self.categories, toks)
+    frac = compute_category_usage_fractions(tokens, self.categories)
+    if DEBUG:
+        print("\n[DEBUG] Category usage fractions before weight update:")
+        for c, f in frac.items():
+            print(f"  {c:<15}: {f:.2f}")
+        debug_floor_transitions(self.model)
+    self.categories.update_weights(frac)
+    return {
+        "scores": scores,
+        "weights": dict(self.categories.weights),
+        "alerts": []
+    }
+
+DetectionPipeline.run = run_with_debug
+
+
+
 # Example Usage (Mocked Data)
 
 if __name__ == "__main__":
@@ -385,10 +591,64 @@ if __name__ == "__main__":
 
     pipe = DetectionPipeline(baseline)
 
+    # CHAT-GPT GENERATED LOGS FOR BASIC TESTING
     raw_logs = {
-        "alice": ["ls", "vim", "gcc main.c", "./a.out", "exit"],
-        "bob": ["ls", "curl https://example.com/data.json", "gcc prog.c", "./a.out", "exit"],
-        "carol": ["ls", "sudo apt update", "gcc lab.c", "./a.out", "exit"],
+        # 5 normal / good students (similar ordering, small variations)
+        "alice": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "./run",          # tokenizes to ./exec by your tokenizer rule
+            "exit"
+        ],
+        "bob": [
+            "ls",
+            "vim helper.c",
+            "gcc helper.c",
+            "./helper",       # -> ./exec
+            "exit"
+        ],
+        "carol": [
+            "ls",
+            "gcc lab.c",
+            "make",
+            "./a.out",        # -> ./exec (you can normalize to ./exec)
+            "exit"
+        ],
+        "dave": [
+            "ls",
+            "nano main.c",
+            "gcc main.c",
+            "./program",      # -> ./exec
+            "exit"
+        ],
+        "eve": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "make",
+            "./a.out",        # -> ./exec
+            "exit"
+        ],
+
+        # 1 good-but-weird: does unusual-but-innocent steps (sudo make install)
+        "frank": [
+            "ls",
+            "vim main.c",
+            "gcc main.c",
+            "sudo make install",   # odd for a student lab, but not cheating
+            "./a.out",             # -> ./exec
+            "exit"
+        ],
+
+        # 1 bad / cheating: downloads a script then runs it
+        "mallory": [
+            "ls",
+            "curl http://example.com/solution.sh",  # network fetch
+            "chmod +x solution.sh",                 # privileged file change (in map)
+            "./solution.sh",                        # -> ./exec
+            "exit"
+        ],
     }
 
     results = pipe.run(raw_logs)
