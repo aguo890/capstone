@@ -22,6 +22,8 @@ interface FileSubmission {
     student_email: string;
 }
 
+const API_BASE_URL = 'http://localhost:8000';
+
 // Helper function to format file sizes
 const formatBytes = (bytes: number, decimals = 2) => {
     if (bytes === 0) return '0 Bytes';
@@ -44,16 +46,29 @@ export const SubmittedFilesPage = () => {
     // get student and student files 
     useEffect(() => {
         console.log('Attempting to fetch student data...');
-        fetch('/api/students')
-            .then(res => res.json())
-            .then(data => {
-                console.log('Students fetched:', data); 
+        fetch(`${API_BASE_URL}/api/students`)
+            .then(res => {
+            console.log('Response status:', res.status);
+            if (!res.ok) {
+                throw new Error(`HTTP error! status: ${res.status}`);
+            }
+            return res.text();
+             })
+            .then(text => {
+            console.log('Raw response:', text);
+            try {
+                const data = JSON.parse(text);
+                console.log('Students fetched:', data);
                 setStudents(data);
+            } catch (e) {
+                console.error('JSON parse error:', e);
+                console.error('Response text was:', text);
+            }
             })
             .catch(() => {
                 setStudents([]);
             });
-        fetch('/api/files/student')
+        fetch(`${API_BASE_URL}/api/files/student`)
             .then(res => res.json())
             .then(data => setFiles(data))
             .catch(() => setFiles([]));

@@ -578,8 +578,18 @@ def student_roster():
         """
         cursor.execute(query)
         students = cursor.fetchall()
+
+        try:
+            with open('out_log.txt', 'w') as file:
+                file.write(students)
+        except Exception as e:
+            print("messed up")
+
+
+
         print(f"DEBUG: Fetched {len(students)} students from DB.")
-        return students
+        print(f"DEBUG: Students data: {students}")
+        return JSONResponse(content=students)
     finally:
         if cursor:
             cursor.close()
