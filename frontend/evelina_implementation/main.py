@@ -1,4 +1,4 @@
-# main.py
+# frontend\evelina_implementation\main.py
 from dotenv import load_dotenv
 
 load_dotenv()  # This line reads the .env file and loads the variables
@@ -13,25 +13,27 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 import asyncio
 import json
-from contextlib import asynccontextmanager 
+from contextlib import asynccontextmanager
 from pydantic import BaseModel
-from frontend.evelina_implementation.database import user_authentication , get_db_connection
+from frontend.evelina_implementation.database import (
+    user_authentication,
+    get_db_connection,
+)
 
-#Add Header and Depends for validation
+# Add Header and Depends for validation
 from typing import Optional, List  # Make sure List is imported from typing
 
 # Import our unified database module
 import frontend.evelina_implementation.database as database
 
-#for instructor uploads. They will do into the project_uploads folder
+# for instructor uploads. They will do into the project_uploads folder
 UPLOAD_DIRECTORY = "./project_uploads"
 
-#for student uploads 
+# for student uploads
 STUD_UPLOAD_DIR = "./stud_submission_uploads"
 
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 os.makedirs(STUD_UPLOAD_DIR, exist_ok=True)
-
 
 
 app = FastAPI(lifespan=lifespan)
@@ -61,25 +63,24 @@ MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 ALLOWED_EXTENSIONS = None
 
 
-
-# Validate the login. make sure the email and password are correct 
+# Validate the login. make sure the email and password are correct
 class LogInRequest(BaseModel):
     email: str
     password: str
 
+
 @app.post("/api/login")
 def login(request: LogInRequest):
     print(f"Login attempt for: {request.email}")
-    
+
     user = user_authentication(request.email, request.password)
-    
+
     if user is None:
         print("Authentication failed")
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    
+
     print(f"Authentication successful for: {user['email']}")
     return user
-
 
 
 # Root endpoint

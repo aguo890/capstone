@@ -1,4 +1,4 @@
-// frontend/app/src/components/Sidebar.tsx
+// frontend\evelina_implementation\Sidebar.tsx
 
 import React from 'react';
 // CORRECTED: Import NavLink from 'react-router-dom'
@@ -63,9 +63,7 @@ export const Sidebar = () => {
                         <span>Submitted Files</span>
                     </NavLink>
                 </li>
-                
             </ul>
-
             <footer className="sidebar-footer">
                 <button className="nav-link sign-out" onClick={handleSignOut}>
                     <i className="fa-solid fa-arrow-right-from-bracket"></i>

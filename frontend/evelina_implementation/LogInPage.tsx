@@ -1,9 +1,9 @@
-// frontend/app/src/pages/LogInPage.tsx
+// frontend\evelina_implementation\LogInPage.tsx
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import './LogInPage.css'; 
+import './LogInPage.css';
 
 const API_BASE_URL = 'http://localhost:8000';
 
@@ -29,12 +29,12 @@ export const LogInPage = () => {
 
             // Check if we got valid user data back
             const user = response.data;
-            
+
             if (user && user.user_id && user.user_type) {
                 console.log("Authentication successful! User type:", user.user_type);
                 // Successfully authenticated
                 localStorage.setItem('user', JSON.stringify(user));
-                
+
                 // Redirect based on user_type
                 if (user.user_type === 'student') {
                     navigate('/student');
@@ -46,7 +46,7 @@ export const LogInPage = () => {
                 setError('Invalid email or password.');
             }
         } catch (err: any) {
-            
+
             // Handle different error scenarios
             if (err.response) {
                 // Server responded with error status

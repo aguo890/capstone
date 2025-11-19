@@ -1,24 +1,23 @@
-/* frontend/app/src/pages/LabSectionPage.css */
-
-.lab-sections-container {
+.course-sections-container {
     padding: 2rem;
     color: #333;
     height: 100%;
 }
 
-.lab-sections-header {
+/* --- HEADER --- */
+.course-sections-header {
     margin-bottom: 2.5rem;
     border-bottom: 1px solid #e0e0e0;
     padding-bottom: 1rem;
 }
 
-.lab-sections-header h1 {
+.course-sections-header h1 {
     font-size: 2rem;
     font-weight: 700;
     margin: 0 0 0.25rem 0;
 }
 
-.lab-sections-header p {
+.course-sections-header p {
     font-size: 1rem;
     color: #6c757d;
     margin: 0;
@@ -37,12 +36,15 @@
     color: #495057;
 }
 
+/* --- GRID --- */
 .sections-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 1.5rem;
+    transition: all 0.3s ease;
 }
 
+/* --- CARD STYLES --- */
 .section-card {
     background-color: #fff;
     border: 1px solid #dee2e6;
@@ -55,13 +57,9 @@
 }
 
 .section-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-}
-
-.section-card.active {
-    border-left: 5px solid #007bff;
-    background-color: #f8f9fa;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+    border-color: #3498db;
 }
 
 .section-card-header {
@@ -82,15 +80,6 @@
     color: #6c757d;
     font-size: 0.95rem;
     margin-bottom: 1.5rem;
-}
-
-.active-badge {
-    background-color: #28a745;
-    color: #fff;
-    padding: 0.25rem 0.6rem;
-    border-radius: 12px;
-    font-size: 0.75rem;
-    font-weight: 700;
 }
 
 .section-details {
@@ -117,24 +106,39 @@
     background-color: #0056b3;
 }
 
-/* --- NEW STYLES FOR THE "CREATE SECTION" CARD --- */
+/* --- ACTIVE CARD --- */
+.active-badge {
+    background-color: #28a745;
+    color: #fff;
+    padding: 0.25rem 0.6rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
 
+.section-card.active {
+    border: 1px solid #2ecc71;
+    background: #ffffff;
+    box-shadow: 0 8px 20px rgba(46, 204, 113, 0.15);
+    transition: all 0.3s ease;
+}
+
+/* --- CREATE NEW CARD --- */
 .create-section-card {
     border: 2px dashed #ced4da;
     background-color: #f8f9fa;
     justify-content: center;
-    /* Center content vertically */
     align-items: center;
-    /* Center content horizontally */
     text-align: center;
     cursor: pointer;
     color: #6c757d;
+    box-shadow: none;
 }
 
 .create-section-card:hover {
+    transform: none;
     border-color: #007bff;
     background-color: #f0f6ff;
-    /* A lighter shade for a subtle hover effect */
     color: #007bff;
 }
 
@@ -156,7 +160,6 @@
     font-weight: 600;
     margin: 0;
     color: #343a40;
-    /* Make the title a bit darker */
 }
 
 .create-section-card:hover h4 {
@@ -174,4 +177,80 @@
     margin-top: 0.5rem;
     font-family: 'Courier New', Courier, monospace;
     font-weight: 600;
+}
+
+/* =========================================
+   ANIMATION SUITE (Stable & Intentional) 
+   ========================================= */
+
+/* --- 1. DRAWER OPEN (Top Card Movement) --- */
+@keyframes drawerOpen {
+    0% {
+        opacity: 0;
+        max-height: 0;
+        margin-bottom: 0;
+    }
+
+    100% {
+        opacity: 1;
+        max-height: 400px;
+        margin-bottom: 30px;
+    }
+}
+
+.current-section-container {
+    overflow: hidden;
+    /* We KEEP animation here because the Top Card physically enters the DOM
+       so it always needs to expand. */
+    animation: drawerOpen 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* --- 2. THE GRAND ENTRANCE (Intro Cascade Only) --- */
+@keyframes grandEntrance {
+    0% {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* DEFAULT STATE: NO ANIMATION */
+.other-sections-container .section-card {
+    opacity: 1;
+    transform: none;
+}
+
+/* 
+   CONDITIONAL STATE: RUN ANIMATION
+   Updated selector: We added '.other-sections-container' to the beginning.
+   This makes this rule structurally "stronger" than the Default State rule above.
+*/
+.other-sections-container .sections-grid.intro-sequence .section-card {
+    opacity: 0;
+    animation: grandEntrance 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Update Delays accordingly */
+.sections-grid.intro-sequence .section-card:nth-child(1) {
+    animation-delay: 0.05s;
+}
+
+.sections-grid.intro-sequence .section-card:nth-child(2) {
+    animation-delay: 0.1s;
+}
+
+.sections-grid.intro-sequence .section-card:nth-child(3) {
+    animation-delay: 0.15s;
+}
+
+.sections-grid.intro-sequence .section-card:nth-child(4) {
+    animation-delay: 0.2s;
+}
+
+.sections-grid.intro-sequence .section-card:nth-child(5) {
+    animation-delay: 0.25s;
 }

@@ -1,10 +1,9 @@
-// frontend/app/src/index.tsx
-
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-// Import BrowserRouter here
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter } from 'react-router-dom'; // Import BrowserRouter
+import { AuthProvider } from './context/AuthContext'; // Import our new AuthProvider
 import App from './App';
+import './index.css';
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
@@ -12,9 +11,10 @@ const root = ReactDOM.createRoot(
 
 root.render(
   <React.StrictMode>
-    {/* By wrapping <App /> here, the entire application has access to routing */}
-    <BrowserRouter>
-      <App />
+    <BrowserRouter>  {/* Router must be the parent for navigation to work in context */}
+      <AuthProvider> {/* AuthProvider is now a child */}
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>
 );

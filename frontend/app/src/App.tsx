@@ -1,30 +1,46 @@
-// frontend/app/src/App.tsx
 import React from 'react';
 import { Routes, Route } from 'react-router-dom';
 
-// Layout and Page Imports
+// Components
 import { DashboardLayout } from './components/DashboardLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
+
+// Pages
 import { LoginPage } from './pages/LoginPage';
 import { LabOverview } from './pages/LabOverview';
+import { LabSectionPage } from './pages/LabSectionPage';
 import { FileSharingPage } from './pages/FileSharingPage';
 import { StudentActivityPage } from './pages/StudentActivityPage';
 import { SubmittedFilesPage } from './pages/SubmittedFilesPage';
-import { LabSectionPage } from './pages/LabSectionPage';
 
 function App() {
   return (
     <Routes>
-      {/* Route for the Login Page (does not have the sidebar) */}
+      {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
 
-      {/* All other routes are nested under DashboardLayout, which includes the sidebar */}
-      <Route element={<DashboardLayout />}>
-        <Route path="/lab-sections" element={<LabSectionPage />} />
-        <Route path="/lab-overview" element={<LabOverview />} />
+      {/* PROTECTED ROUTES: Instructor Dashboard */}
+      {/* 
+          1. We wrap the DashboardLayout inside ProtectedRoute.
+          2. We define specific allowedRoles (instructor, admin).
+          3. If the check passes, ProtectedRoute renders DashboardLayout, which renders the child routes.
+      */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={['instructor', 'admin']}>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/course-sections" element={<LabSectionPage />} />
+        <Route path="/lab-overview/:sectionId" element={<LabOverview />} />
         <Route path="/file-sharing" element={<FileSharingPage />} />
         <Route path="/student-activity" element={<StudentActivityPage />} />
         <Route path="/submitted-files" element={<SubmittedFilesPage />} />
       </Route>
+
+      {/* Fallback Route: Redirect unknown URLs to Login */}
+      <Route path="*" element={<LoginPage />} />
     </Routes>
   );
 }

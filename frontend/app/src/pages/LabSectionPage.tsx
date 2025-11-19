@@ -1,98 +1,143 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import './LabSectionPage.css';
 
-// Mock data for the instructor's lab sections
-const labSections = [
-    {
-        id: 1,
-        courseCode: 'CS 101',
-        sectionNumber: 12,
-        courseName: 'Introduction to Computer Science',
-        studentCount: 30,
-        isActive: true, // This indicates the section the instructor is "currently in"
-    },
-    {
-        id: 2,
-        courseCode: 'CS 101',
-        sectionNumber: 11,
-        courseName: 'Introduction to Computer Science',
-        studentCount: 28,
-        isActive: false,
-    },
-    {
-        id: 3,
-        courseCode: 'CS 211',
-        sectionNumber: 3,
-        courseName: 'Data Structures and Algorithms',
-        studentCount: 25,
-        isActive: false,
-    },
-];
+interface Section {
+    section_id: number;
+    course_name: string;
+    section_number: string;
+    instructor_id: number;
+}
+
+interface SectionResponse {
+    instructor_id: number;
+    sections: Section[];
+}
 
 export const LabSectionPage = () => {
-    const currentSection = labSections.find(section => section.isActive);
-    const otherSections = labSections.filter(section => !section.isActive);
-
-    // Create a ref for the hidden file input element
+    const { user } = useAuth();
+    const navigate = useNavigate();
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-    // This function will be triggered when the "Create New Section" card is clicked
-    const handleCreateSectionClick = () => {
-        fileInputRef.current?.click();
-    };
+    const [sections, setSections] = useState<Section[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [error, setError] = useState<string | null>(null);
 
-    // This function handles the file selection logic
-    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (file) {
-            // In a real application, you would handle the file upload here.
-            // For this mockup, we'll just show an alert.
-            alert(`File selected: ${file.name}. \n\nIn a real app, this would be uploaded and processed.`);
+    // State tracks which ID is currently 'live'
+    const [activeId, setActiveId] = useState<number | null>(null);
+
+    // Intro Animation State
+    // const [playIntro, setPlayIntro] = useState(false);
+
+    const [playIntro] = useState(() => {
+        const hasVisited = sessionStorage.getItem('hasVisitedSections');
+        if (!hasVisited) {
+            // If not visited, mark it now, and return TRUE
+            sessionStorage.setItem('hasVisitedSections', 'true');
+            return true;
         }
-    };
+        // If visited, return FALSE
+        return false;
+    });
 
+    useEffect(() => {
+        const fetchSections = async () => {
+            if (!user) return;
+            try {
+                setLoading(true);
+                const storedId = localStorage.getItem('activeSectionId');
+                if (storedId) setActiveId(parseInt(storedId));
+
+                const response = await axios.get<SectionResponse>(
+                    `http://localhost:8000/api/sections/${user.user_id}`
+                );
+                setSections(response.data.sections);
+            } catch (err) {
+                setError("Failed to load sections.");
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchSections();
+    }, [user]);
+
+    const handleCreateSectionClick = () => fileInputRef.current?.click();
+
+    const handleSwitchSection = (section: Section) => {
+        localStorage.setItem('activeSectionId', section.section_id.toString());
+        localStorage.setItem('activeCourseName', section.section_number);
+        setActiveId(section.section_id);
+        window.dispatchEvent(new Event("storage"));
+    }
+
+    const navigateToDashboard = (id: number) => {
+        navigate(`/lab-overview/${id}`);
+    }
+
+    const activeSectionData = sections.find(s => s.section_id === activeId);
+    const availableSections = sections.filter(s => s.section_id !== activeId);
+
+    if (loading) return <div className="p-10">Loading your courses...</div>;
+    if (error) return <div className="p-10 text-red-600">{error}</div>;
 
     return (
-        <div className="lab-sections-container">
-            <header className="lab-sections-header">
+        <div className="course-sections-container">
+            <header className="course-sections-header">
                 <h1>Course Sections</h1>
-                <p>Select a section to view its dashboard, student activity, and submissions.</p>
+                <p>Welcome back, {user?.first_name}. Select a section to set as active.</p>
             </header>
 
-            {currentSection && (
+            {activeSectionData && (
                 <div className="current-section-container">
-                    <h2>Current Active Section</h2>
-                    <div className="section-card active">
+                    <h2>In Progress</h2>
+                    <div className="section-card active"
+                        key={activeSectionData.section_id}
+                    >
                         <div className="section-card-header">
-                            <h3>{currentSection.courseCode} - Section {currentSection.sectionNumber}</h3>
-                            <span className="active-badge">ACTIVE</span>
+                            <h3>{activeSectionData.section_number}</h3>
+                            <span className="active-badge">LIVE</span>
                         </div>
-                        <p className="course-name">{currentSection.courseName}</p>
+                        <p className="course-name">{activeSectionData.course_name}</p>
                         <div className="section-details">
-                            <span>{currentSection.studentCount} Students</span>
+                            <span>Session is active</span>
+                            <button
+                                className="enter-section-btn"
+                                style={{ marginTop: '10px', width: '100%', background: 'white', color: '#2ecc71' }}
+                                onClick={() => navigateToDashboard(activeSectionData.section_id)}
+                            >
+                                Enter Dashboard
+                            </button>
                         </div>
                     </div>
                 </div>
             )}
 
             <div className="other-sections-container">
-                <h2>Other Available Sections</h2>
-                <div className="sections-grid">
-                    {/* Maps over the existing "other" sections */}
-                    {otherSections.map(section => (
-                        <div key={section.id} className="section-card">
+                <h2>{activeSectionData ? "Switch to Section" : "Available Sections"}</h2>
+
+                {/* FIX IS HERE: Single Div handles both GRID layout AND Conditional Animation */}
+                <div className={`sections-grid ${playIntro ? 'intro-sequence' : ''}`}>
+                    {availableSections.map(section => (
+                        <div key={section.section_id} className="section-card">
                             <div className="section-card-header">
-                                <h3>{section.courseCode} - Section {section.sectionNumber}</h3>
+                                <h3>{section.section_number}</h3>
                             </div>
-                            <p className="course-name">{section.courseName}</p>
+                            <p className="course-name">{section.course_name}</p>
                             <div className="section-details">
-                                <span>{section.studentCount} Students</span>
-                                <button className="enter-section-btn">Enter Section</button>
+                                <span>-- Students</span>
+                                <button
+                                    className="enter-section-btn"
+                                    onClick={() => handleSwitchSection(section)}
+                                >
+                                    Set Active
+                                </button>
                             </div>
                         </div>
                     ))}
 
-                    {/* NEW: Card for creating a new section via CSV upload */}
+                    {/* Create Card */}
                     <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
                         <div className="create-section-content">
                             <div className="upload-icon">
@@ -101,12 +146,9 @@ export const LabSectionPage = () => {
                             <h4>Create New Section</h4>
                             <p className="upload-prompt">Click to upload a CSV</p>
                             <p className="csv-format-info">course_code,course_name,section_number</p>
-
-                            {/* This input is hidden but can be triggered programmatically */}
                             <input
                                 type="file"
                                 ref={fileInputRef}
-                                onChange={handleFileChange}
                                 accept=".csv, application/vnd.ms-excel, text/csv"
                                 style={{ display: 'none' }}
                             />

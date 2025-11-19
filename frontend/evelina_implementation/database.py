@@ -1,9 +1,10 @@
+# frontend\evelina_implementation\database.py
 import mysql.connector
 from mysql.connector import Error
 from datetime import datetime
 import os
-import mimetypes 
-from typing import Set 
+import mimetypes
+from typing import Set
 
 
 DB_CONFIG = {
@@ -66,7 +67,7 @@ def initialize_database():
             PRIMARY KEY (user_id)
         );
         """
-     )
+    )
 
     cursor.execute(
         """
@@ -173,16 +174,44 @@ def initialize_database():
         users = [
             # Students
             ("aaron.smith@example.com", "pass123", "Aaron", "Smith", "student", "LabA"),
-            ("gustavo.jones@example.com", "pass234", "Gustavo", "Jones", "student", "LabB"),
+            (
+                "gustavo.jones@example.com",
+                "pass234",
+                "Gustavo",
+                "Jones",
+                "student",
+                "LabB",
+            ),
             ("joe.taylor@example.com", "pass345", "Joe", "Taylor", "student", "LabC"),
-            ("evelina.miller@example.com", "pass456", "Evelins", "Miller", "student", "LabA"),
+            (
+                "evelina.miller@example.com",
+                "pass456",
+                "Evelins",
+                "Miller",
+                "student",
+                "LabA",
+            ),
             ("jacob.jones@example.com", "pass567", "Jacob", "Jones", "student", "LabB"),
             # Instructors
-            ("anderson@example.com", "prof123", "John", "Anderson", "instructor", "LabA"),
-            ("williams@example.com", "prof234", "Sarah", "Williams", "instructor", "LabB"),
+            (
+                "anderson@example.com",
+                "prof123",
+                "John",
+                "Anderson",
+                "instructor",
+                "LabA",
+            ),
+            (
+                "williams@example.com",
+                "prof234",
+                "Sarah",
+                "Williams",
+                "instructor",
+                "LabB",
+            ),
             ("brown@example.com", "prof345", "Michael", "Brown", "instructor", "LabC"),
         ]
-        
+
         for user in users:
             cursor.execute(
                 """INSERT INTO users (email, password, first_name, last_name, user_type, lab_id) 
@@ -220,7 +249,7 @@ def initialize_database():
             ("66:77:88:99:AA:BB", "bob.jones@example.com"),
             ("CC:DD:EE:FF:00:11", "carol.taylor@example.com"),
             ("1A:2B:3C:4D:5E:6F", "diana.miller@example.com"),
-            ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"), 
+            ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"),
         ]
 
         for device in devices:
@@ -275,19 +304,19 @@ def initialize_database():
 # --- API Functions ---
 
 
-def user_authentication(email: str, password: str): 
+def user_authentication(email: str, password: str):
     conn, cursor = None, None
     try:
         conn = get_db_connection()
         if not conn:
             return None
         cursor = conn.cursor(dictionary=True)
-        
+
         query = """SELECT user_id, email, first_name, last_name, user_type, lab_id
                    FROM users WHERE email = %s AND password = %s """
         cursor.execute(query, (email, password))
         user = cursor.fetchone()
-        
+
         return user
     except Error as e:
         print(f"Authentication error: {e}")
@@ -392,7 +421,7 @@ def add_file_record_and_get_id(
         )
 
         new_id = cursor.lastrowid
-        conn.commit() 
+        conn.commit()
 
         return new_id
     except Error as e:
@@ -423,12 +452,12 @@ def delete_file_record_and_get_filename(file_id: int) -> str | None:
         result = cursor.fetchone()
 
         if not result:
-            return None 
+            return None
 
         stored_filename = result["stored_filename"]
 
         cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
-        conn.commit() 
+        conn.commit()
         return stored_filename
     except Error as e:
         print(f"Failed to delete file record (ID: {file_id}): {e}")
@@ -458,7 +487,6 @@ def delete_file_record(file_id: int):
     finally:
         if conn and conn.is_connected():
             conn.close()
-
 
 
 def sync_db_with_filesystem(upload_dir: str):
@@ -492,7 +520,7 @@ def sync_db_with_filesystem(upload_dir: str):
 
         # Step 3: Find and delete orphaned database records (ONE-WAY SYNC - Existing Logic)
         orphaned_file_ids = []
-        db_filenames = set() 
+        db_filenames = set()
         for db_file in db_files:
             db_filenames.add(db_file["stored_filename"])
             if db_file["stored_filename"] not in disk_files:
@@ -619,19 +647,19 @@ def get_files_from_directory(upload_dir: str):
         if not conn:
             return []
         cursor = conn.cursor(dictionary=True)
-        
+
         # Get all files from database
         query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
         cursor.execute(query)
         all_files = cursor.fetchall()
-        
+
         # Filter files that exist in the specified directory
         filtered_files = []
         for file in all_files:
-            file_path = os.path.join(upload_dir, file['stored_filename'])
+            file_path = os.path.join(upload_dir, file["stored_filename"])
             if os.path.exists(file_path):
                 filtered_files.append(file)
-        
+
         return filtered_files
     except Error as e:
         print(f"Failed to get files from directory: {e}")
@@ -641,7 +669,6 @@ def get_files_from_directory(upload_dir: str):
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
-
 
 
 def get_instructor_files(instructor_upload_dir: str):

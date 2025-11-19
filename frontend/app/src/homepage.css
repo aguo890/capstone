@@ -94,7 +94,7 @@ body {
 }
 
 .user-info {
-    padding: 20px;
+    padding: 20px 15px 20px 20px;
     text-align: center;
     font-size: 0.9rem;
     /* color: rgba(255, 255, 255, 0.6); */
@@ -416,4 +416,103 @@ body {
 .sign-out:hover {
     color: #e74c3c;
     /* Give sign-out a red hint on hover for clarity */
+}
+
+/* --- Sleek Toast Notification --- */
+.toast-notification {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: #343a40;
+    /* Dark Grey matching your text var */
+    color: white;
+    padding: 12px 30px;
+    border-radius: 50px;
+    /* Pill shape */
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    font-family: 'AvenirLTProHeavy', sans-serif;
+    /* Use your fancy font */
+    font-size: 0.95rem;
+    z-index: 1000;
+    /* Ensure it sits on top of everything */
+
+    /* Animation Setup */
+    opacity: 0;
+    animation: slideDownFade 0.4s ease forwards;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.toast-notification i {
+    color: #ffc107;
+    /* Warning Yellow Icon */
+}
+
+/* The animation keyframes */
+@keyframes slideDownFade {
+    0% {
+        top: 0px;
+        opacity: 0;
+    }
+
+    100% {
+        top: 30px;
+        opacity: 1;
+    }
+}
+
+/* --- Sidebar Grouping & Disabled States --- */
+
+/* 1. Indent the tool links to look like children of "Course Sections" */
+.nav-subgroup {
+    margin-left: 10px;
+    /* Indent */
+    padding-left: 10px;
+    border-left: 2px solid #343a40;
+    /* Subtle guide line */
+    margin-bottom: 15px;
+    /* Spacing after the group */
+}
+
+/* 2. The visual badge style (moved from inline styles to CSS for cleanliness) */
+.context-badge {
+    font-size: 0.75rem;
+    /* Centering Logic */
+    display: block;
+    /* Allows it to respect margin auto */
+    width: fit-content;
+    /* Ensures the background color only wraps the text */
+    margin: 5px auto 5px auto;
+    /* Top: 5px, Left/Right: Auto (Center), Bottom: 15px */
+
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.context-badge.active {
+    background: #2ecc71;
+    color: white;
+}
+
+.context-badge.inactive {
+    color: #6c757d;
+    /* Dim gray */
+    font-style: italic;
+    border: 1px solid #444;
+}
+
+/* 3. DISABLE LOGIC */
+.nav-link.disabled {
+    opacity: 0.3;
+    /* Grayed out */
+    pointer-events: none;
+    /* 100% Unclickable (prevents Router/Link clicks) */
+    cursor: default;
+    /* Removes hand pointer */
+    filter: grayscale(100%);
+    /* Removes color from icons */
 }

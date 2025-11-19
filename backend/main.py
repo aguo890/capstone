@@ -6,18 +6,34 @@ load_dotenv()  # This line reads the .env file and loads the variables
 import os
 import uuid
 import shutil
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends
+from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
-
-# NEW: Add Header and Depends for validation
+from pydantic import BaseModel
+import database
 from typing import Optional, List  # Make sure List is imported from typing
 
-# Import our unified database module
-import database
+
+# Validate the login. make sure the email and password are correct
+class LogInRequest(BaseModel):
+    email: str
+    password: str
+
+
+class Section(BaseModel):
+    section_id: int
+    course_name: str
+    section_number: str
+    instructor_id: int
+
+
+class SectionListResponse(BaseModel):
+    instructor_id: int
+    sections: List[Section]
+
 
 UPLOAD_DIRECTORY = "./project_uploads"
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
@@ -73,6 +89,70 @@ MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 #     ".cs", ".yml", ".toml", ".json"
 # }
 ALLOWED_EXTENSIONS = None
+
+
+#
+# Add this new endpoint function inside backend/main.py.
+# A good place is before the file sharing endpoints.
+#
+@app.post("/api/login")
+def login(request: LogInRequest):
+    """
+    Validates user credentials against the database.
+    """
+    print(f"Login attempt for user: {request.email}")
+
+    # Use the local "database" module to call the function
+    user = database.user_authentication(request.email, request.password)
+
+    # If the database function returns None, authentication failed
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    print(
+        f"Authentication successful for {user['email']} with role {user['user_type']}."
+    )
+    return user
+
+
+@app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
+async def get_instructor_sections(instructor_id: int):
+    """
+    Fetches all sections assigned to a specific instructor.
+    Connects to MySQL 'sections' table.
+    """
+    conn = None
+    try:
+        conn = database.get_db_connection()
+        cursor = conn.cursor(
+            dictionary=True
+        )  # Important: 'dictionary=True' maps columns to keys
+
+        # Security Note: We prefer params to formatted strings to prevent SQL Injection
+        query = """
+            SELECT section_id, course_name, section_number, instructor_id 
+            FROM sections 
+            WHERE instructor_id = %s
+        """
+        cursor.execute(query, (instructor_id,))
+        results = cursor.fetchall()
+
+        # The endpoint handles the data packaging thanks to Pydantic
+        return {
+            "instructor_id": instructor_id,
+            "sections": results,  # List of dicts matching the Section schema
+        }
+
+    except Exception as e:
+        print(f"Error fetching sections: {e}")
+        raise HTTPException(
+            status_code=500, detail="Internal Server Error fetching sections"
+        )
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
+
 
 # --- File Sharing API Endpoints ---
 
