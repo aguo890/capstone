@@ -469,7 +469,7 @@ body {
 .nav-subgroup {
     margin-left: 10px;
     /* Indent */
-    padding-left: 10px;
+    /* padding-left: 10px; */
     border-left: 2px solid #343a40;
     /* Subtle guide line */
     margin-bottom: 15px;
