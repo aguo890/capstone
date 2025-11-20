@@ -116,6 +116,7 @@ def initialize_database():
         )
 
         # 6. Create Session Table
+        # Get rid of this, this is so redudant. We already have section table
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS session(
@@ -130,6 +131,7 @@ def initialize_database():
         )
 
         # 7. Create Lab Template Table
+        # I dont think we even neeed this for now
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS lab_template( 
@@ -152,6 +154,7 @@ def initialize_database():
         )
 
         # 9. Create Students Activity Table
+        # I should probably rename this to "computer_activity" later
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS students (
