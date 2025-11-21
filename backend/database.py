@@ -196,7 +196,7 @@ def initialize_database():
             # 4. DISTRIBUTE AND CREATE CONNECTIONS
             for i, (first, last) in enumerate(student_names):
                 # Create User Account
-                email = f"{first.lower()}.{last.lower()}@uni.edu"
+                email = f"{first.lower()}.{last.lower()}@gwu.edu"
                 cursor.execute(
                     "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, 'hardtoguesspassword', %s, %s, 'student')",
                     (email, first, last),

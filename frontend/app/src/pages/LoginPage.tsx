@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext'; // 1. Import the useAuth hook
+import { useNavigate } from 'react-router-dom'; // <--- 1. Add Import
 import './LoginPage.css';
 import logo from '../assets/logobnb.png';
 
 export const LoginPage = () => {
     // 2. Access the login function and other state from our central context
     const auth = useAuth();
-
+    const navigate = useNavigate(); // <--- 2. Initialize Hook
     // State for form inputs and local errors remains here
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('hardtoguesspassword');
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
-
     const handleLogin = async (event: React.FormEvent) => {
         event.preventDefault();
         setError(null);
@@ -21,7 +21,19 @@ export const LoginPage = () => {
         try {
             // 3. This is the only change to the logic. Call the centralized login function.
             await auth.login(email, password);
-            // No need for navigate() here, the context handles it!
+
+            // <--- 3. START NEW NAVIGATION LOGIC --->
+            // We check what role is currently stored to decide where to send them
+            const storedUser = localStorage.getItem('user');
+            const userObj = storedUser ? JSON.parse(storedUser) : null;
+
+            if (userObj?.user_type === 'student') {
+                navigate('/student/dashboard');
+            } else {
+                navigate('/course-sections');
+            }
+            // <--- END NEW NAVIGATION LOGIC --->
+
         } catch (err: any) {
             // The context will throw an error if login fails, which we catch here to show the user.
             const msg = err.response?.data?.detail || 'Login failed. Please check your credentials.';

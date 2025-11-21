@@ -1,6 +1,10 @@
 import React from 'react';
 import { Routes, Route } from 'react-router-dom';
 
+// NEW: Student Components
+import StudentLayout from './components/StudentLayout';
+import StudentDashboard from './pages/student/StudentDashboard';
+
 // Components
 import { DashboardLayout } from './components/DashboardLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -37,6 +41,21 @@ function App() {
         <Route path="/file-sharing" element={<FileSharingPage />} />
         <Route path="/student-activity" element={<StudentActivityPage />} />
         <Route path="/submitted-files" element={<SubmittedFilesPage />} />
+      </Route>
+
+      {/* PROTECTED ROUTES: Student Dashboard (The Walled Garden) */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={['student']}>
+            <StudentLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/student/dashboard" element={<StudentDashboard />} />
+
+        {/* Placeholders so sidebar buttons don't crash the app yet */}
+        <Route path="/student/files" element={<StudentDashboard />} />
+        <Route path="/student/submit" element={<StudentDashboard />} />
       </Route>
 
       {/* Fallback Route: Redirect unknown URLs to Login */}
