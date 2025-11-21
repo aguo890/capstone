@@ -120,35 +120,16 @@ def login(request: LogInRequest):
 async def get_instructor_sections(instructor_id: int):
     """
     Fetches all sections assigned to a specific instructor.
-    Connects to MySQL 'sections' table.
+    Uses the shared database logic to ensure static counts are accurate.
     """
-    conn = None
     try:
-        conn = database.get_db_connection()
-        cursor = conn.cursor(
-            dictionary=True
-        )  # Important: 'dictionary=True' maps columns to keys
+        # Use the centralized function from database.py
+        # This ensures we count ENROLLMENTS, not active logins.
+        results = database.get_instructor_sections(instructor_id)
 
-        # Security Note: We prefer params to formatted strings to prevent SQL Injection
-        query = """
-            SELECT 
-                s.section_id, 
-                s.course_name, 
-                s.section_number, 
-                s.instructor_id,
-                COUNT(ac.user_id) as student_count
-            FROM sections s
-            LEFT JOIN active_connections ac ON s.section_id = ac.section_id
-            WHERE s.instructor_id = %s
-            GROUP BY s.section_id, s.course_name, s.section_number, s.instructor_id
-        """
-        cursor.execute(query, (instructor_id,))
-        results = cursor.fetchall()
-
-        # The endpoint handles the data packaging thanks to Pydantic
         return {
             "instructor_id": instructor_id,
-            "sections": results,  # List of dicts matching the Section schema
+            "sections": results,
         }
 
     except Exception as e:
@@ -156,10 +137,6 @@ async def get_instructor_sections(instructor_id: int):
         raise HTTPException(
             status_code=500, detail="Internal Server Error fetching sections"
         )
-    finally:
-        if conn and conn.is_connected():
-            cursor.close()
-            conn.close()
 
 
 # --- File Sharing API Endpoints ---
@@ -390,14 +367,48 @@ def get_devices(section_id: Optional[int] = None):
     for device in devices_from_db:
         formatted_devices.append(
             {
+                # Uses "device_id" (Mapped to d.name, e.g., LAB-01)
                 "id": device["device_id"],
                 "macAddress": device["MAC_address"],
-                "studentEmail": device["student_using"],
-                "is_online": bool(device["is_online"]),
+                # student_using might be None for empty computers
+                "studentEmail": (
+                    device["student_using"] if device["student_using"] else "Available"
+                ),
+                # Safety check: If DB returns NULL (None), treat as False
+                "is_online": (
+                    bool(device["is_online"])
+                    if device["is_online"] is not None
+                    else False
+                ),
             }
         )
-
     return {"devices": formatted_devices}
+
+
+@app.post("/api/simulate/event")
+def trigger_simulation(section_id: int = 1):
+    """
+    Chaos Button: Randomly logs a student in or out.
+    Useful for testing frontend live updates.
+    """
+    result = database.simulate_live_activity(section_id)
+    return result
+
+
+@app.post("/api/simulate/bulk")
+def trigger_bulk_simulation(
+    action: str = "random", count: int = 5, section_id: int = 1
+):
+    """
+    Triggers mass events.
+    Options for 'action':
+    - 'login_surge': Adds 'count' students.
+    - 'logout_surge': Removes 'count' students.
+    - 'clear_all': Empties the lab (count ignored).
+    - 'random': chaos mode.
+    """
+    result = database.simulate_bulk_activity(action, count, section_id)
+    return result
 
 
 # Root endpoint
