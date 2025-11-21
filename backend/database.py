@@ -20,7 +20,6 @@ print(f"[DB CONFIG] Connecting to {DB_CONFIG['host']} as {DB_CONFIG['user']}")
 def get_db_connection():
     """Establishes and returns a database connection."""
     try:
-        # Create database if it doesn't exist
         conn_init = mysql.connector.connect(
             host=DB_CONFIG["host"],
             user=DB_CONFIG["user"],
@@ -40,7 +39,11 @@ def get_db_connection():
 
 def initialize_database():
     """
-    Creates all necessary tables and populates them with sample data ONLY if they are empty.
+    PHASE 4b: COMPLEX OVERLAP SCENARIO
+    Seeds:
+    - Intro Class: Alice->Paul (Section 1)
+    - OS Class: Alice->Kevin (Section 2) <--- NEWLY ADDED
+    - Capstone: Ian->Paul + Quinn->Zach (Section 3)
     """
     conn = get_db_connection()
     if not conn:
@@ -48,26 +51,41 @@ def initialize_database():
         return
 
     cursor = conn.cursor()
-    print("Checking database schema...")
+    print("Upgrading database schema...")
 
     try:
         cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
 
-        # 1. Create Users Table
+        # 1. Clean Slate
+        tables_to_drop = [
+            "session",
+            "students",
+            "lab_template",
+            "lab",
+            "devices",
+            "proctors",
+            "active_connections",
+            "sections",
+            "users",
+        ]
+        for table in tables_to_drop:
+            cursor.execute(f"DROP TABLE IF EXISTS {table}")
+
+        # 2. Users Table
         cursor.execute(
             """
         CREATE TABLE IF NOT EXISTS users(
-            user_id INT AUTO_INCREMENT PRIMARY KEY, 
-            email VARCHAR(100) NOT NULL UNIQUE,
+            id INT AUTO_INCREMENT PRIMARY KEY, 
+            email VARCHAR(100) NOT NULL UNIQUE, 
             password VARCHAR(100) NOT NULL,
             first_name VARCHAR(50) NOT NULL, 
             last_name VARCHAR(50) NOT NULL,
-            user_type ENUM('student', 'instructor', 'admin') NOT NULL
+            role ENUM('student', 'instructor', 'admin') NOT NULL
         );
         """
         )
 
-        # 2. Create Sections Table
+        # 3. Sections Table
         cursor.execute(
             """
         CREATE TABLE IF NOT EXISTS sections (
@@ -75,74 +93,29 @@ def initialize_database():
             course_name VARCHAR(255) NOT NULL,
             section_number VARCHAR(50) NOT NULL,
             instructor_id INT NOT NULL,
-            FOREIGN KEY (instructor_id) REFERENCES users(user_id) ON DELETE CASCADE
+            FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE
         )
         """
         )
 
-        # 3. Create Proctors Table
+        # 4. Active Connections
         cursor.execute(
             """
-            CREATE TABLE IF NOT EXISTS proctors(
-                proctor_id int AUTO_INCREMENT, password varchar(50) not null,
-                first_name varchar(50) not null, last_name varchar(50) not null,  
-                lab_id varchar(50), email varchar(50) not null, 
-                PRIMARY KEY (proctor_id)
-            );
+        CREATE TABLE IF NOT EXISTS active_connections (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            section_id INT NOT NULL,
+            device_id VARCHAR(100), 
+            ip_address VARCHAR(50) DEFAULT '127.0.0.1',
+            start_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+            is_active BOOLEAN DEFAULT TRUE,
+            FOREIGN KEY (user_id) REFERENCES users(id),
+            FOREIGN KEY (section_id) REFERENCES sections(section_id)
+        )
         """
         )
 
-        # 4. Create Devices Table
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS devices (
-                device_id INT AUTO_INCREMENT PRIMARY KEY,
-                MAC_address VARCHAR(17) NOT NULL UNIQUE,
-                student_using VARCHAR(255)
-            );
-        """
-        )
-
-        # 5. Create Lab Table
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS lab(
-                lab_id varchar(50), device_id int, student_email varchar(50), 
-                proctor_id int, PRIMARY KEY (lab_id),
-                CONSTRAINT fk_lab_device FOREIGN KEY (device_id) REFERENCES devices(device_id),
-                CONSTRAINT fk_lab_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id)
-            );
-        """
-        )
-
-        # 6. Create Session Table
-        # Get rid of this, this is so redudant. We already have section table
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS session(
-                session_id int AUTO_INCREMENT, lab_id varchar(50), student_email varchar(50), 
-                proctor_id int, device_id int, date DATETIME, 
-                PRIMARY KEY (session_id),
-                CONSTRAINT fk_session_lab FOREIGN KEY (lab_id) REFERENCES lab(lab_id),
-                CONSTRAINT fk_session_proctor FOREIGN KEY (proctor_id) REFERENCES proctors(proctor_id),
-                CONSTRAINT fk_session_device FOREIGN KEY (device_id) REFERENCES devices(device_id)
-            );
-        """
-        )
-
-        # 7. Create Lab Template Table
-        # I dont think we even neeed this for now
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS lab_template( 
-                quiz_test varchar(50), session_id int, student_id varchar(50), 
-                PRIMARY KEY (session_id),
-                CONSTRAINT fk_lab_template_session FOREIGN KEY (session_id) REFERENCES session(session_id)
-            );
-        """
-        )
-
-        # 8. Create Shared Files Table
+        # 5. Shared Files
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS shared_files (
@@ -153,146 +126,114 @@ def initialize_database():
         """
         )
 
-        # 9. Create Students Activity Table
-        # I should probably rename this to "computer_activity" later
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS students (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                name VARCHAR(100) NOT NULL,
-                computer_name VARCHAR(50) NOT NULL,
-                is_online BOOLEAN DEFAULT FALSE,
-                last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                risk_level ENUM('Low', 'Medium', 'High', 'Critical') DEFAULT 'Low',
-                current_browsed_url VARCHAR(2048) DEFAULT '',
-                last_screenshot_url VARCHAR(2048) DEFAULT ''
-            );
-        """
-        )
-
         cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
-        print("Tables confirmed.")
 
-        # --- DATA POPULATION (DUMMY DATA) ---
-
-        # A. Populate Users, Proctors, Labs
-        cursor.execute("SELECT COUNT(*) FROM proctors")
+        # --- SEED DATA ---
+        cursor.execute("SELECT COUNT(*) FROM users")
         if cursor.fetchone()[0] == 0:
-            print("Tables are empty. Populating core sample data...")
+            print("Seeding Instructor & Overlapping Class Data...")
 
-            # Users
-            users_data = [
-                (
-                    "instructor@gwu.edu",
-                    "passwordisthecool",
-                    "John",
-                    "Smith",
-                    "instructor",
-                ),
-                ("prof.williams@gwu.edu", "prof234", "Sarah", "Williams", "instructor"),
-                ("student.a@gwu.edu", "studentpass", "Aaron", "Smith", "student"),
-                ("student.b@gwu.edu", "studentpass", "Evelina", "Miller", "student"),
-            ]
-            user_insert_query = "INSERT INTO users (email, password, first_name, last_name, user_type) VALUES (%s, %s, %s, %s, %s)"
-            for user in users_data:
-                cursor.execute(user_insert_query, user)
-
-            # Proctors
-            proctors = [
-                ("pass123", "Alice", "Smith", "LabA", "alice.smith@example.com"),
-                ("pass234", "Bob", "Jones", "LabB", "bob.jones@example.com"),
-                ("pass345", "Carol", "Taylor", "LabC", "carol.taylor@example.com"),
-            ]
-            for p in proctors:
-                cursor.execute(
-                    "INSERT INTO proctors (password, first_name, last_name, lab_id, email) VALUES (%s, %s, %s, %s, %s)",
-                    p,
-                )
-
-            # Student Activity
+            # 1. Instructors
             cursor.execute(
-                """
-                INSERT INTO students (name, computer_name, is_online, risk_level, current_browsed_url, last_screenshot_url) VALUES
-                ('Alice Smith', 'LAB-PC-01', TRUE, 'Low', 'https://www.university.edu/testing-portal', 'screenshots/image1.png'),
-                ('Bob Jones', 'LAB-PC-02', TRUE, 'Critical', 'https://www.social-network.com/feed', 'screenshots/image2.png'),
-                ('Carol Taylor', 'LAB-PC-03', TRUE, 'Medium', 'https://www.news-website.com/article', 'screenshots/image3.png'),
-                ('Diana Miller', 'LAB-PC-04', TRUE, 'High', 'https://stackoverflow.com/questions/ask', 'screenshots/image4.png'),
-                ('Ethan Jones', 'LAB-PC-05', TRUE, 'Low', 'https://www.university.edu/testing-portal/section-2', 'screenshots/image5.png');
-            """
+                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
+                ("prof@gwu.edu", "hardtoguesspassword", "Alan", "Turing", "instructor"),
+            )  # ID 1
+            prof_id = cursor.lastrowid
+
+            cursor.execute(
+                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
+                ("ta@gwu.edu", "hardtoguesspassword", "Grace", "Hopper", "instructor"),
+            )  # ID 2
+            ta_id = cursor.lastrowid
+
+            # 2. Sections
+            # Note ID Auto Increments:
+            # 1 = Intro (Prof)
+            # 2 = OS (Prof)
+            # 3 = Capstone (Prof)
+            # 4 = OS (TA)
+            sections_data = [
+                ("Intro to Software Development", "CSCI 1111", prof_id),
+                ("Operating Systems", "CS 3411", prof_id),
+                ("Senior Capstone Project", "CSCI 424W/4244", prof_id),
+                ("Operating Systems", "CS 3411", ta_id),
+            ]
+            cursor.executemany(
+                "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
+                sections_data,
             )
 
-            # Devices
-            devices = [
-                ("00:11:22:33:44:55", "alice.smith@example.com"),
-                ("66:77:88:99:AA:BB", "bob.jones@example.com"),
-                ("CC:DD:EE:FF:00:11", "carol.taylor@example.com"),
-                ("1A:2B:3C:4D:5E:6F", "diana.miller@example.com"),
-                ("F6:E5:D4:C3:B2:A1", "ethan.jones@example.com"),
+            # 3. Realistic Student Pool (A-Z) - indices 0 to 25
+            student_names = [
+                ("Alice", "Anderson"),
+                ("Bob", "Brown"),
+                ("Charlie", "Clark"),
+                ("David", "Davis"),
+                ("Eva", "Edwards"),
+                ("Frank", "Foster"),
+                ("George", "Green"),
+                ("Hannah", "Harris"),
+                ("Ian", "Ingram"),
+                ("Julia", "Jones"),
+                ("Kevin", "King"),
+                ("Liam", "Lewis"),
+                ("Mia", "Moore"),
+                ("Noah", "Nelson"),
+                ("Olivia", "Owens"),
+                ("Paul", "Parker"),
+                ("Quinn", "Quincy"),
+                ("Rachel", "Roberts"),
+                ("Sam", "Smith"),
+                ("Tina", "Turner"),
+                ("Ursula", "Underwood"),
+                ("Victor", "Vance"),
+                ("Wendy", "Wilson"),
+                ("Xander", "Xavier"),
+                ("Yara", "Young"),
+                ("Zach", "Zimmerman"),
             ]
-            for device in devices:
-                cursor.execute(
-                    "INSERT INTO devices (MAC_address, student_using) VALUES (%s, %s)",
-                    device,
-                )
 
-            # Labs
-            labs = [
-                ("LabA", 1, "alice.smith@example.com", 1),
-                ("LabB", 2, "bob.jones@example.com", 2),
-                ("LabC", 3, "carol.taylor@example.com", 3),
-            ]
-            for lab in labs:
+            # 4. DISTRIBUTE AND CREATE CONNECTIONS
+            for i, (first, last) in enumerate(student_names):
+                # Create User Account
+                email = f"{first.lower()}.{last.lower()}@uni.edu"
                 cursor.execute(
-                    "INSERT INTO lab (lab_id, device_id, student_email, proctor_id) VALUES (%s, %s, %s, %s)",
-                    lab,
+                    "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, 'hardtoguesspassword', %s, %s, 'student')",
+                    (email, first, last),
                 )
+                uid = cursor.lastrowid
 
-            # Sessions
-            sessions = [
-                ("LabA", "alice.smith@example.com", 1, 1, datetime.now()),
-                ("LabB", "bob.jones@example.com", 2, 2, datetime.now()),
-                ("LabC", "carol.taylor@example.com", 3, 3, datetime.now()),
-            ]
-            for i, session in enumerate(sessions, 1):
-                cursor.execute(
-                    "INSERT INTO session (session_id, lab_id, student_email, proctor_id, device_id, date) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (i, *session),
-                )
+                # MAC generation (Derived from index)
+                base_mac = f"AA:BB:CC:DD:EE:{i:02d}"
 
-            # Templates
-            lab_templates = [
-                ("Quiz1", 1, "alice.smith@example.com"),
-                ("Quiz2", 2, "bob.jones@example.com"),
-                ("Quiz3", 3, "carol.taylor@example.com"),
-            ]
-            for lt in lab_templates:
-                cursor.execute(
-                    "INSERT INTO lab_template (quiz_test, session_id, student_id) VALUES (%s, %s, %s)",
-                    lt,
-                )
+                # RULE 1: INTRO TO SOFTWARE (Section 1)
+                # "Alice (0) ... Paul (15)"
+                if i <= 19:
+                    cursor.execute(
+                        "INSERT INTO active_connections (user_id, section_id, device_id, is_active) VALUES (%s, 1, %s, 1)",
+                        (uid, base_mac),
+                    )
+
+                # RULE 2: OPERATING SYSTEMS (Section 2)
+                # "Alice (0) ... Kevin (10)" -> Students for Operating Systems
+                if i <= 10:
+                    cursor.execute(
+                        "INSERT INTO active_connections (user_id, section_id, device_id, is_active) VALUES (%s, 2, %s, 1)",
+                        (uid, base_mac),
+                    )
+
+                # RULE 3: CAPSTONE (Section 3)
+                # "Ian (8) ... Zach (25)" -> Overlap Group
+                if i >= 8:
+                    cursor.execute(
+                        "INSERT INTO active_connections (user_id, section_id, device_id, is_active) VALUES (%s, 3, %s, 1)",
+                        (uid, base_mac),
+                    )
 
             conn.commit()
-
-        # B. Populate Sections (New Logic)
-        cursor.execute("SELECT COUNT(*) FROM sections")
-        if cursor.fetchone()[0] == 0:
-            print("Sections table empty. Adding sections...")
-            cursor.execute(
-                "SELECT user_id FROM users WHERE user_type='instructor' LIMIT 1"
+            print(
+                "Database seeded: 26 Students with multi-class overlaps created (Intro, OS, Capstone)."
             )
-            instructor_result = cursor.fetchone()
-            if instructor_result:
-                instr_id = instructor_result[0]
-                cursor.execute(
-                    """
-                INSERT INTO sections (course_name, section_number, instructor_id) 
-                VALUES 
-                ('Introduction to Software Development', 'CS-1111', %s),
-                ('Senior Capstone Project', 'CSCI 4243W/4244', %s)
-                """,
-                    (instr_id, instr_id),
-                )
-                conn.commit()
 
     except Error as e:
         print(f"Error initializing database schema: {e}")
@@ -301,244 +242,237 @@ def initialize_database():
         conn.close()
 
 
-# --- API Helper Functions ---
+# --- ENDPOINT HELPERS ---
 
 
-def user_authentication(email: str, password: str):
-    """Authenticates a user by email and password."""
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return None
+# In backend/database.py
+
+
+def get_instructor_sections(instructor_id: int):
+    conn = get_db_connection()
+    sections_list = []
+    if conn:
         cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT user_id, email, first_name, last_name, user_type FROM users WHERE email = %s AND password = %s",
-            (email, password),
-        )
-        return cursor.fetchone()
+        # UPDATED QUERY: Counts students per section
+        query = """
+            SELECT 
+                s.section_id, 
+                s.course_name, 
+                s.section_number, 
+                s.instructor_id,
+                COUNT(ac.user_id) as student_count
+            FROM sections s
+            LEFT JOIN active_connections ac ON s.section_id = ac.section_id
+            WHERE s.instructor_id = %s
+            GROUP BY s.section_id, s.course_name, s.section_number, s.instructor_id
+        """
+        cursor.execute(query, (instructor_id,))
+        sections_list = cursor.fetchall()
+        conn.close()
+    return sections_list
+
+
+# --- FRONTEND COMPATIBILITY LAYERS ---
+
+
+def get_online_students():
+    conn = get_db_connection()
+    if not conn:
+        return []
+
+    cursor = conn.cursor(dictionary=True)
+    try:
+        # Fixed query with Hardcoded URLs to prevent frontend crashes
+        query = """
+            SELECT 
+                u.id, 
+                CONCAT(u.first_name, ' ', u.last_name) as name,
+                CONCAT('LAB-0', (u.id % 20) + 1) as computer_name,
+                'Low' as risk_level,
+                'https://canvas.gwu.edu/courses/123' as current_browsed_url,
+                'https://via.placeholder.com/400x250.png?text=Student+Screen' as last_screenshot_url,
+                ac.is_active as is_online
+            FROM active_connections ac
+            JOIN users u ON ac.user_id = u.id
+            WHERE ac.is_active = 1
+            GROUP BY u.id
+        """
+        cursor.execute(query)
+        return cursor.fetchall()
+
     except Error as e:
-        print(f"Authentication error: {e}")
-        return None
+        print(f"Error in get_online_students: {e}")
+        return []
     finally:
-        if cursor:
-            cursor.close()
         if conn and conn.is_connected():
+            cursor.close()
             conn.close()
 
 
-def get_all_shared_files():
-    """Fetches all files from the database."""
-    conn, cursor = None, None
+# ... then the existing get_all_devices_with_status function follows below ...
+def get_all_devices_with_status(section_id=None):
+    conn = get_db_connection()
+    if not conn:
+        return []
+
+    cursor = conn.cursor(dictionary=True)
     try:
-        conn = get_db_connection()
-        if not conn:
-            return []
+        # Base query with MAX() logic for strict mode compatibility
+        base_query = """
+            SELECT 
+                MAX(ac.id) as device_id,
+                ac.device_id as MAC_address, 
+                u.email as student_using, 
+                MAX(ac.is_active) as is_online
+            FROM active_connections ac
+            JOIN users u ON ac.user_id = u.id
+        """
+
+        # Dynamic Filtering Logic
+        if section_id:
+            query = (
+                base_query + " WHERE ac.section_id = %s GROUP BY ac.device_id, u.email"
+            )
+            params = (section_id,)
+        else:
+            query = base_query + " GROUP BY ac.device_id, u.email"
+            params = ()
+
+        cursor.execute(query, params)
+        return cursor.fetchall()
+
+    except Error as e:
+        print(f"Error fetching devices: {e}")
+        return []
+    finally:
+        conn.close()
+
+
+# --- (Below functions retained for Auth and Files) ---
+
+
+def user_authentication(email: str, password: str):
+    conn = get_db_connection()
+    if not conn:
+        return None
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT id as user_id, email, first_name, last_name, role as user_type FROM users WHERE email = %s AND password = %s",
+            (email, password),
+        )
+        return cursor.fetchone()
+    finally:
+        conn.close()
+
+
+def get_all_shared_files():
+    conn = get_db_connection()
+    if not conn:
+        return []
+    try:
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
             "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
         )
         return cursor.fetchall()
-    except Error as e:
-        print(f"Failed to get files: {e}")
-        return []
     finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
-
-
-def get_online_students():
-    """Fetches active students for the Activity Dashboard."""
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return []
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT * FROM students WHERE is_online = TRUE")
-        return cursor.fetchall()
-    except Error as e:
-        print(f"Failed to get online students: {e}")
-        return []
-    finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
-
-
-def get_all_devices_with_status():
-    """Fetches devices joined with their live student status."""
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return []
-        cursor = conn.cursor(dictionary=True)
-        query = """
-            SELECT 
-                d.device_id, 
-                d.MAC_address, 
-                d.student_using,
-                COALESCE(s.is_online, FALSE) AS is_online
-            FROM devices d
-            LEFT JOIN students s ON s.name LIKE CONCAT(REPLACE(SUBSTRING_INDEX(d.student_using, '@', 1), '.', ' '), '%')
-        """
-        cursor.execute(query)
-        return cursor.fetchall()
-    except Error as e:
-        print(f"Failed to get devices: {e}")
-        return []
-    finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
+        conn.close()
 
 
 def add_file_record_and_get_id(
     original_filename, stored_filename, file_type, file_size
-) -> Optional[int]:
-    """Adds a file record and returns the new ID."""
-    conn = None
+):
+    conn = get_db_connection()
+    if not conn:
+        return None
     try:
-        conn = get_db_connection()
         cursor = conn.cursor()
-        query = "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)"
         cursor.execute(
-            query, (original_filename, stored_filename, file_type, file_size)
+            "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)",
+            (original_filename, stored_filename, file_type, file_size),
         )
-        new_id = cursor.lastrowid
+        uid = cursor.lastrowid
         conn.commit()
-        return new_id
-    except Error as e:
-        print(f"Failed to add file record: {e}")
-        if conn:
-            conn.rollback()
+        return uid
+    except:
+        conn.rollback()
         return None
     finally:
-        if conn and conn.is_connected():
-            cursor.close()
-            conn.close()
+        conn.close()
 
 
-def delete_file_record_and_get_filename(file_id: int) -> Optional[str]:
-    """Deletes a file record and returns its stored filename."""
-    conn = None
+def delete_file_record_and_get_filename(file_id):
+    conn = get_db_connection()
+    if not conn:
+        return None
     try:
-        conn = get_db_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute(
             "SELECT stored_filename FROM shared_files WHERE id = %s", (file_id,)
         )
-        result = cursor.fetchone()
-        if not result:
-            return None
-
-        stored_filename = result["stored_filename"]
-        cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
-        conn.commit()
-        return stored_filename
-    except Error as e:
-        print(f"Failed to delete file record (ID: {file_id}): {e}")
-        if conn:
-            conn.rollback()
-        return None
+        res = cursor.fetchone()
+        if res:
+            cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
+            conn.commit()
+            return res["stored_filename"]
+    except:
+        conn.rollback()
     finally:
-        if conn and conn.is_connected():
-            cursor.close()
-            conn.close()
+        conn.close()
 
 
-def delete_file_record(file_id: int):
-    """Silent delete for internal rollback usage."""
-    conn = None
+def delete_file_record(file_id):
+    conn = get_db_connection()
     try:
-        conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute("DELETE FROM shared_files WHERE id = %s", (file_id,))
         conn.commit()
-    except Error as e:
-        if conn:
-            conn.rollback()
+    except:
+        pass
     finally:
-        if conn and conn.is_connected():
-            conn.close()
-
-
-def sync_db_with_filesystem(upload_dir: str):
-    """Synchronizes database records with files on disk."""
-    print("Running database <-> filesystem synchronization...")
-    conn, cursor = None, None
-    try:
-        conn = get_db_connection()
-        if not conn:
-            return
-
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("SELECT id, stored_filename FROM shared_files")
-        db_files = cursor.fetchall()
-
-        try:
-            disk_files: Set[str] = set(os.listdir(upload_dir))
-        except FileNotFoundError:
-            disk_files = set()
-
-        # ONE-WAY SYNC: Remove DB records for missing files
-        orphaned_ids = [
-            f["id"] for f in db_files if f["stored_filename"] not in disk_files
-        ]
-        db_filenames = {f["stored_filename"] for f in db_files}
-
-        if orphaned_ids:
-            del_cursor = conn.cursor()
-            format_strings = ",".join(["%s"] * len(orphaned_ids))
-            del_cursor.execute(
-                f"DELETE FROM shared_files WHERE id IN ({format_strings})",
-                tuple(orphaned_ids),
-            )
-            conn.commit()
-            del_cursor.close()
-
-        # TWO-WAY SYNC: Add DB records for new files
-        new_files = disk_files - db_filenames
-        for filename in new_files:
-            full_path = os.path.join(upload_dir, filename)
-            if os.path.isfile(full_path):
-                f_size = os.path.getsize(full_path)
-                mime, _ = mimetypes.guess_type(full_path)
-                add_file_record_and_get_id(
-                    filename, filename, mime or "application/octet-stream", f_size
-                )
-
-    except Error as e:
-        print(f"Sync error: {e}")
-    finally:
-        if cursor:
-            cursor.close()
-        if conn and conn.is_connected():
-            conn.close()
-        print("Sync finished.")
+        conn.close()
 
 
 def clear_all_shared_files_records():
-    """Deletes ALL shared file records."""
-    conn = None
+    conn = get_db_connection()
     try:
-        conn = get_db_connection()
-        if not conn:
-            return 0
         cursor = conn.cursor()
         cursor.execute("DELETE FROM shared_files")
         count = cursor.rowcount
         conn.commit()
         return count
-    except Error as e:
-        if conn:
-            conn.rollback()
+    except:
         return 0
     finally:
-        if conn and conn.is_connected():
-            conn.close()
+        conn.close()
+
+
+def sync_db_with_filesystem(upload_dir):
+    conn = get_db_connection()
+    if not conn:
+        return
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT id, stored_filename FROM shared_files")
+        db_rec = cursor.fetchall()
+        db_files = {f["stored_filename"]: f["id"] for f in db_rec}
+        try:
+            disk_files = set(os.listdir(upload_dir))
+        except:
+            disk_files = set()
+        to_del = [id for name, id in db_files.items() if name not in disk_files]
+        if to_del:
+            fmt = ",".join(["%s"] * len(to_del))
+            cur2 = conn.cursor()
+            cur2.execute(f"DELETE FROM shared_files WHERE id IN ({fmt})", tuple(to_del))
+            conn.commit()
+        to_add = disk_files - db_files.keys()
+        for f in to_add:
+            path = os.path.join(upload_dir, f)
+            if os.path.isfile(path):
+                sz = os.path.getsize(path)
+                mime, _ = mimetypes.guess_type(path)
+                add_file_record_and_get_id(f, f, mime, sz)
+    finally:
+        conn.close()

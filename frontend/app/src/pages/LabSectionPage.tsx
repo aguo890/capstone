@@ -1,3 +1,5 @@
+// frontend/app/src/pages/LabSectionPage.tsx
+
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +11,7 @@ interface Section {
     course_name: string;
     section_number: string;
     instructor_id: number;
+    student_count: number; // <--- 1. ADDED THIS
 }
 
 interface SectionResponse {
@@ -25,20 +28,14 @@ export const LabSectionPage = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    // State tracks which ID is currently 'live'
     const [activeId, setActiveId] = useState<number | null>(null);
-
-    // Intro Animation State
-    // const [playIntro, setPlayIntro] = useState(false);
 
     const [playIntro] = useState(() => {
         const hasVisited = sessionStorage.getItem('hasVisitedSections');
         if (!hasVisited) {
-            // If not visited, mark it now, and return TRUE
             sessionStorage.setItem('hasVisitedSections', 'true');
             return true;
         }
-        // If visited, return FALSE
         return false;
     });
 
@@ -73,6 +70,11 @@ export const LabSectionPage = () => {
     }
 
     const navigateToDashboard = (id: number) => {
+        const targetSection = sections.find(s => s.section_id === id);
+        if (targetSection) {
+            localStorage.setItem('activeCourseName', targetSection.section_number);
+            localStorage.setItem('activeSectionId', id.toString());
+        }
         navigate(`/lab-overview/${id}`);
     }
 
@@ -101,10 +103,12 @@ export const LabSectionPage = () => {
                         </div>
                         <p className="course-name">{activeSectionData.course_name}</p>
                         <div className="section-details">
-                            <span>Session is active</span>
+                            {/* Uses nowrap so it never breaks line */}
+                            <span style={{ whiteSpace: "nowrap" }}>
+                                <strong>{activeSectionData.student_count}</strong> Students
+                            </span>
                             <button
-                                className="enter-section-btn"
-                                style={{ marginTop: '10px', width: '100%', background: 'white', color: '#2ecc71' }}
+                                className="enter-section-btn live-btn"
                                 onClick={() => navigateToDashboard(activeSectionData.section_id)}
                             >
                                 Enter Dashboard
@@ -117,7 +121,6 @@ export const LabSectionPage = () => {
             <div className="other-sections-container">
                 <h2>{activeSectionData ? "Switch to Section" : "Available Sections"}</h2>
 
-                {/* FIX IS HERE: Single Div handles both GRID layout AND Conditional Animation */}
                 <div className={`sections-grid ${playIntro ? 'intro-sequence' : ''}`}>
                     {availableSections.map(section => (
                         <div key={section.section_id} className="section-card">
@@ -126,7 +129,8 @@ export const LabSectionPage = () => {
                             </div>
                             <p className="course-name">{section.course_name}</p>
                             <div className="section-details">
-                                <span>-- Students</span>
+                                {/* 3. UPDATE DISPLAY HERE */}
+                                <span>{section.student_count} Students</span>
                                 <button
                                     className="enter-section-btn"
                                     onClick={() => handleSwitchSection(section)}
@@ -137,7 +141,6 @@ export const LabSectionPage = () => {
                         </div>
                     ))}
 
-                    {/* Create Card */}
                     <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
                         <div className="create-section-content">
                             <div className="upload-icon">

@@ -254,3 +254,32 @@
 .sections-grid.intro-sequence .section-card:nth-child(5) {
     animation-delay: 0.25s;
 }
+
+/* ... keep all your existing CSS ... */
+
+/* Add this at the bottom to style the text and button */
+
+/* Prevents text from wrapping */
+.section-details span {
+    white-space: nowrap;
+    font-size: 0.95rem;
+    margin-right: 15px;
+    /* Gives space between text and button */
+}
+
+/* Specific style for the 'Active/Live' button (Replaces the inline style) */
+.enter-section-btn.live-btn {
+    background-color: white;
+    color: #2ecc71;
+    border: 2px solid #2ecc71;
+    /* Makes it pop */
+    width: auto;
+    /* Lets the button size itself based on text */
+    margin-top: 0;
+    /* Removes the top gap that was pushing it down */
+}
+
+.enter-section-btn.live-btn:hover {
+    background-color: #2ecc71;
+    color: white;
+}

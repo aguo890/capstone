@@ -8,8 +8,8 @@ export const LoginPage = () => {
     const auth = useAuth();
 
     // State for form inputs and local errors remains here
-    const [email, setEmail] = useState('instructor@gwu.edu');
-    const [password, setPassword] = useState('passwordisthecool');
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('hardtoguesspassword');
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
 

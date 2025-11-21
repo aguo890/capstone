@@ -28,6 +28,7 @@ class Section(BaseModel):
     course_name: str
     section_number: str
     instructor_id: int
+    student_count: int = 0
 
 
 class SectionListResponse(BaseModel):
@@ -130,9 +131,16 @@ async def get_instructor_sections(instructor_id: int):
 
         # Security Note: We prefer params to formatted strings to prevent SQL Injection
         query = """
-            SELECT section_id, course_name, section_number, instructor_id 
-            FROM sections 
-            WHERE instructor_id = %s
+            SELECT 
+                s.section_id, 
+                s.course_name, 
+                s.section_number, 
+                s.instructor_id,
+                COUNT(ac.user_id) as student_count
+            FROM sections s
+            LEFT JOIN active_connections ac ON s.section_id = ac.section_id
+            WHERE s.instructor_id = %s
+            GROUP BY s.section_id, s.course_name, s.section_number, s.instructor_id
         """
         cursor.execute(query, (instructor_id,))
         results = cursor.fetchall()
@@ -370,10 +378,13 @@ app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downl
 
 
 @app.get("/get_devices")
-def get_devices():
-    """Fetches and formats all devices with their online status for the frontend."""
-    # Call the new, more powerful database function
-    devices_from_db = database.get_all_devices_with_status()
+def get_devices(section_id: Optional[int] = None):
+    """
+    Fetches devices/students.
+    If section_id is provided (e.g., /get_devices?section_id=1), returns only that class.
+    If no ID is provided, returns all global connections.
+    """
+    devices_from_db = database.get_all_devices_with_status(section_id)
 
     formatted_devices = []
     for device in devices_from_db:
@@ -382,7 +393,7 @@ def get_devices():
                 "id": device["device_id"],
                 "macAddress": device["MAC_address"],
                 "studentEmail": device["student_using"],
-                "is_online": device["is_online"],  # <-- ADD THIS NEW FIELD
+                "is_online": bool(device["is_online"]),
             }
         )
 
