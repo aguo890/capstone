@@ -161,7 +161,7 @@ def initialize_database():
                 ("Intro to Software Development", "CSCI 1111", prof_id),
                 ("Operating Systems", "CS 3411", prof_id),
                 ("Senior Capstone Project", "CSCI 424W/4244", prof_id),
-                ("Operating Systems", "CS 3411", ta_id),
+                # Removed duplicate TA section; TA will be added to Section 2 via enrollments
             ]
             cursor.executemany(
                 "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
@@ -229,6 +229,11 @@ def initialize_database():
                         enroll_pairs,
                     )
 
+            # MANUAL ENROLLMENT: Add TA to the Prof's OS Section (Section 2)
+            cursor.execute(
+                "INSERT INTO enrollments (user_id, section_id) VALUES (%s, 2)", (ta_id,)
+            )
+
             conn.commit()
             print("Database Initialized: Rosters Created, Devices Empty.")
 
@@ -250,20 +255,22 @@ def get_instructor_sections(instructor_id: int):
     sections_list = []
     if conn:
         cursor = conn.cursor(dictionary=True)
-        # FIX: Now counts permanent ENROLLMENTS, not active connections.
+        # REFACTOR: Allows access if you OWN the section OR are ENROLLED in it (like a TA)
         query = """
             SELECT 
                 s.section_id, 
                 s.course_name, 
                 s.section_number, 
                 s.instructor_id,
-                COUNT(e.user_id) as student_count
+                (SELECT COUNT(*) FROM enrollments e_count 
+                 JOIN users u ON e_count.user_id = u.id 
+                 WHERE e_count.section_id = s.section_id AND u.role = 'student') as student_count
             FROM sections s
             LEFT JOIN enrollments e ON s.section_id = e.section_id
-            WHERE s.instructor_id = %s
+            WHERE s.instructor_id = %s OR e.user_id = %s
             GROUP BY s.section_id, s.course_name, s.section_number, s.instructor_id
         """
-        cursor.execute(query, (instructor_id,))
+        cursor.execute(query, (instructor_id, instructor_id))
         sections_list = cursor.fetchall()
         conn.close()
     return sections_list
