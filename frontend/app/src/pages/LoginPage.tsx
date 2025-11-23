@@ -10,9 +10,23 @@ export const LoginPage = () => {
     const navigate = useNavigate(); // <--- 2. Initialize Hook
     // State for form inputs and local errors remains here
     const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('hardtoguesspassword');
+    // Clear default value so the placeholder is visible
+
+    // const [password, setPassword] = useState('');
+    const [password, setPassword] = useState('hardtoguesspassword'); // TEMPORARY DEFAULT FOR TESTING
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+
+    // --- ADD: Mouse tracking state ---
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+        const container = e.currentTarget;
+        const rect = container.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        container.style.setProperty('--x', `${x}px`);
+        container.style.setProperty('--y', `${y}px`);
+    };
+
     const handleLogin = async (event: React.FormEvent) => {
         event.preventDefault();
         setError(null);
@@ -43,19 +57,33 @@ export const LoginPage = () => {
         }
     };
 
-    // The JSX is updated to use our controlled components (value + onChange)
+    // --- ADD: Grid Generation Helper ---
+    // We create enough tiles to cover a standard 1080p screen (~1600 tiles at 45px)
+    // The overflow:hidden in CSS will hide any extras.
+    const tiles = Array.from({ length: 3000 });
+
+
     return (
         <div className="login-container">
+            {/* --- ADD: The Background Grid Container --- */}
+            <div className="tile-grid">
+                {tiles.map((_, index) => (
+                    <div key={index} className="tile"></div>
+                ))}
+            </div>
+
             <div className="login-box">
                 <img src={logo} alt="Academic Test Facility Logo" className="login-logo" />
-                <h2>Instructor Portal</h2>
-                <p>Please sign in to continue</p>
+                {/* Updated Text to reflect dual-role system */}
+                <h2>Academic Test Facility</h2>
+                <p>Student & Instructor Login</p>
                 <form onSubmit={handleLogin} className="login-form">
                     <div className="input-group">
                         <label htmlFor="email">Email</label>
                         <input
                             type="email"
                             id="email"
+                            placeholder="UserId@gwu.edu"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
@@ -66,6 +94,7 @@ export const LoginPage = () => {
                         <input
                             type="password"
                             id="password"
+                            placeholder="Enter your password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required

@@ -1,21 +1,105 @@
 /* frontend/app/src/pages/LoginPage.css */
+
+:root {
+    --gw-blue: rgb(0, 58, 93);
+    --gw-buff: rgb(172, 158, 110);
+    --grid-line-color: #f6f6f6;
+    /* Very subtle light grey */
+    --tile-size: 30px;
+    /* MATCHING YOUR REFERENCE */
+}
+
 .login-container {
     display: flex;
     justify-content: center;
     align-items: center;
     height: 100vh;
-    background-color: #f0f2f5;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    width: 100vw;
+    background-color: #fff;
+    /* White Background */
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    position: relative;
+    overflow: hidden;
 }
 
-.login-box {
-    background: #fff;
-    padding: 3rem;
-    border-radius: 12px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+/* --- THE TILE GRID --- */
+.tile-grid {
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 100%;
-    max-width: 420px;
+    height: 100%;
+
+    display: grid;
+    /* Responsive grid columns */
+    grid-template-columns: repeat(auto-fill, minmax(var(--tile-size), 1fr));
+    /* Fixed row height */
+    grid-auto-rows: var(--tile-size);
+
+    /* This 'gap' reveals the background color, but we'll use borders for this look */
+    gap: 0;
+
+    z-index: 0;
+}
+
+/* --- INDIVIDUAL TILES --- */
+.tile {
+    width: 100%;
+    height: 100%;
+    background-color: #ffffff;
+    /* The subtle border logic from your reference snippet */
+    border: 1px solid var(--grid-line-color);
+
+    /* Fade Out: Takes 0.8s to go back to white */
+    transition: background-color 0.8s ease;
+}
+
+/* --- HOVER EFFECT --- */
+.tile:hover {
+    /* FLASH TO GW BUFF */
+    background-color: rgba(172, 158, 110, 0.4);
+    border-color: rgba(172, 158, 110, 0.2);
+
+    /* Change instantly on hover */
+    transition-duration: 0s;
+}
+
+/* OPTIONAL: Every 7th tile flashes Blue instead for variety (pseudo-random feel) */
+.tile:nth-child(7n):hover {
+    background-color: rgba(0, 58, 93, 0.2);
+    border-color: rgba(0, 58, 93, 0.1);
+}
+
+/* --- LOGIN CARD --- */
+.login-box {
+    background: #ffffff;
+    padding: 3rem 2.5rem;
+    width: 100%;
+    max-width: 400px;
     text-align: center;
+
+    /* Clean sharp border */
+    border: 1px solid #e1e4e8;
+    border-radius: 8px;
+
+    /* Prominent Shadow to stand out against the white tiles */
+    box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.15);
+
+    position: relative;
+    z-index: 10;
+    animation: fadeIn 0.8s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(15px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .login-logo {
@@ -24,59 +108,93 @@
 }
 
 .login-box h2 {
-    margin: 0 0 0.5rem 0;
-    font-size: 1.75rem;
-    font-weight: 600;
-    color: #1c1c1e;
+    margin: 0;
+    color: var(--gw-blue);
+    font-size: 1.6rem;
+    font-weight: 700;
 }
 
 .login-box p {
+    color: #6c757d;
+    margin-top: 0.5rem;
     margin-bottom: 2rem;
-    color: #6a6f7b;
+    font-size: 0.9rem;
 }
 
+/* Form Styles */
 .login-form {
     text-align: left;
 }
 
 .input-group {
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.25rem;
 }
 
 .input-group label {
     display: block;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.4rem;
+    color: var(--gw-blue);
     font-weight: 600;
-    color: #333;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
 }
 
 .input-group input {
     width: 100%;
-    padding: 0.75rem 1rem;
-    border: 1px solid #d4d7dc;
-    border-radius: 8px;
-    font-size: 1rem;
-    transition: border-color 0.2s;
+    padding: 0.75rem 0.8rem;
+    border: 1px solid #ced4da;
+    border-radius: 4px;
+    background-color: #fdfdfd;
+    font-size: 0.95rem;
+    transition: all 0.2s;
+    color: #495057;
 }
 
+/* GW Blue focus ring */
 .input-group input:focus {
     outline: none;
-    border-color: #007bff;
+    border-color: var(--gw-blue);
+    background-color: #fff;
+    box-shadow: 0 0 0 3px rgba(0, 58, 93, 0.1);
+}
+
+.error-message {
+    color: #a00;
+    background: #fff0f0;
+    padding: 0.6rem;
+    font-size: 0.85rem;
+    border-radius: 4px;
+    margin-bottom: 1rem;
+    border: 1px solid #ffd0d0;
 }
 
 .login-button {
     width: 100%;
-    padding: 0.8rem;
-    background-color: #007bff;
+    padding: 0.9rem;
+    background-color: var(--gw-blue);
     color: white;
     border: none;
-    border-radius: 8px;
-    font-size: 1.1rem;
+    border-radius: 4px;
+    font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s;
+    transition: background-color 0.2s, transform 0.1s;
+    margin-top: 0.5rem;
 }
 
 .login-button:hover {
-    background-color: #0056b3;
+    background-color: #002a43;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.login-button:active {
+    transform: translateY(0);
+}
+
+.login-button:disabled {
+    background-color: #b0bbc5;
+    cursor: default;
+    box-shadow: none;
 }
