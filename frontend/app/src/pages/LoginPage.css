@@ -87,20 +87,9 @@
 
     position: relative;
     z-index: 10;
-    animation: fadeIn 0.8s ease-out;
+    /* animation: fadeIn 0.8s ease-out; */
 }
 
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-        transform: translateY(15px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
 
 .login-logo {
     width: 80px;
@@ -197,4 +186,140 @@
     background-color: #b0bbc5;
     cursor: default;
     box-shadow: none;
+}
+
+/* --- 2FA / MICROSOFT STYLE OVERRIDES --- */
+
+/* Wrapper to force left-alignment inside the centered box */
+.gw-2fa-container {
+    text-align: left;
+    padding-top: 10px;
+}
+
+/* The tiny email display below the logo */
+.current-email {
+    margin-top: -10px;
+    margin-bottom: 20px;
+    font-size: 0.95rem;
+    color: #1b1b1b;
+    font-weight: 400;
+}
+
+/* Override generic H2 to match the bold black header */
+.gw-2fa-container h2 {
+    color: #1b1b1b;
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 15px;
+}
+
+/* Instruction block with icon */
+.auth-instruction {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 25px;
+}
+
+.auth-icon {
+    font-size: 1.2rem;
+    opacity: 0.7;
+    margin-top: 2px;
+}
+
+.auth-instruction p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: #1b1b1b;
+}
+
+/* The "Line" Input Style */
+.microsoft-input {
+    width: 100%;
+    border: none;
+    border-bottom: 1px solid #000;
+    /* Dark line */
+    padding: 8px 0;
+    font-size: 1rem;
+    margin-bottom: 20px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.microsoft-input:focus {
+    border-bottom: 2px solid var(--gw-blue);
+}
+
+/* Checkbox Row */
+.checkbox-container {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 0.9rem;
+    color: #1b1b1b;
+}
+
+.checkbox-container input {
+    margin-right: 10px;
+    width: 18px;
+    height: 18px;
+}
+
+/* Help Links (Blue text) */
+.help-links a {
+    display: block;
+    font-size: 0.85rem;
+    color: #0067b8;
+    /* Microsoft/GW Link Blue */
+    text-decoration: none;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+
+.help-links a:hover {
+    text-decoration: underline;
+    color: #333;
+}
+
+/* Button Alignment (Spread Left and Right) */
+.button-row {
+    display: flex;
+    justify-content: space-between;
+    /* This pushes one left and one right */
+    align-items: center;
+    margin-top: 40px;
+    /* Little more space from input */
+}
+
+/* Style the "Back" button to look like a link */
+.back-btn-text {
+    background: none;
+    border: none;
+    color: #0067b8;
+    /* Microsoft Blue */
+    font-size: 0.9rem;
+    cursor: pointer;
+    padding: 0;
+}
+
+.back-btn-text:hover {
+    text-decoration: underline;
+    color: #333;
+}
+
+.verify-btn {
+    background-color: #0067b8;
+    /* Microsoft Blue */
+    color: white;
+    border: none;
+    padding: 8px 30px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 2px;
+    /* Microsoft sharp corners */
+}
+
+.verify-btn:hover {
+    background-color: #005da6;
 }
