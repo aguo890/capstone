@@ -36,7 +36,14 @@ export const StudentActivityPage = () => {
             }
         };
 
+        // Initial fetch
         fetchStudentActivity();
+
+        // Auto-refresh every 2 seconds (Live Activity Pulse)
+        const intervalId = setInterval(fetchStudentActivity, 2000);
+
+        // Cleanup interval on component unmount to prevent memory leaks
+        return () => clearInterval(intervalId);
     }, []);
 
     return (
