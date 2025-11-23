@@ -89,7 +89,6 @@ def initialize_database():
         """
         )
 
-        # NEW: Roster Table
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS enrollments (
@@ -215,7 +214,7 @@ def initialize_database():
                 )
                 uid = cursor.lastrowid
 
-                # Seed Enrollment (Permanent Roster) instead of Active Connection
+                # Enrollment logic
                 enroll_pairs = []
                 if i <= 19:
                     enroll_pairs.append((uid, 1))  # Intro (20 Students)
@@ -232,202 +231,6 @@ def initialize_database():
 
             conn.commit()
             print("Database Initialized: Rosters Created, Devices Empty.")
-
-    except Error as e:
-        print(f"Error initializing database schema: {e}")
-    finally:
-        cursor.close()
-        conn.close()
-    conn = get_db_connection()
-    if not conn:
-        return
-
-    cursor = conn.cursor()
-    print("Initializing Phase 7 (Physical Device Model)...")
-
-    try:
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
-
-        tables_to_drop = [
-            "active_connections",
-            "sections",
-            "users",
-            "devices",
-            "shared_files",
-            "enrollments",  # <--- Added this
-        ]
-        for table in tables_to_drop:
-            cursor.execute(f"DROP TABLE IF EXISTS {table}")
-
-        # --- RECREATE TABLES ---
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users(
-                id INT AUTO_INCREMENT PRIMARY KEY, 
-                email VARCHAR(100) NOT NULL UNIQUE, 
-                password VARCHAR(100) NOT NULL,
-                first_name VARCHAR(50) NOT NULL, 
-                last_name VARCHAR(50) NOT NULL,
-                role ENUM('student', 'instructor', 'admin') NOT NULL
-            )
-        """
-        )
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS sections (
-                section_id INT AUTO_INCREMENT PRIMARY KEY,
-                course_name VARCHAR(255) NOT NULL,
-                section_number VARCHAR(50) NOT NULL,
-                instructor_id INT NOT NULL,
-                FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE
-            )
-        """
-        )
-
-        # NEW: Permanent Roster Table
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS enrollments (
-                enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                section_id INT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-                FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE CASCADE
-            )
-        """
-        )
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS devices (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                name VARCHAR(50) NOT NULL UNIQUE,
-                mac_address VARCHAR(20) NOT NULL UNIQUE
-            )
-        """
-        )
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS active_connections (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                section_id INT NOT NULL,
-                device_id VARCHAR(100), 
-                ip_address VARCHAR(50) DEFAULT '127.0.0.1',
-                start_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-                is_active BOOLEAN DEFAULT TRUE,
-                FOREIGN KEY (user_id) REFERENCES users(id),
-                FOREIGN KEY (section_id) REFERENCES sections(section_id)
-            )
-        """
-        )
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS shared_files (
-                id INT AUTO_INCREMENT PRIMARY KEY, original_filename VARCHAR(255) NOT NULL,
-                stored_filename VARCHAR(255) NOT NULL UNIQUE, file_type VARCHAR(100),
-                file_size INT, upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """
-        )
-
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
-
-        # --- SEED DATA ---
-        cursor.execute("SELECT COUNT(*) FROM users")
-        if cursor.fetchone()[0] == 0:
-            print("Seeding Physical Lab Data...")
-
-            # Instructors
-            cursor.execute(
-                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
-                ("prof@gwu.edu", "hardtoguesspassword", "Alan", "Turing", "instructor"),
-            )
-            prof_id = cursor.lastrowid
-            cursor.execute(
-                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
-                ("ta@gwu.edu", "hardtoguesspassword", "Grace", "Hopper", "instructor"),
-            )
-            ta_id = cursor.lastrowid
-
-            # Sections
-            sections_data = [
-                ("Intro to Software Development", "CSCI 1111", prof_id),
-                ("Operating Systems", "CS 3411", prof_id),
-                ("Senior Capstone Project", "CSCI 424W/4244", prof_id),
-                ("Operating Systems", "CS 3411", ta_id),
-            ]
-            cursor.executemany(
-                "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                sections_data,
-            )
-
-            # Devices
-            device_list = [
-                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 31)
-            ]
-            cursor.executemany(
-                "INSERT INTO devices (name, mac_address) VALUES (%s, %s)", device_list
-            )
-
-            # Students & Enrollment
-            student_names = [
-                ("Alice", "Anderson"),
-                ("Bob", "Brown"),
-                ("Charlie", "Clark"),
-                ("David", "Davis"),
-                ("Eva", "Edwards"),
-                ("Frank", "Foster"),
-                ("George", "Green"),
-                ("Hannah", "Harris"),
-                ("Ian", "Ingram"),
-                ("Julia", "Jones"),
-                ("Kevin", "King"),
-                ("Liam", "Lewis"),
-                ("Mia", "Moore"),
-                ("Noah", "Nelson"),
-                ("Olivia", "Owens"),
-                ("Paul", "Parker"),
-                ("Quinn", "Quincy"),
-                ("Rachel", "Roberts"),
-                ("Sam", "Smith"),
-                ("Tina", "Turner"),
-                ("Ursula", "Underwood"),
-                ("Victor", "Vance"),
-                ("Wendy", "Wilson"),
-                ("Xander", "Xavier"),
-                ("Yara", "Young"),
-                ("Zach", "Zimmerman"),
-            ]
-
-            for i, (first, last) in enumerate(student_names):
-                email = f"{first.lower()}.{last.lower()}@gwu.edu"
-                cursor.execute(
-                    "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, 'hardtoguesspassword', %s, %s, 'student')",
-                    (email, first, last),
-                )
-                uid = cursor.lastrowid
-
-                # SEAT/ENROLL THEM PERMANENTLY (This fixes your issue):
-                enroll_pairs = []
-                if i <= 19:
-                    enroll_pairs.append((uid, 1))  # Intro
-                if i <= 10:
-                    enroll_pairs.append((uid, 2))  # OS
-                if i >= 8:
-                    enroll_pairs.append((uid, 3))  # Capstone
-
-                if enroll_pairs:
-                    cursor.executemany(
-                        "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
-                        enroll_pairs,
-                    )
-
-            conn.commit()
-            print("Database Initialized: Rosters created, Devices Empty.")
 
     except Error as e:
         print(f"Error initializing database schema: {e}")
@@ -754,16 +557,13 @@ def simulate_live_activity(section_id=1):
         elif action == "logout" and active_sessions:
             session = random.choice(active_sessions)
 
-            # Set is_active = 0 (Offline)
+            # CLEANUP: Remove row entirely (prevents history table bloat)
             cursor.execute(
-                """
-                UPDATE active_connections 
-                SET is_active = 0 
-                WHERE id = %s
-            """,
+                "DELETE FROM active_connections WHERE id = %s",
                 (session["connection_id"],),
             )
             conn.commit()
+
             message = (
                 f"Student {session['first_name']} logged off {session['device_name']}"
             )
@@ -779,9 +579,9 @@ def simulate_live_activity(section_id=1):
 def simulate_bulk_activity(action_type="random", count=5, section_id=1):
     """
     Performs bulk operations (Fixed Logic):
-    - 'login_surge': Logs in 'count' students (Global free, Section inserted).
-    - 'logout_surge': Logs out 'count' students (Strict Section Isolation).
-    - 'clear_all': Kicks everyone in THIS section offline.
+    - 'login_surge': Logs in 'count' students (Enforces Single Session + Clean Roster).
+    - 'logout_surge': DELETE 'count' students (Prevents Table Bloat).
+    - 'clear_all': DELETE everyone in THIS section.
     """
     conn = get_db_connection()
     if not conn:
@@ -793,9 +593,9 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
 
     try:
         if action_type == "clear_all":
-            # Updated: Only clear the section we are viewing
+            # CLEANUP: Delete all active sessions for this section
             cursor.execute(
-                "UPDATE active_connections SET is_active = 0 WHERE is_active = 1 AND section_id = %s",
+                "DELETE FROM active_connections WHERE section_id = %s",
                 (section_id,),
             )
             changes_made = cursor.rowcount
@@ -803,7 +603,14 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
             message = f"Class dismissed for Section {section_id}. {changes_made} students logged out."
 
         elif action_type == "login_surge":
-            # 1. Find globally empty devices (RANDOMIZED)
+            # --- SESSION EXCLUSIVITY ---
+            # 1. Kick any student NOT in the current section (Clear the room for the new class)
+            cursor.execute(
+                "DELETE FROM active_connections WHERE section_id != %s", (section_id,)
+            )
+            conn.commit()  # Commit immediately to free up the MAC addresses
+
+            # 2. Find globally empty devices
             cursor.execute(
                 """
                 SELECT mac_address FROM devices 
@@ -815,7 +622,7 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
             )
             empty_devs = [row["mac_address"] for row in cursor.fetchall()]
 
-            # 2. Find offline students belonging to THIS SECTION
+            # 3. Find offline students belonging specifically to THIS ROSTER
             cursor.execute(
                 """
                 SELECT u.id 
@@ -827,14 +634,11 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
                 ORDER BY RAND()
                 LIMIT %s
             """,
-                (
-                    section_id,
-                    len(empty_devs),
-                ),
+                (section_id, len(empty_devs)),
             )
             offline_users = [row["id"] for row in cursor.fetchall()]
 
-            # 3. Pair them up INTO the current section
+            # 4. Pair them up INTO the current section
             pairs = []
             for i in range(min(len(empty_devs), len(offline_users))):
                 pairs.append((offline_users[i], section_id, empty_devs[i]))
@@ -854,12 +658,11 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
                 message = "Lab is fully occupied or no students available."
 
         elif action_type == "logout_surge":
-            # Updated: Select victims strictly from the current section
+            # LOGIC: Select victims strictly from the current section
             cursor.execute(
                 """
                 SELECT id FROM active_connections 
-                WHERE is_active = 1 
-                AND section_id = %s
+                WHERE section_id = %s
                 ORDER BY RAND() 
                 LIMIT %s
             """,
@@ -871,10 +674,11 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
                 victim_ids = [v["id"] for v in victims]
                 placeholders = ", ".join(["%s"] * len(victim_ids))
 
-                # Execute Logout
-                query = f"UPDATE active_connections SET is_active = 0 WHERE id IN ({placeholders})"
+                # CLEANUP: Hard Delete (Stops DB Bloat)
+                query = f"DELETE FROM active_connections WHERE id IN ({placeholders})"
                 cursor.execute(query, tuple(victim_ids))
                 conn.commit()
+
                 changes_made = cursor.rowcount
                 message = f"{changes_made} students left Section {section_id}."
             else:
