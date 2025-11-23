@@ -1,14 +1,12 @@
+/* --- Font Definitions --- */
 @font-face {
     font-family: 'AvenirLTProHeavy';
-    /* 1. Changed font name */
     src: url('./assets/fonts/AvenirLTProHeavy.otf') format('opentype');
-    /* 2. Changed path and format */
     font-weight: normal;
-    /* Often best to use 'normal' or 'bold' and let the font file handle the weight */
     font-style: normal;
 }
 
-/* --- Global Styles & Modern Reset --- */
+/* --- Variables --- */
 :root {
     --sidebar-bg: #1d2127;
     /* Dark charcoal */
@@ -23,11 +21,7 @@
     --border-color: #2c313a;
 }
 
-.App {
-    display: flex;
-    min-height: 100vh;
-}
-
+/* --- Global Resets --- */
 * {
     box-sizing: border-box;
     margin: 0;
@@ -37,139 +31,39 @@
 html,
 body {
     height: 100%;
-    /* Modern, system-native font stack for cross-browser consistency */
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: var(--text-dark);
 }
 
 body {
-    /* display: flex; */
     background-color: var(--main-bg);
 }
 
-/* --- Sidebar (Right Side) --- */
-.sidebar {
-    width: 260px;
-    /* height: 100vh; */
-    flex-shrink: 0;
-    background-color: var(--sidebar-bg);
-    color: var(--text-light);
+/* --- Main Layout Wrappers --- */
+.App {
     display: flex;
-    flex-direction: column;
-    border-right: 1px solid var(--border-color);
-    /* Swapped to border-left since it's on the right */
+    /* Puts sidebar next to main content */
+    min-height: 100vh;
 }
 
-.sidebar-header {
-    display: flex;
-    justify-content: center;
-    /*  <-- CHANGE: Centers the items as a group */
-    align-items: center;
-    /*  <-- Keep this for vertical alignment */
-    gap: 12px;
-    /*  <-- ADD: Creates a nice space between the logo and text */
-    padding: 15px 20px;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.sidebar-logo {
-    /* 4. Control logo size and remove old centering styles */
-    height: 35px;
-    /* Adjust as needed */
-    width: auto;
-    /* Maintain aspect ratio */
-    /* REMOVED: display: block, max-width, margin: 0 auto */
-}
-
-.sidebar-header h3 {
-    margin: 0;
-    font-family: 'AvenirLTProHeavy', Helvetica, Arial, sans-serif;
-    /* 3. Apply the new font here */
-    font-weight: 900;
-    /* Avenir Heavy is very bold, so a high numeric weight is a good fallback */
-    font-size: 1.1rem;
-    /* Avenir is very legible, you might need to adjust size */
-    letter-spacing: 0.5px;
-    color: var(--text-light);
-}
-
-.user-info {
-    padding: 20px 15px 20px 20px;
-    text-align: center;
-    font-size: 0.9rem;
-    /* color: rgba(255, 255, 255, 0.6); */
-    color: white;
-    font-weight: 600;
-    /* Muted text color */
-}
-
-/* --- Navigation Links --- */
-.nav-links {
-    list-style-type: none;
-    flex-grow: 1;
-    /* Pushes footer down */
-}
-
-.nav-link {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    /* Space between icon and text */
-    padding: 15px 25px;
-    color: var(--text-light);
-    text-decoration: none;
-    font-size: 1rem;
-    transition: background-color 0.2s ease, color 0.2s ease;
-    border-left: 4px solid transparent;
-    /* Placeholder for active state */
-}
-
-.nav-link:hover {
-    background-color: var(--border-color);
-}
-
-.nav-link.active {
-    background-color: rgba(52, 152, 219, 0.1);
-    /* Subtle background tint */
-    border-left: 4px solid var(--accent-color);
-    /* The modern active indicator */
-    color: var(--accent-color);
-    font-weight: 600;
-}
-
-.nav-link i {
-    width: 20px;
-    /* Ensures icons are aligned */
-    text-align: center;
-}
-
-/* --- Sidebar Footer (Sign Out) --- */
-.sidebar-footer {
-    padding: 10px 0;
-    border-top: 1px solid var(--border-color);
-}
-
-.sign-out:hover {
-    color: #e74c3c;
-    /* Give sign-out a red hint on hover for clarity */
-}
-
-/* --- Main Content Area (Left Side) --- */
 .main-content {
     flex-grow: 1;
-    /* padding: 40px; */
+    /* padding: 20px; removed default padding, let cards handle it */
     overflow-y: auto;
-    /* Allows content to scroll if it gets too long */
+    /* Important for scrolling */
+    height: 100vh;
 }
 
+/* --- Dashboard / Content Cards --- */
 .content-card {
     background-color: #ffffff;
     padding: 40px;
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-    height: 100vh;
-    overflow-y: auto;
-    /* Subtle shadow for depth */
+    min-height: 95%;
+    /* Use almost full height */
+    margin: 20px;
+    /* Create gap from sidebar */
 }
 
 .content-card h1 {
@@ -182,95 +76,11 @@ body {
     color: #555;
 }
 
-/* --- Google Drive Style File Uploader --- */
-
-.upload-area {
-    margin-top: 30px;
-    width: 100%;
-}
-
-.drop-zone {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    width: 100%;
-    min-height: 250px;
-    padding: 20px;
-    border: 2px dashed #cccccc;
-    border-radius: 10px;
-    background-color: #f8f9fa;
-    /* Slightly different background to stand out */
-    cursor: pointer;
-    transition: border-color 0.3s ease, background-color 0.3s ease;
-}
-
-/* Style for when the user hovers over the drop zone */
-.drop-zone:hover {
-    border-color: var(--accent-color);
-    background-color: #e9f5ff;
-    /* A very light blue tint */
-}
-
-/* This class will be added with JavaScript when a file is dragged over */
-.drop-zone.dragover {
-    border-style: solid;
-    border-color: var(--accent-color);
-    background-color: #e9f5ff;
-}
-
-.drop-zone-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-}
-
-.drop-zone i {
-    font-size: 5rem;
-    /* Large icon */
-    color: #aab8c2;
-    margin-bottom: 20px;
-}
-
-.drop-zone-title {
-    font-size: 1.2rem;
-    font-weight: 600;
-    color: var(--text-dark);
-}
-
-.drop-zone-info {
-    font-size: 0.9rem;
-    color: #6c757d;
-    /* Muted text color */
-    margin: 15px 0;
-}
-
-.browse-button {
-    background-color: var(--accent-color);
-    color: white;
-    padding: 10px 25px;
-    border-radius: 5px;
-    font-weight: 500;
-    transition: background-color 0.2s ease;
-}
-
-.drop-zone:hover .browse-button {
-    background-color: #2980b9;
-    /* Darker blue on hover */
-}
-
-
 /* --- Instructor Lab Overview Styles --- */
-/* --- Instructor Lab Overview Styles --- */
-
-/* Summary Bar */
 .lab-summary {
     display: flex;
-    /* justify-content: space-between; <-- REMOVE this */
     align-items: center;
     gap: 20px;
-    /* ADD this for spacing between text and bar */
     margin: 25px 0;
     padding: 20px;
     background-color: #f8f9fa;
@@ -282,9 +92,7 @@ body {
     font-size: 1rem;
     color: var(--text-dark);
     white-space: nowrap;
-    /* ADD this: Prevents the text from wrapping */
     flex-shrink: 0;
-    /* ADD this: Ensures the text doesn't get squished */
 }
 
 .lab-summary .progress-bar-container {
@@ -295,11 +103,7 @@ body {
     border-radius: 5px;
     overflow: hidden;
     margin-bottom: unset;
-    /* This rule is now more specific and will not inherit the unwanted margin */
 }
-
-/* The rest of your styles (.progress-bar-fill, .student-grid, etc.) remain unchanged */
-
 
 .progress-bar-fill {
     height: 100%;
@@ -308,18 +112,14 @@ body {
     transition: width 0.5s ease-in-out;
 }
 
-
-/* Student Grid Layout */
+/* Student Grid & Cards */
 .student-grid {
     display: grid;
-    /* This creates a responsive grid. It will fit as many 250px columns as it can. */
     grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
     gap: 20px;
-    /* Space between cards */
     margin-top: 20px;
 }
 
-/* Individual Student Card */
 .student-card {
     display: flex;
     align-items: center;
@@ -358,7 +158,6 @@ body {
 
 .student-status {
     margin-left: auto;
-    /* Pushes the status to the far right */
     display: flex;
     align-items: center;
     font-size: 0.9rem;
@@ -372,147 +171,94 @@ body {
     margin-right: 8px;
 }
 
-/* --- Status-Specific Styles --- */
-
-/* ONLINE */
+/* Online/Offline Status Logic */
 .status-online .status-indicator {
     background-color: #2ecc71;
-    /* Green */
 }
 
 .status-online .status-text {
     color: #27ae60;
 }
 
-/* OFFLINE */
 .status-offline {
     opacity: 0.7;
-    /* Make offline students less prominent */
 }
 
 .status-offline .status-indicator {
     background-color: #95a5a6;
-    /* Grey */
 }
 
 .status-offline .status-text {
     color: #7f8c8d;
 }
 
-/* This targets the Sign Out button specifically to override default button styles */
-.sign-out {
-    background: none;
-    /* Removes default button background */
-    border: none;
-    /* Removes default button border */
+
+/* --- Google Drive Style File Uploader --- */
+.upload-area {
+    margin-top: 30px;
     width: 100%;
-    /* Makes the button take the full width of the footer */
-    font-family: inherit;
-    /* Ensures it uses the same font as other links */
-    cursor: pointer;
-    /* Keeps the pointer cursor */
 }
 
-.sign-out:hover {
-    color: #e74c3c;
-    /* Give sign-out a red hint on hover for clarity */
-}
-
-/* --- Sleek Toast Notification --- */
-.toast-notification {
-    position: fixed;
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    background-color: #343a40;
-    /* Dark Grey matching your text var */
-    color: white;
-    padding: 12px 30px;
-    border-radius: 50px;
-    /* Pill shape */
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    font-family: 'AvenirLTProHeavy', sans-serif;
-    /* Use your fancy font */
-    font-size: 0.95rem;
-    z-index: 1000;
-    /* Ensure it sits on top of everything */
-
-    /* Animation Setup */
-    opacity: 0;
-    animation: slideDownFade 0.4s ease forwards;
+.drop-zone {
     display: flex;
     align-items: center;
-    gap: 10px;
-}
-
-.toast-notification i {
-    color: #ffc107;
-    /* Warning Yellow Icon */
-}
-
-/* The animation keyframes */
-@keyframes slideDownFade {
-    0% {
-        top: 0px;
-        opacity: 0;
-    }
-
-    100% {
-        top: 30px;
-        opacity: 1;
-    }
-}
-
-/* --- Sidebar Grouping & Disabled States --- */
-
-/* 1. Indent the tool links to look like children of "Course Sections" */
-.nav-subgroup {
-    margin-left: 10px;
-    /* Indent */
-    /* padding-left: 10px; */
-    border-left: 2px solid #343a40;
-    /* Subtle guide line */
-    margin-bottom: 15px;
-    /* Spacing after the group */
-}
-
-/* 2. The visual badge style (moved from inline styles to CSS for cleanliness) */
-.context-badge {
-    font-size: 0.75rem;
-    /* Centering Logic */
-    display: block;
-    /* Allows it to respect margin auto */
-    width: fit-content;
-    /* Ensures the background color only wraps the text */
-    margin: 5px auto 5px auto;
-    /* Top: 5px, Left/Right: Auto (Center), Bottom: 15px */
-
-    padding: 4px 12px;
-    border-radius: 6px;
-    font-weight: 600;
+    justify-content: center;
     text-align: center;
+    width: 100%;
+    min-height: 250px;
+    padding: 20px;
+    border: 2px dashed #cccccc;
+    border-radius: 10px;
+    background-color: #f8f9fa;
+    cursor: pointer;
+    transition: border-color 0.3s ease, background-color 0.3s ease;
 }
 
-.context-badge.active {
-    background: #2ecc71;
-    color: white;
+.drop-zone:hover {
+    border-color: var(--accent-color);
+    background-color: #e9f5ff;
 }
 
-.context-badge.inactive {
+.drop-zone.dragover {
+    border-style: solid;
+    border-color: var(--accent-color);
+    background-color: #e9f5ff;
+}
+
+.drop-zone-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.drop-zone i {
+    font-size: 5rem;
+    color: #aab8c2;
+    margin-bottom: 20px;
+}
+
+.drop-zone-title {
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.drop-zone-info {
+    font-size: 0.9rem;
     color: #6c757d;
-    /* Dim gray */
-    font-style: italic;
-    border: 1px solid #444;
+    margin: 15px 0;
 }
 
-/* 3. DISABLE LOGIC */
-.nav-link.disabled {
-    opacity: 0.3;
-    /* Grayed out */
-    pointer-events: none;
-    /* 100% Unclickable (prevents Router/Link clicks) */
-    cursor: default;
-    /* Removes hand pointer */
-    filter: grayscale(100%);
-    /* Removes color from icons */
+.browse-button {
+    background-color: var(--accent-color);
+    color: white;
+    padding: 10px 25px;
+    border-radius: 5px;
+    font-weight: 500;
+    transition: background-color 0.2s ease;
+}
+
+.drop-zone:hover .browse-button {
+    background-color: #2980b9;
 }

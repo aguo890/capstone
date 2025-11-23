@@ -5,13 +5,19 @@ import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import './LabSectionPage.css';
-
 interface Section {
     section_id: number;
     course_name: string;
     section_number: string;
     instructor_id: number;
-    student_count: number; // <--- 1. ADDED THIS
+    student_count: number;
+}
+
+interface Student {
+    id: number;
+    first_name: string;
+    last_name: string;
+    email: string;
 }
 
 interface SectionResponse {
@@ -27,6 +33,14 @@ export const LabSectionPage = () => {
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+
+    // --- Roster Modal State ---
+    const [rosterSectionId, setRosterSectionId] = useState<number | null>(null);
+    const [rosterStudents, setRosterStudents] = useState<Student[]>([]);
+    const [rosterLoading, setRosterLoading] = useState(false);
+    const [newStudentEmail, setNewStudentEmail] = useState("");
+    const [enrollMsg, setEnrollMsg] = useState("");
+    // --------------------------
 
     const [activeId, setActiveId] = useState<number | null>(null);
 
@@ -78,10 +92,51 @@ export const LabSectionPage = () => {
         navigate(`/lab-overview/${id}`);
     }
 
+    // --- Roster Handlers ---
+    const handleOpenRoster = async (id: number) => {
+        setRosterSectionId(id);
+        setRosterLoading(true);
+        setEnrollMsg("");
+        setNewStudentEmail("");
+        try {
+            const res = await axios.get<Student[]>(`http://localhost:8000/api/sections/${id}/roster`);
+            setRosterStudents(res.data);
+        } catch (e) {
+            console.error("Failed to load roster", e);
+        } finally {
+            setRosterLoading(false);
+        }
+    };
+
+    const handleCloseRoster = () => {
+        setRosterSectionId(null);
+        setRosterStudents([]);
+    };
+
+    const handleEnrollStudent = async () => {
+        if (!rosterSectionId || !newStudentEmail) return;
+        try {
+            await axios.post(`http://localhost:8000/api/sections/${rosterSectionId}/enroll`, {
+                email: newStudentEmail
+            });
+            setEnrollMsg("Student added!");
+            setNewStudentEmail("");
+            // Refresh list
+            handleOpenRoster(rosterSectionId);
+            // Refresh section counts on main page (optional but good UI)
+            window.dispatchEvent(new Event("storage"));
+        } catch (err: any) {
+            setEnrollMsg(err.response?.data?.detail || "Failed to enroll.");
+        }
+    };
+    // -----------------------
+
     const activeSectionData = sections.find(s => s.section_id === activeId);
+    // 1. ADDED THIS DEFINITION BACK:
     const availableSections = sections.filter(s => s.section_id !== activeId);
 
     if (loading) return <div className="p-10">Loading your courses...</div>;
+
     if (error) return <div className="p-10 text-red-600">{error}</div>;
 
     return (
@@ -94,18 +149,21 @@ export const LabSectionPage = () => {
             {activeSectionData && (
                 <div className="current-section-container">
                     <h2>In Progress</h2>
-                    <div className="section-card active"
-                        key={activeSectionData.section_id}
-                    >
+                    <div className="section-card active" key={activeSectionData.section_id}>
                         <div className="section-card-header">
                             <h3>{activeSectionData.section_number}</h3>
                             <span className="active-badge">LIVE</span>
                         </div>
                         <p className="course-name">{activeSectionData.course_name}</p>
                         <div className="section-details">
-                            {/* Uses nowrap so it never breaks line */}
-                            <span style={{ whiteSpace: "nowrap" }}>
-                                <strong>{activeSectionData.student_count}</strong> Students
+                            <span style={{ display: 'flex', alignItems: 'center' }}>
+                                <strong>{activeSectionData.student_count}</strong> &nbsp;Students
+                                <button
+                                    className="view-roster-link"
+                                    onClick={() => handleOpenRoster(activeSectionData.section_id)}
+                                >
+                                    (View Roster)
+                                </button>
                             </span>
                             <button
                                 className="enter-section-btn live-btn"
@@ -129,8 +187,14 @@ export const LabSectionPage = () => {
                             </div>
                             <p className="course-name">{section.course_name}</p>
                             <div className="section-details">
-                                {/* 3. UPDATE DISPLAY HERE */}
-                                <span>{section.student_count} Students</span>
+                                <span className="flex items-center">
+                                    {section.student_count} Students
+                                    <i
+                                        className="fa-solid fa-users-viewfinder cursor-pointer"
+                                        title="View Roster"
+                                        onClick={() => handleOpenRoster(section.section_id)}
+                                    ></i>
+                                </span>
                                 <button
                                     className="enter-section-btn"
                                     onClick={() => handleSwitchSection(section)}
@@ -143,9 +207,7 @@ export const LabSectionPage = () => {
 
                     <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
                         <div className="create-section-content">
-                            <div className="upload-icon">
-                                <i className="fa-solid fa-cloud-arrow-up"></i>
-                            </div>
+                            <div className="upload-icon"><i className="fa-solid fa-cloud-arrow-up"></i></div>
                             <h4>Create New Section</h4>
                             <p className="upload-prompt">Click to upload a CSV</p>
                             <p className="csv-format-info">course_code,course_name,section_number</p>
@@ -159,6 +221,56 @@ export const LabSectionPage = () => {
                     </div>
                 </div>
             </div>
+
+            {/* --- ROSTER MODAL START --- */}
+            {rosterSectionId && (
+                <div className="roster-modal-overlay">
+                    <div className="roster-modal-content">
+                        <div className="roster-header">
+                            <h2>Class Roster</h2>
+                            <button onClick={handleCloseRoster} className="close-roster-btn">✕</button>
+                        </div>
+
+                        <div className="roster-body">
+                            {/* Add Student Form */}
+                            <div className="enrollment-form">
+                                <input
+                                    type="email"
+                                    placeholder="Student Email (must exist in system)"
+                                    className="enrollment-input"
+                                    value={newStudentEmail}
+                                    onChange={e => setNewStudentEmail(e.target.value)}
+                                />
+                                <button onClick={handleEnrollStudent} className="add-student-btn">
+                                    Add
+                                </button>
+                            </div>
+
+                            {enrollMsg && (
+                                <p className={`roster-message ${enrollMsg.includes('added') ? 'success' : 'error'}`}>
+                                    {enrollMsg}
+                                </p>
+                            )}
+
+                            {/* Student List */}
+                            {rosterLoading ? <p>Loading...</p> : (
+                                <div className="student-list-container">
+                                    {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> :
+                                        rosterStudents.map(student => (
+                                            <div key={student.id} className="student-row">
+                                                <span className="student-name">{student.last_name}, {student.first_name}</span>
+                                                <span className="student-email">{student.email}</span>
+                                            </div>
+                                        ))
+                                    }
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+            {/* --- ROSTER MODAL END --- */}
+
         </div>
     );
 };

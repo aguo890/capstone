@@ -23,6 +23,10 @@ class LogInRequest(BaseModel):
     password: str
 
 
+class EnrollRequest(BaseModel):
+    email: str
+
+
 class Section(BaseModel):
     section_id: int
     course_name: str
@@ -137,6 +141,27 @@ async def get_instructor_sections(instructor_id: int):
         raise HTTPException(
             status_code=500, detail="Internal Server Error fetching sections"
         )
+
+
+@app.get("/api/sections/{section_id}/roster")
+def get_roster(section_id: int):
+    """
+    Returns list of students in a class.
+    """
+    return database.get_section_roster(section_id)
+
+
+@app.post("/api/sections/{section_id}/enroll")
+def enroll_student(section_id: int, request: EnrollRequest):
+    """
+    Adds a student to a class by email.
+    """
+    result = database.enroll_student_by_email(section_id, request.email)
+    if not result["success"]:
+        # We return 400 for logic errors (not found/duplicate) so frontend can display message
+        raise HTTPException(status_code=400, detail=result["message"])
+
+    return result
 
 
 # --- File Sharing API Endpoints ---

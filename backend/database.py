@@ -168,9 +168,9 @@ def initialize_database():
                 sections_data,
             )
 
-            # C. Devices (30 Fixed Machines)
+            # C. Devices (40 Fixed Machines)
             device_list = [
-                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 31)
+                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
             ]
             cursor.executemany(
                 "INSERT INTO devices (name, mac_address) VALUES (%s, %s)", device_list
@@ -251,6 +251,7 @@ def initialize_database():
 
 
 def get_instructor_sections(instructor_id: int):
+    # ... (keep existing function exactly as is, do not change it)
     conn = get_db_connection()
     sections_list = []
     if conn:
@@ -274,6 +275,72 @@ def get_instructor_sections(instructor_id: int):
         sections_list = cursor.fetchall()
         conn.close()
     return sections_list
+
+
+def get_section_roster(section_id: int):
+    """
+    Fetches the specific students enrolled in a section.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return []
+
+    cursor = conn.cursor(dictionary=True)
+    try:
+        query = """
+            SELECT u.id, u.first_name, u.last_name, u.email
+            FROM users u
+            JOIN enrollments e ON u.id = e.user_id
+            WHERE e.section_id = %s AND u.role = 'student'
+            ORDER BY u.last_name ASC
+        """
+        cursor.execute(query, (section_id,))
+        return cursor.fetchall()
+    finally:
+        conn.close()
+
+
+def enroll_student_by_email(section_id: int, student_email: str):
+    """
+    Finds a student by email and adds an enrollment record.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return {"success": False, "message": "DB Connection Failed"}
+
+    cursor = conn.cursor()
+    try:
+        # 1. Verify User Exists
+        cursor.execute(
+            "SELECT id FROM users WHERE email = %s AND role='student'", (student_email,)
+        )
+        user_row = cursor.fetchone()
+
+        if not user_row:
+            return {"success": False, "message": "Student email not found in system."}
+
+        user_id = user_row[0]
+
+        # 2. Check for Duplicate
+        cursor.execute(
+            "SELECT enrollment_id FROM enrollments WHERE user_id = %s AND section_id = %s",
+            (user_id, section_id),
+        )
+        if cursor.fetchone():
+            return {"success": False, "message": "Student is already enrolled."}
+
+        # 3. Enroll
+        cursor.execute(
+            "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
+            (user_id, section_id),
+        )
+        conn.commit()
+        return {"success": True, "message": "Student successfully enrolled."}
+
+    except Exception as e:
+        return {"success": False, "message": str(e)}
+    finally:
+        conn.close()
 
 
 # --- FRONTEND COMPATIBILITY LAYERS ---
@@ -321,7 +388,7 @@ def get_all_devices_with_status(section_id=None):
     cursor = conn.cursor(dictionary=True)
     try:
         # PHYSICAL LAB QUERY:
-        # 1. Start with 'devices' (So we get all 30 computers, even empty ones)
+        # 1. Start with 'devices' (So we get all 40 computers, even empty ones)
         # 2. LEFT JOIN active_connections to see if anyone is logged in.
         # 3. Filter by section in the ON clause to ensure we see empty seats properly.
 
