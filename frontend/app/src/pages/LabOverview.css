@@ -1,46 +1,243 @@
-/* --- Styles for LabOverview Component --- */
+/* --- LAB OVERVIEW HEADER --- */
+.lab-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
 
-/* Summary Bar */
 .lab-summary {
     display: flex;
     align-items: center;
     gap: 20px;
-    margin: 25px 0;
+    margin-bottom: 30px;
+    margin-top: 0px;
     padding: 20px;
-    background-color: #f8f9fa;
-    border-radius: 8px;
-    border: 1px solid #e9ecef;
+    background-color: #ffffff;
+    border-radius: 10px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+    border: 1px solid #edf2f7;
 }
 
+/* Progress Bar & Text */
 .stats-text {
-    font-size: 1rem;
-    color: var(--text-dark);
-    white-space: nowrap;
-    flex-shrink: 0;
+    font-size: 0.95rem;
+    color: #4a5568;
+    min-width: 140px;
 }
 
-.lab-summary .progress-bar-container {
+.progress-bar-container {
     flex-grow: 1;
-    height: 10px;
-    background-color: #e9ecef;
-    border-radius: 5px;
+    height: 8px;
+    background-color: #e2e8f0;
+    border-radius: 4px;
     overflow: hidden;
-    /* This margin was causing issues, so keeping it specific here is good. */
-    margin-bottom: unset;
 }
 
 .progress-bar-fill {
     height: 100%;
-    background-color: var(--accent-color);
-    border-radius: 5px;
-    transition: width 0.5s ease-in-out;
+    background-color: #3182ce;
+    transition: width 0.6s ease-in-out;
 }
 
-/* Student Grid Layout */
+/* --- TOGGLE SWITCH --- */
+.view-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #a0aec0;
+    /* Inactive color */
+}
+
+.view-toggle span.active-view {
+    color: #2d3748;
+    /* Active color */
+}
+
+.switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+}
+
+.switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #cbd5e0;
+    transition: .4s;
+}
+
+.slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .4s;
+}
+
+input:checked+.slider {
+    background-color: #3182ce;
+}
+
+input:focus+.slider {
+    box-shadow: 0 0 1px #3182ce;
+}
+
+input:checked+.slider:before {
+    transform: translateX(20px);
+}
+
+.slider.round {
+    border-radius: 34px;
+}
+
+.slider.round:before {
+    border-radius: 50%;
+}
+
+
+/* --- VIEW 1: SIMPLIFIED GRID (Priority Roster) --- */
 .student-grid {
     display: grid;
-    /* This creates a responsive grid. */
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 20px;
+    /* Reduced min-width to 220px to allow 4-5 items per row for a denser look */
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
     margin-top: 20px;
+    /* Optional: Ensure rows are compact */
+    align-content: start;
+}
+
+
+/* --- VIEW 2: SLEEK ROOM MAP --- */
+
+/* The Container = The "Floor" */
+.lab-room-container {
+    background-color: #f7fafc;
+    /* Architectural Blueprint Pattern */
+    background-image:
+        linear-gradient(#e2e8f0 1px, transparent 1px),
+        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+    background-size: 40px 40px;
+
+    border: 1px solid #cbd5e0;
+    border-radius: 12px;
+    padding: 40px;
+    margin-top: 20px;
+    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.02);
+}
+
+/* Instructor Area */
+.instructor-zone {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 50px;
+}
+
+.instructor-desk {
+    background-color: #2d3748;
+    color: #fff;
+    padding: 12px 40px;
+    border-radius: 0 0 12px 12px;
+    /* Top flat, bottom round */
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+    margin-top: -41px;
+    /* Sticks to the very top edge inside padding */
+    border-top: 4px solid #4a5568;
+}
+
+/* Layout Wrapper */
+.room-floor {
+    display: flex;
+    justify-content: center;
+    gap: 60px;
+    /* Aisle Width */
+}
+
+/* Vertical Columns (The Banks) */
+.bank-column {
+    display: flex;
+    flex-direction: column;
+    gap: 50px;
+    /* Gap between Top Table and Bottom Table */
+}
+
+/* Individual Table Cluster */
+.computer-table-cluster {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    /* 2 Computers Side-by-Side */
+    gap: 12px;
+
+    background: rgba(255, 255, 255, 0.9);
+    padding: 20px 15px 15px 15px;
+    /* Top padding for label */
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    /* Soft Elevation Shadow */
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+/* Tiny Table Labels */
+.table-label {
+    position: absolute;
+    top: -10px;
+    left: 10px;
+    background: #4a5568;
+    color: white;
+    font-size: 0.7rem;
+    font-weight: bold;
+    padding: 2px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+
+/* --- AISLE & ENTRANCE DECAL --- */
+.aisle-marker {
+    width: 40px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+}
+
+.floor-arrow {
+    position: absolute;
+    bottom: 0;
+    font-weight: 800;
+    font-size: 0.8rem;
+    color: #cbd5e0;
+    letter-spacing: 3px;
+    /* Use regular rotation for better readability */
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    text-orientation: mixed;
+    border-right: 2px dashed #cbd5e0;
+    /* Dashed line effect */
+    padding-right: 10px;
+    height: 100px;
+}
+
+.no-data-message {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 40px;
+    color: #a0aec0;
 }

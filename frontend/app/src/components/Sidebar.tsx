@@ -1,27 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import gwLogo from '../assets/gw_white.png';
-import '../homepage.css';
+import '../homepage.css'; // Required for color variables if not imported globally in App.tsx
+import './Sidebar.css';   // New dedicated styles
 
 export const Sidebar = () => {
     const navigate = useNavigate();
     const location = useLocation();
+
+    // 1. ADD: Collapsed State
+    const [isCollapsed, setIsCollapsed] = useState(false);
 
     const [showToast, setShowToast] = useState(false);
 
     // 1. State for Active Name
     const [activeCourseName, setActiveCourseName] = useState(localStorage.getItem('activeCourseName'));
     const [savedId, setSavedId] = useState(localStorage.getItem('activeSectionId'));
+    const [userName, setUserName] = useState(localStorage.getItem('userName') || 'Instructor');
 
-    // 2. Effect to Listen for Changes from the other page
+    // 2. Effect: Listen for Storage changes AND Location changes (Navigation)
+    // Adding location.pathname ensures we re-read storage immediately after redirecting from Login.
     useEffect(() => {
-        const handleStorageChange = () => {
+        const updateSidebarData = () => {
             setActiveCourseName(localStorage.getItem('activeCourseName'));
             setSavedId(localStorage.getItem('activeSectionId'));
+            setUserName(localStorage.getItem('userName') || 'Instructor');
         };
-        window.addEventListener("storage", handleStorageChange);
-        return () => window.removeEventListener("storage", handleStorageChange);
-    }, []);
+
+        // Listen for cross-tab updates
+        window.addEventListener("storage", updateSidebarData);
+        // Run immediately on route change (like Login -> Dashboard)
+        updateSidebarData();
+
+        return () => window.removeEventListener("storage", updateSidebarData);
+    }, [location.pathname]);
 
     const handleSignOut = () => {
         localStorage.clear();     // Clears Active ID settings
@@ -55,9 +67,11 @@ export const Sidebar = () => {
     const overviewLink = savedId ? `/lab-overview/${savedId}` : '#';
 
     return (
-        <div className="sidebar">
-            {/* Toast is technically barely needed now since buttons are unclickable, but kept as fallback */}
-            {showToast && (
+        // 2. UPDATE: Dynamic Class Name
+        <div className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+
+            {/* Hide toast when collapsed so it doesn't look weird */}
+            {showToast && !isCollapsed && (
                 <div className="toast-notification">
                     <i className="fa-solid fa-triangle-exclamation"></i>
                     <span>Please enter a section first.</span>
@@ -66,72 +80,80 @@ export const Sidebar = () => {
 
             <header className="sidebar-header">
                 <img src={gwLogo} alt="GWU Logo" className="sidebar-logo" />
-                <h3>Instructor</h3>
+                {/* Hide text if collapsed */}
+                {!isCollapsed && <h3>Instructor</h3>}
+
+                {/* 3. ADD: Toggle Button */}
+                <button
+                    className="collapse-toggle"
+                    onClick={() => setIsCollapsed(!isCollapsed)}
+                >
+                    <i className={`fa-solid ${isCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'}`}></i>
+                </button>
             </header>
+
             <div className="user-info">
-                <span>Instructor: Dr. Smith</span>
-                {/* --- CONTEXT INDICATOR (Moved Here) --- */}
+                {!isCollapsed && <span>{userName}</span>}
+
+                {/* Logic to show/hide badge text */}
                 {activeCourseName ? (
-                    <div className="context-badge active">
-                        <i className="fa-solid fa-circle-check" style={{ marginRight: '5px' }}></i>
-                        {activeCourseName}
+                    <div className="context-badge active" title={activeCourseName}>
+                        <i className="fa-solid fa-circle-check"></i>
+                        {!isCollapsed && <span style={{ marginLeft: '5px' }}>{activeCourseName}</span>}
                     </div>
                 ) : (
-                    <div className="context-badge inactive">
-                        No Section Selected
+                    <div className="context-badge inactive" title="No Section Selected">
+                        {/* If collapsed, show an 'X' icon instead of text */}
+                        {!isCollapsed ? 'No Section Selected' : <i className="fa-solid fa-circle-xmark"></i>}
                     </div>
                 )}
             </div>
 
-
-
             <ul className="nav-links">
-                {/* --- PARENT LEVEL: Course Selection --- */}
+                {/* Parent Level */}
                 <li>
-                    <NavLink to="/course-sections" className={getNavLinkClass}>
+                    <NavLink to="/course-sections" className={getNavLinkClass} title="Course Sections">
                         <i className="fa-solid fa-chalkboard-user"></i>
-                        <span>Course Sections</span>
+                        {!isCollapsed && <span>Course Sections</span>}
                     </NavLink>
                 </li>
 
-
-                {/* --- SUBGROUP: Context Dependent Tools --- */}
+                {/* Subgroup */}
                 <div className="nav-subgroup">
                     <li>
-                        {/* Lab Overview (Link) */}
-                        <Link to={overviewLink} className={overviewClass}>
+                        <Link to={overviewLink} className={overviewClass} title="Lab Overview">
                             <i className="fa-solid fa-table-list"></i>
-                            <span>Lab Overview</span>
+                            {!isCollapsed && <span>Lab Overview</span>}
                         </Link>
                     </li>
 
                     <li>
-                        <NavLink to="/file-sharing" className={getSubLinkClass}>
+                        <NavLink to="/file-sharing" className={getSubLinkClass} title="File Sharing">
                             <i className="fa-solid fa-share-nodes"></i>
-                            <span>File Sharing</span>
+                            {!isCollapsed && <span>File Sharing</span>}
                         </NavLink>
                     </li>
 
                     <li>
-                        <NavLink to="/student-activity" className={getSubLinkClass}>
+                        <NavLink to="/student-activity" className={getSubLinkClass} title="Student Activity">
                             <i className="fa-solid fa-chart-line"></i>
-                            <span>Student Activity</span>
+                            {!isCollapsed && <span>Student Activity</span>}
                         </NavLink>
                     </li>
 
                     <li>
-                        <NavLink to="/submitted-files" className={getSubLinkClass}>
+                        <NavLink to="/submitted-files" className={getSubLinkClass} title="Submitted Files">
                             <i className="fa-solid fa-inbox"></i>
-                            <span>Submitted Files</span>
+                            {!isCollapsed && <span>Submitted Files</span>}
                         </NavLink>
                     </li>
                 </div>
             </ul>
 
             <footer className="sidebar-footer">
-                <button onClick={handleSignOut} className="nav-link sign-out">
+                <button onClick={handleSignOut} className="nav-link sign-out" title="Sign Out">
                     <i className="fa-solid fa-arrow-right-from-bracket"></i>
-                    <span>Sign Out</span>
+                    {!isCollapsed && <span>Sign Out</span>}
                 </button>
             </footer>
         </div>

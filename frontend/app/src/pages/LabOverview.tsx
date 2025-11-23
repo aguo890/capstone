@@ -1,6 +1,6 @@
-// frontend/app/src/components/LabOverview.tsx
+// frontend/src/components/LabOverview.tsx
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom'; // <--- KEY IMPORT
+import { useParams } from 'react-router-dom';
 import { StudentCard, Device } from './StudentCard';
 import './LabOverview.css';
 
@@ -9,74 +9,94 @@ interface ApiResponse {
 }
 
 export const LabOverview = () => {
-    // 1. GET ID FROM URL (Defined in App.tsx route: /lab-overview/:sectionId)
     const { sectionId } = useParams<{ sectionId: string }>();
 
     const [devices, setDevices] = useState<Device[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
-    // --- FIX START ---
-    // 1. Initialize State ONLY once using the value we saved in LabSectionPage.
-    // No need for "setSectionName" because we don't change it once loaded here.
+
+    // Toggle: False = Simplified Grid, True = Room Map
+    const [isMapLayout, setIsMapLayout] = useState<boolean>(false);
+
     const [sectionName] = useState<string>(() => {
         const storedName = localStorage.getItem('activeCourseName');
         return storedName ? storedName : `Section ${sectionId}`;
     });
-    // --- FIX END ---
 
-    // 2. FETCH LOGIC - Auto-refreshes every 2 seconds
+    // 1. Data Sorting strategies
+
+    // A. STRICT NUMERICAL SORT (For the Room Map - Physical Location)
+    const sortedDevices = [...devices].sort((a, b) => a.id - b.id);
+
+    // B. PRIORITY SORT (For Simplified Grid - Online First, then ID)
+    const activeFirstDevices = [...devices].sort((a, b) => {
+        // If statuses are different, prioritize Online (true) over Offline (false)
+        if (a.is_online !== b.is_online) {
+            return a.is_online ? -1 : 1;
+        }
+        // If statuses are the same, sort numerically by ID
+        return a.id - b.id;
+    });
+
+    // Split 40 -> 20 Left, 20 Right
+    const midPoint = Math.ceil(sortedDevices.length / 2);
+    const leftSide = sortedDevices.slice(0, midPoint);
+    const rightSide = sortedDevices.slice(midPoint);
+
+    // Split Banks into Tables (Top 10 vs Bottom 10)
+    const leftTopTable = leftSide.slice(0, 10);
+    const leftBottomTable = leftSide.slice(10);
+    const rightTopTable = rightSide.slice(0, 10);
+    const rightBottomTable = rightSide.slice(10);
+
+    // 2. Fetch Loop
     useEffect(() => {
         if (!sectionId) return;
-
-        // Define the fetch function
         const fetchDevices = async () => {
             try {
                 const response = await fetch(`http://127.0.0.1:8000/get_devices?section_id=${sectionId}`);
-                if (!response.ok) {
-                    throw new Error(`HTTP Error: ${response.status}`);
-                }
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
                 const data: ApiResponse = await response.json();
                 setDevices(data.devices);
                 setError(null);
             } catch (err: any) {
                 console.error("Background fetch failed:", err);
-                // We generally don't want to wipe the screen on a single failed background pulse,
-                // but we can set error if you prefer.
             } finally {
-                // Only turn off initial loading spinner
                 setLoading(false);
             }
         };
 
-        // Run immediately so we don't wait 2 seconds for the first render
         fetchDevices();
-
-        // Set up the interval (2000ms = 2 seconds)
         const intervalId = setInterval(fetchDevices, 2000);
-
-        // CLEANUP FUNCTION: Stops the timer if user leaves the page
         return () => clearInterval(intervalId);
+    }, [sectionId]);
 
-    }, [sectionId]); // <--- Re-creates timer if Section ID changes
-
-    // 3. CALCS
-    // Use the array length dynamically instead of hardcoding 30
-    // Note: Backend Phase 7 logic always returns 30 devices (Lab Capacity)
     const totalCapacity = devices.length;
-
-    // Fix: Only count devices that are actually active (is_online = 1 or true)
     const onlineCount = devices.filter(d => d.is_online).length;
-
-    // Prevent divide by zero while loading
     const progress = totalCapacity > 0 ? (onlineCount / totalCapacity) * 100 : 0;
 
     return (
         <div className="content-card">
-            <h1>Lab Overview: {sectionName}</h1>
+            {/* Header Row */}
+            <div className="lab-header-row">
+                <h1>{sectionName}</h1>
+                <div className="view-toggle">
+                    <span className={!isMapLayout ? "active-view" : ""}>Simplified</span>
+                    <label className="switch">
+                        <input
+                            type="checkbox"
+                            checked={isMapLayout}
+                            onChange={() => setIsMapLayout(!isMapLayout)}
+                        />
+                        <span className="slider round"></span>
+                    </label>
+                    <span className={isMapLayout ? "active-view" : ""}>Room Map</span>
+                </div>
+            </div>
 
+            {/* Summary Bar */}
             <div className="lab-summary">
                 <div className="stats-text">
-                    {/* Shows "20/30 Devices Online" */}
                     <strong>{onlineCount}/{totalCapacity}</strong> Devices Online
                 </div>
                 <div className="progress-bar-container">
@@ -84,25 +104,82 @@ export const LabOverview = () => {
                 </div>
             </div>
 
-            <div className="student-grid">
-                {loading && <p>Loading section data...</p>}
-                {error && <p style={{ color: 'red' }}>{error}</p>}
+            {loading && <p>Loading data...</p>}
+            {error && <p style={{ color: 'red' }}>{error}</p>}
 
-                {!loading && !error && devices.length === 0 && (
-                    <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "20px" }}>
-                        <p><strong>No Active Connections Found</strong></p>
-                        <small>Check if students are assigned to Section {sectionId} in database.</small>
-                    </div>
-                )}
+            {!loading && !error && devices.length === 0 && (
+                <div className="no-data-message">
+                    <p><strong>No Active Connections Found</strong></p>
+                </div>
+            )}
 
-                {!loading && !error && devices.map((device) => (
-                    <StudentCard
-                        key={device.id}
-                        device={device}
-                        isOnline={device.is_online}
-                    />
-                ))}
-            </div>
+            {!loading && !error && devices.length > 0 && (
+                <>
+                    {/* View 1: Simplified Priority Grid */}
+                    {!isMapLayout && (
+                        <div className="student-grid">
+                            {activeFirstDevices.map((device) => (
+                                <StudentCard key={device.id} device={device} isOnline={device.is_online} />
+                            ))}
+                        </div>
+                    )}
+
+                    {/* View 2: Sleek Physical Map */}
+                    {isMapLayout && (
+                        <div className="lab-room-container">
+
+                            <div className="instructor-zone">
+                                <div className="instructor-desk">
+                                    FRONT
+                                </div>
+                            </div>
+
+                            <div className="room-floor">
+                                {/* LEFT BANK (2 Tables) */}
+                                <div className="bank-column">
+                                    <div className="computer-table-cluster">
+                                        <div className="table-label">Table 1</div>
+                                        {leftTopTable.map(d => (
+                                            <StudentCard key={d.id} device={d} isOnline={d.is_online} />
+                                        ))}
+                                    </div>
+                                    {leftBottomTable.length > 0 && (
+                                        <div className="computer-table-cluster">
+                                            <div className="table-label">Table 2</div>
+                                            {leftBottomTable.map(d => (
+                                                <StudentCard key={d.id} device={d} isOnline={d.is_online} />
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* CENTRAL AISLE
+                                <div className="aisle-marker">
+                                    <div className="floor-arrow">AISLE &uarr;</div>
+                                </div> */}
+
+                                {/* RIGHT BANK (2 Tables) */}
+                                <div className="bank-column">
+                                    <div className="computer-table-cluster">
+                                        <div className="table-label">Table 3</div>
+                                        {rightTopTable.map(d => (
+                                            <StudentCard key={d.id} device={d} isOnline={d.is_online} />
+                                        ))}
+                                    </div>
+                                    {rightBottomTable.length > 0 && (
+                                        <div className="computer-table-cluster">
+                                            <div className="table-label">Table 4</div>
+                                            {rightBottomTable.map(d => (
+                                                <StudentCard key={d.id} device={d} isOnline={d.is_online} />
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
         </div>
     );
 };

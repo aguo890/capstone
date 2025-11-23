@@ -16,13 +16,16 @@ export const LoginPage = () => {
 
     // 2FA State
     const [is2FAStep, setIs2FAStep] = useState(false);
-    const [otpCode, setOtpCode] = useState('');
+    // const [otpCode, setOtpCode] = useState('');
+    const [otpCode, setOtpCode] = useState('123456'); // Pre-fill for demo purposes
+
 
     // Step 1: Validate Username/Password via API (Bypasses Global State)
     const handleLoginStep1 = async (event: React.FormEvent) => {
         event.preventDefault();
         setError(null);
         setIsLoading(true);
+
 
         try {
             // Check credentials directly against backend
@@ -53,6 +56,8 @@ export const LoginPage = () => {
         event.preventDefault();
         setIsLoading(true);
 
+
+
         // MOCK VERIFICATION: For demo, we accept '123456'
         if (otpCode === '123456') {
             try {
@@ -63,11 +68,20 @@ export const LoginPage = () => {
                 const storedUser = localStorage.getItem('user');
                 const userObj = storedUser ? JSON.parse(storedUser) : null;
 
+                // --- NEW: Save Formatted Name for Sidebar ---
+                if (userObj) {
+                    const prefix = userObj.user_type === 'instructor' ? 'Instructor:' : 'Student:';
+                    const fullName = `${prefix} ${userObj.first_name} ${userObj.last_name}`;
+                    localStorage.setItem('userName', fullName);
+                }
+                // --------------------------------------------
+
                 if (userObj?.user_type === 'student') {
                     navigate('/student/dashboard');
                 } else {
                     navigate('/course-sections');
                 }
+
             } catch (e) {
                 setIsLoading(false);
                 setError("System error finishing login.");
