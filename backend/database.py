@@ -470,8 +470,9 @@ def user_authentication(email: str, password: str):
         return None
     try:
         cursor = conn.cursor(dictionary=True)
+        # DESIGN FIX: Use standard 'id' for Primary Key, keep 'user_type' for Logic.
         cursor.execute(
-            "SELECT id as user_id, email, first_name, last_name, role as user_type FROM users WHERE email = %s AND password = %s",
+            "SELECT id, email, first_name, last_name, role as user_type FROM users WHERE email = %s AND password = %s",
             (email, password),
         )
         return cursor.fetchone()

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 // Define the shape of the user object from your /api/login endpoint
 type User = {
-    user_id: number;
+    id: number; // DESIGN FIX: Standardized to 'id' to match other models
     email: string;
     first_name: string;
     last_name: string;
@@ -36,13 +36,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     // On initial app load, check localStorage for a saved user session
     useEffect(() => {
         try {
-            const storedUser = localStorage.getItem('user');
+            // Using distinct key 'jega_user' to avoid collisions
+            const storedUser = localStorage.getItem('jega_user');
             if (storedUser) {
                 setUser(JSON.parse(storedUser));
             }
         } catch (error) {
             console.error("Failed to parse user from localStorage", error);
-            localStorage.removeItem('user');
+            localStorage.removeItem('jega_user');
         } finally {
             setIsLoading(false);
         }
@@ -58,7 +59,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         const authenticatedUser = response.data as User;
         if (authenticatedUser?.user_type) {
             setUser(authenticatedUser);
-            localStorage.setItem('user', JSON.stringify(authenticatedUser));
+            localStorage.setItem('jega_user', JSON.stringify(authenticatedUser));
 
             // *** CRITICAL FIX: The redirect logic is corrected here ***
             if (authenticatedUser.user_type === 'instructor' || authenticatedUser.user_type === 'admin') {

@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
 import './LoginPage.css';
 import logo from '../assets/logobnb.png';
 
 export const LoginPage = () => {
     const auth = useAuth();
-    const navigate = useNavigate();
+    // Removed unused navigate hook (AuthContext handles routing now)
 
     // State
     const [email, setEmail] = useState('');
@@ -62,24 +61,21 @@ export const LoginPage = () => {
         if (otpCode === '123456') {
             try {
                 // NOW we call the context login to set the global user state
+                // AuthContext will handle the 'navigate' call automatically on success
                 await auth.login(email, password);
 
+                // Optional: We can still set the UI helper item here if needed, 
+                // but strictly no 'navigate()' calls should happen in this component.
+
                 // Navigate based on Role
-                const storedUser = localStorage.getItem('user');
+                // DESIGN FIX: Use global key 'jega_user' from AuthContext
+                const storedUser = localStorage.getItem('jega_user');
                 const userObj = storedUser ? JSON.parse(storedUser) : null;
 
-                // --- NEW: Save Formatted Name for Sidebar ---
                 if (userObj) {
                     const prefix = userObj.user_type === 'instructor' ? 'Instructor:' : 'Student:';
                     const fullName = `${prefix} ${userObj.first_name} ${userObj.last_name}`;
                     localStorage.setItem('userName', fullName);
-                }
-                // --------------------------------------------
-
-                if (userObj?.user_type === 'student') {
-                    navigate('/student/dashboard');
-                } else {
-                    navigate('/course-sections');
                 }
 
             } catch (e) {

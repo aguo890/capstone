@@ -61,8 +61,9 @@ export const LabSectionPage = () => {
                 const storedId = localStorage.getItem('activeSectionId');
                 if (storedId) setActiveId(parseInt(storedId));
 
+                // FIX: Updated user.user_id to user.id to match the new Strict Auth Schema
                 const response = await axios.get<SectionResponse>(
-                    `http://localhost:8000/api/sections/${user.user_id}`
+                    `http://localhost:8000/api/sections/${user.id}`
                 );
                 setSections(response.data.sections);
             } catch (err) {

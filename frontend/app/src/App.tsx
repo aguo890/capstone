@@ -56,6 +56,20 @@ function App() {
         {/* Placeholders so sidebar buttons don't crash the app yet */}
         <Route path="/student/files" element={<StudentDashboard />} />
         <Route path="/student/submit" element={<StudentDashboard />} />
+      </Route>{/* PROTECTED ROUTES: Student Dashboard (The Walled Garden) */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={['student']}>
+            <StudentLayout />
+          </ProtectedRoute>
+        }
+      >
+        {/* FIX: Aligned path with AuthContext redirect string */}
+        <Route path="/student-dashboard" element={<StudentDashboard />} />
+
+        {/* Placeholders */}
+        <Route path="/student-files" element={<StudentDashboard />} />
+        <Route path="/student-submit" element={<StudentDashboard />} />
       </Route>
 
       {/* Fallback Route: Redirect unknown URLs to Login */}

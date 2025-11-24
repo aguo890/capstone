@@ -15,29 +15,7 @@ from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanage
 from pydantic import BaseModel
 import database
 from typing import Optional, List  # Make sure List is imported from typing
-
-
-# Validate the login. make sure the email and password are correct
-class LogInRequest(BaseModel):
-    email: str
-    password: str
-
-
-class EnrollRequest(BaseModel):
-    email: str
-
-
-class Section(BaseModel):
-    section_id: int
-    course_name: str
-    section_number: str
-    instructor_id: int
-    student_count: int = 0
-
-
-class SectionListResponse(BaseModel):
-    instructor_id: int
-    sections: List[Section]
+from schemas import LogInRequest, EnrollRequest, SectionListResponse, LayoutTableUpdate
 
 
 UPLOAD_DIRECTORY = "./project_uploads"
@@ -408,21 +386,6 @@ def get_devices(section_id: Optional[int] = None):
     return {"devices": formatted_devices}
 
 
-# ... New Pydantic Model for the Visual Layout
-class LayoutTableUpdate(BaseModel):
-    id: Optional[int] = None
-    label: str
-    start: int
-    end: int
-    ui_x: int = 0
-    ui_y: int = 0
-    width: int = 200
-    height: int = 120
-    rotation: int = 0
-    grid_rows: int = 2
-    grid_cols: int = 5
-
-
 @app.get("/api/layout")
 def get_room_layout():
     """
@@ -480,4 +443,5 @@ def read_root():
     return {"message": "Welcome to the Testing Facility API"}
 
 
-uvicorn.run(app, host="0.0.0.0", port=8000)
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
