@@ -1,0 +1,363 @@
+import React, { useState, useRef, useEffect } from 'react';
+import './LabLayoutEditor.css'; // Moved specific styles here
+
+// --- Types ---
+interface TableDraft {
+    id?: number;
+    label: string;
+    start: number;
+    end: number;
+    ui_x: number;
+    ui_y: number;
+    width: number;
+    height: number;
+    rotation: number;
+    grid_rows: number;
+    grid_cols: number;
+}
+
+// Internal Interface for the Red Lines
+interface GuideLine {
+    type: 'vertical' | 'horizontal';
+    position: number;   // The X or Y coordinate
+    start: number;      // Line draw start
+    end: number;        // Line draw end
+}
+
+interface Props {
+    currentLayout: any[];
+    onSave: () => void;
+    onCancel: () => void;
+}
+
+const SNAP_THRESHOLD = 10; // How close pixels need to be to trigger the red line
+
+export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCancel }) => {
+    const initialTables: TableDraft[] = Array.isArray(currentLayout)
+        ? JSON.parse(JSON.stringify(currentLayout))
+        : [];
+
+    const [tables, setTables] = useState<TableDraft[]>(initialTables);
+    const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    // --- SMART GUIDES STATE ---
+    const [activeGuides, setActiveGuides] = useState<GuideLine[]>([]);
+
+    const [dragStart, setDragStart] = useState<{
+        mouseX: number, mouseY: number,
+        elemX: number, elemY: number,
+        elemW: number, elemH: number
+    } | null>(null);
+    const [resizeMode, setResizeMode] = useState<boolean>(false);
+
+    const canvasRef = useRef<HTMLDivElement>(null);
+
+    // --- KEYBOARD NUDGE ---
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            // Fix: Ignore arrow keys if user is typing in an input field
+            const target = e.target as HTMLElement;
+            if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
+
+            if (selectedIdx === null) return;
+
+            // Fix: Only preventDefault if we aren't in an input (already handled above)
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+                e.preventDefault();
+                setTables(prev => {
+                    const t = prev[selectedIdx];
+                    if (!t) return prev; // Safety check
+                    const copy = [...prev];
+                    const nudge = e.shiftKey ? 20 : 1;
+                    if (e.key === "ArrowRight") copy[selectedIdx] = { ...t, ui_x: t.ui_x + nudge };
+                    if (e.key === "ArrowLeft") copy[selectedIdx] = { ...t, ui_x: t.ui_x - nudge };
+                    if (e.key === "ArrowDown") copy[selectedIdx] = { ...t, ui_y: t.ui_y + nudge };
+                    if (e.key === "ArrowUp") copy[selectedIdx] = { ...t, ui_y: t.ui_y - nudge };
+                    return copy;
+                });
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedIdx]);
+
+
+    // --- SMART ALIGNMENT LOGIC ---
+    const getSnappedPosition = (
+        currentPos: number,
+        currentSize: number,
+        otherTables: TableDraft[],
+        axis: 'x' | 'y'
+    ) => {
+        let bestSnap = currentPos; // Default: no snap
+        let guide: GuideLine | null = null;
+        let minDiff = SNAP_THRESHOLD;
+
+        // Current Edges: [Start, Center, End]
+        const currentEdges = [
+            { val: currentPos, label: 'start' },
+            { val: currentPos + currentSize / 2, label: 'center' },
+            { val: currentPos + currentSize, label: 'end' }
+        ];
+
+        otherTables.forEach(other => {
+            const otherPos = axis === 'x' ? other.ui_x : other.ui_y;
+            const otherSize = axis === 'x' ? other.width : other.height;
+
+            const otherEdges = [
+                otherPos,
+                otherPos + otherSize / 2,
+                otherPos + otherSize
+            ];
+
+            // Compare every edge of Current vs every edge of Others
+            currentEdges.forEach(cEdge => {
+                otherEdges.forEach(oEdge => {
+                    const diff = Math.abs(cEdge.val - oEdge);
+
+                    if (diff < minDiff) {
+                        minDiff = diff;
+
+                        // Calculate offset needed to snap
+                        // If 'center', we shift back by half width
+                        if (cEdge.label === 'center') bestSnap = oEdge - currentSize / 2;
+                        else if (cEdge.label === 'end') bestSnap = oEdge - currentSize;
+                        else bestSnap = oEdge;
+
+                        // Create visual guide line
+                        const startPoint = Math.min(
+                            axis === 'x' ? dragStart?.elemY || 0 : dragStart?.elemX || 0,
+                            axis === 'x' ? other.ui_y : other.ui_x
+                        );
+
+                        const endPoint = Math.max(
+                            (axis === 'x' ? dragStart?.elemY || 0 : dragStart?.elemX || 0) + (axis === 'x' ? dragStart?.elemH || 0 : dragStart?.elemW || 0),
+                            (axis === 'x' ? other.ui_y : other.ui_x) + (axis === 'x' ? other.height : other.width)
+                        );
+
+                        guide = {
+                            type: axis === 'x' ? 'vertical' : 'horizontal',
+                            position: oEdge, // Where the red line sits
+                            start: startPoint,
+                            end: endPoint
+                        };
+                    }
+                });
+            });
+        });
+
+        return { snappedVal: bestSnap, guide };
+    };
+
+
+    // --- MOUSE HANDLERS ---
+
+    const handleMouseDown = (e: React.MouseEvent, idx: number, mode: 'move' | 'resize' = 'move') => {
+        e.stopPropagation();
+        setSelectedIdx(idx);
+        const t = tables[idx];
+        setDragStart({
+            mouseX: e.clientX, mouseY: e.clientY,
+            elemX: t.ui_x, elemY: t.ui_y,
+            elemW: t.width, elemH: t.height
+        });
+        if (mode === 'resize') setResizeMode(true);
+        setActiveGuides([]);
+    };
+
+    const handleMouseMove = (e: React.MouseEvent) => {
+        if (selectedIdx === null || dragStart === null) return;
+
+        const dx = e.clientX - dragStart.mouseX;
+        const dy = e.clientY - dragStart.mouseY;
+
+        setTables(prev => {
+            const copy = [...prev];
+            const t = copy[selectedIdx];
+            const others = copy.filter((_, i) => i !== selectedIdx);
+
+            const newGuides: GuideLine[] = [];
+
+            if (resizeMode) {
+                // RESIZE with simple snapping + Dimension Matching (Requested)
+                const rawW = dragStart.elemW + dx;
+                const rawH = dragStart.elemH + dy;
+
+                let finalW = Math.max(40, rawW);
+                let finalH = Math.max(40, rawH);
+
+                // --- Dimension Snapping (Make sizes equal) ---
+                let wSnapFound = false;
+                let hSnapFound = false;
+
+                others.forEach(o => {
+                    // Check Width Match
+                    if (Math.abs(o.width - finalW) < SNAP_THRESHOLD) {
+                        finalW = o.width;
+                        wSnapFound = true; // Could allow rendering a guide here if desired
+                    }
+                    // Check Height Match
+                    if (Math.abs(o.height - finalH) < SNAP_THRESHOLD) {
+                        finalH = o.height;
+                        hSnapFound = true;
+                    }
+                });
+
+                copy[selectedIdx] = { ...t, width: finalW, height: finalH };
+
+                // (Optional: Draw guide logic for sizing could go here, omitting for simplicity/cleanliness)
+
+            } else {
+                // MOVE with Smart Alignment
+                const rawX = dragStart.elemX + dx;
+                const rawY = dragStart.elemY + dy;
+
+                const snapX = getSnappedPosition(rawX, t.width, others, 'x');
+                const snapY = getSnappedPosition(rawY, t.height, others, 'y');
+
+                copy[selectedIdx] = { ...t, ui_x: snapX.snappedVal, ui_y: snapY.snappedVal };
+
+                if (snapX.guide) newGuides.push(snapX.guide);
+                if (snapY.guide) newGuides.push(snapY.guide);
+            }
+
+            setActiveGuides(newGuides);
+            return copy;
+        });
+    };
+
+    const handleMouseUp = () => {
+        setDragStart(null);
+        setResizeMode(false);
+        setActiveGuides([]); // Clear red lines
+    };
+
+    // --- Action Wrappers ---
+    const updateSelected = (field: keyof TableDraft, value: any) => {
+        if (selectedIdx === null) return;
+        setTables(prev => { const n = [...prev]; n[selectedIdx] = { ...n[selectedIdx], [field]: value }; return n; });
+    };
+    const addTable = () => {
+        setTables([...tables, { label: "New", start: 0, end: 0, ui_x: 50, ui_y: 50, width: 200, height: 120, rotation: 0, grid_rows: 2, grid_cols: 5 }]);
+        setSelectedIdx(tables.length);
+    };
+    const deleteSelected = () => {
+        if (selectedIdx !== null) { setTables(tables.filter((_, i) => i !== selectedIdx)); setSelectedIdx(null); }
+    };
+    const handleSave = async () => { /* reuse existing save logic */
+        try {
+            const res = await fetch('http://127.0.0.1:8000/api/layout/update', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tables)
+            });
+            if (res.ok) onSave();
+        } catch (e) { console.error(e); }
+    };
+
+    return (
+        <div className="modal-overlay" onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}>
+            <div className="layout-editor-container">
+                <div className="editor-header">
+                    <h3>Room Planner</h3>
+                    <div>
+                        <button className="btn-secondary" onClick={addTable}>+ Add Table</button>
+                        <button className="btn-primary" style={{ marginLeft: '10px' }} onClick={handleSave}>Save</button>
+                        <button className="btn-cancel" style={{ marginLeft: '10px' }} onClick={onCancel}>Close</button>
+                    </div>
+                </div>
+
+                <div className="editor-workspace">
+                    <div className="room-canvas" ref={canvasRef} onClick={() => setSelectedIdx(null)}>
+
+                        {/* 1. RENDER GUIDES */}
+                        {activeGuides.map((g, i) => (
+                            <div
+                                key={i}
+                                className={`smart-guide ${g.type}`}
+                                style={{
+                                    left: g.type === 'vertical' ? g.position : g.start,
+                                    top: g.type === 'horizontal' ? g.position : g.start,
+                                    width: g.type === 'vertical' ? '1px' : (g.end - g.start),
+                                    height: g.type === 'horizontal' ? '1px' : (g.end - g.start),
+                                }}
+                            />
+                        ))}
+
+                        {/* 2. RENDER TABLES */}
+                        {tables.map((table, idx) => (
+                            <div
+                                key={idx}
+                                className={`draggable-table ${selectedIdx === idx ? 'selected' : ''}`}
+                                style={{
+                                    left: table.ui_x,
+                                    top: table.ui_y,
+                                    width: table.width,
+                                    height: table.height,
+                                    transform: `rotate(${table.rotation}deg)`,
+                                    transition: dragStart ? 'none' : 'left 0.1s, top 0.1s'
+                                }}
+                                onMouseDown={(e) => handleMouseDown(e, idx, 'move')}
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <div className="drag-handle">{table.label}</div>
+                                <div className="table-content-preview"
+                                    style={{
+                                        display: 'grid',
+                                        gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
+                                        gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
+                                        // Visual Fix: Use background color + gap to create distinct grid lines (Graph Paper effect)
+                                        backgroundColor: '#cbd5e0',
+                                        gap: '1px',
+                                        padding: '1px',
+                                        border: '1px solid #cbd5e0'
+                                    }}>
+                                    {Array.from({ length: (table.grid_rows || 2) * (table.grid_cols || 5) }).map((_, i) => (
+                                        <div key={i} style={{ backgroundColor: '#ffffff' }} />
+                                    ))}
+                                </div>
+                                <div className="resize-handle"
+                                    style={{
+                                        position: 'absolute', bottom: 0, right: 0, width: '15px', height: '15px',
+                                        cursor: 'nwse-resize', background: '#a0aec0', clipPath: 'polygon(100% 0, 0 100%, 100% 100%)'
+                                    }}
+                                    onMouseDown={(e) => handleMouseDown(e, idx, 'resize')}
+                                />
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="properties-panel">
+                        {selectedIdx !== null ? (
+                            <>
+                                <h4>Properties</h4>
+                                <label>Label</label>
+                                <input value={tables[selectedIdx].label} onChange={(e) => updateSelected('label', e.target.value)} />
+                                <div className="row">
+                                    <label>Grid</label>
+                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_rows} onChange={(e) => updateSelected('grid_rows', parseInt(e.target.value))} />
+                                    x
+                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_cols} onChange={(e) => updateSelected('grid_cols', parseInt(e.target.value))} />
+                                </div>
+                                <div className="row">
+                                    <label>IDs</label>
+                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].start} onChange={(e) => updateSelected('start', parseInt(e.target.value))} />
+                                    -
+                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].end} onChange={(e) => updateSelected('end', parseInt(e.target.value))} />
+                                </div>
+                                <div style={{ marginTop: '20px', borderTop: '1px solid #cbd5e0', paddingTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
+                                    <button
+                                        className="btn-danger"
+                                        onClick={deleteSelected}
+                                        style={{ width: 'auto', padding: '6px 12px', fontSize: '12px' }}
+                                    >
+                                        Delete Table
+                                    </button>
+                                </div>
+                            </>
+                        ) : <p className="hint-text">Select a table.<br />Guides will appear when aligned.</p>}
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};

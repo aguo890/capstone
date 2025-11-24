@@ -53,6 +53,8 @@ def initialize_database():
         cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
 
         tables_to_drop = [
+            "layout_tables",
+            "layout_zones",  # <-- Add this
             "active_connections",
             "sections",
             "users",
@@ -64,6 +66,28 @@ def initialize_database():
             cursor.execute(f"DROP TABLE IF EXISTS {table}")
 
         # --- 1. RECREATE TABLES ---
+
+        # 1. ZONES REMOVED (Use direct coordinates instead)
+
+        # 2. TABLES with Coordinate System
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS layout_tables (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                label VARCHAR(50) NOT NULL,
+                start_device_id INT NOT NULL,
+                end_device_id INT NOT NULL,
+                ui_x INT DEFAULT 50,
+                ui_y INT DEFAULT 50,
+                width INT DEFAULT 200,
+                height INT DEFAULT 120,
+                rotation INT DEFAULT 0,
+                grid_rows INT DEFAULT 2,
+                grid_cols INT DEFAULT 5
+            )
+        """
+        )
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS users(
@@ -229,6 +253,22 @@ def initialize_database():
                         enroll_pairs,
                     )
 
+            # E. Layout Configuration (Seed a default Classroom map)
+        cursor.execute("SELECT COUNT(*) FROM layout_tables")
+        if cursor.fetchone()[0] == 0:
+            print("Seeding Floor Plan...")
+
+            # Simple grid layout seed
+            layout_data = [
+                # label, start, end, x, y, w, h, rotation, rows, cols
+                ("Front Left", 1, 10, 50, 100, 240, 160, 0, 2, 5),
+            ]
+
+            cursor.executemany(
+                "INSERT INTO layout_tables (label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                layout_data,
+            )
+
             # MANUAL ENROLLMENT: Add TA to the Prof's OS Section (Section 2)
             cursor.execute(
                 "INSERT INTO enrollments (user_id, section_id) VALUES (%s, 2)", (ta_id,)
@@ -392,11 +432,15 @@ def get_all_devices_with_status(section_id=None):
         # 2. LEFT JOIN active_connections to see if anyone is logged in.
         # 3. Filter by section in the ON clause to ensure we see empty seats properly.
 
+        # REFACTOR: Return plain 'id' (INT) for React logic, 'name' (STR) for display
         query = """
             SELECT 
-                d.name as device_id,          -- Use 'LAB-01' as the visible ID for Frontend
-                d.mac_address as MAC_address, 
-                u.email as student_using, 
+                d.id,                         
+                d.name,                       
+                d.mac_address, 
+                u.email as student_email,
+                u.first_name,
+                u.last_name, 
                 COALESCE(ac.is_active, 0) as is_online
             FROM devices d
             LEFT JOIN active_connections ac 
@@ -404,7 +448,7 @@ def get_all_devices_with_status(section_id=None):
                 AND ac.is_active = 1
                 AND (%s IS NULL OR ac.section_id = %s)
             LEFT JOIN users u ON ac.user_id = u.id
-            ORDER BY d.name ASC
+            ORDER BY d.id ASC
         """
 
         cursor.execute(query, (section_id, section_id))
@@ -769,4 +813,77 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
         print(f"Simulate Error: {e}")
         return {"status": "error", "message": str(e)}
     finally:
+        conn.close()
+
+
+def get_lab_layout():
+    """
+    Returns the floor plan flat list.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return []
+
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT id, label, start_device_id as start, end_device_id as end, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols FROM layout_tables"
+        )
+        return cursor.fetchall()
+    finally:
+        conn.close()
+
+
+def update_lab_layout(layout_tables):
+    """
+    Replaces the entire physical layout.
+    Expects a flat list of table dicts.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return {"success": False, "message": "Database connection failed"}
+
+    cursor = conn.cursor()
+    try:
+        # 1. Clear existing tables
+        cursor.execute("TRUNCATE TABLE layout_tables")
+
+        # 2. Insert new structure
+        inserts = []
+        for t in layout_tables:
+            # Safe defaults if key missing
+            rows = t.get("grid_rows", 2)
+            cols = t.get("grid_cols", 5)
+
+            inserts.append(
+                (
+                    t["label"],
+                    t["start"],
+                    t["end"],
+                    t["ui_x"],
+                    t["ui_y"],
+                    t["width"],
+                    t["height"],
+                    t["rotation"],
+                    rows,
+                    cols,
+                )
+            )
+
+        if inserts:
+            cursor.executemany(
+                """INSERT INTO layout_tables 
+                   (label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) 
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                inserts,
+            )
+
+        conn.commit()
+        return {"success": True, "message": "Floor plan updated successfully"}
+
+    except Error as e:
+        conn.rollback()
+        return {"success": False, "message": str(e)}
+    finally:
+        cursor.close()
         conn.close()

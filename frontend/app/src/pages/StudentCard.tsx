@@ -5,9 +5,12 @@ import './StudentCard.css';
 
 export interface Device {
     id: number;
-    macAddress: string;
-    studentEmail: string;
-    is_online: boolean; // <-- ADD THIS PROPERTY
+    name: string;             // Matches backend "LAB-01"
+    mac_address: string;      // Matches backend "mac_address"
+    student_email: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    is_online: boolean;
 }
 
 interface StudentCardProps {
@@ -16,10 +19,14 @@ interface StudentCardProps {
 }
 
 export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) => {
-    const name = (device.studentEmail || '')
-        .split('@')[0]
-        .replace('.', ' ')
-        .replace(/(^\w|\s\w)/g, m => m.toUpperCase());
+
+    // Logic: Use real name if logged in, otherwise default to "Empty" or parse email
+    let displayName = "Vacant";
+    if (device.first_name && device.last_name) {
+        displayName = `${device.first_name} ${device.last_name}`;
+    } else if (device.student_email) {
+        displayName = device.student_email.split('@')[0];
+    }
 
     const statusClass = isOnline ? 'status-online' : 'status-offline';
     const statusText = isOnline ? 'Online' : 'Offline';
@@ -27,15 +34,17 @@ export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) =>
     return (
         <div className={`student-card ${statusClass}`}>
 
-            {/* --- FIX: RE-ADD THE ICON --- */}
-            {/* This icon acts as the first flex item, which restores the layout. */}
             <i className="fa-solid fa-user student-avatar"></i>
 
-            {/* --- FIX: REMOVE THE INLINE STYLE --- */}
-            {/* The margin is now correctly handled by the .student-avatar class in the CSS file. */}
             <div className="student-info">
-                <span className="student-name">{name}</span>
-                <span className="student-gwid">MAC: {device.macAddress}</span>
+                {/* 1. Show Student Name */}
+                <span className="student-name">{displayName}</span>
+
+                {/* 2. Show Computer Name (LAB-01) and Mac Address */}
+                <span className="student-gwid" style={{ fontSize: '0.75rem', color: '#718096' }}>
+                    {device.name} <br />
+                    <span style={{ fontSize: '0.65rem', opacity: 0.7 }}>{device.mac_address}</span>
+                </span>
             </div>
 
             <div className="student-status">

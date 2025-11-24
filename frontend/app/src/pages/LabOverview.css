@@ -1,4 +1,8 @@
-/* --- LAB OVERVIEW HEADER --- */
+/* =========================================== */
+/*         LAB OVERVIEW DASHBOARD STYLES       */
+/* =========================================== */
+
+/* --- HEADER SECTION --- */
 .lab-header-row {
     display: flex;
     justify-content: space-between;
@@ -18,7 +22,7 @@
     border: 1px solid #edf2f7;
 }
 
-/* Progress Bar & Text */
+/* Progress Bar & Stats */
 .stats-text {
     font-size: 0.95rem;
     color: #4a5568;
@@ -39,7 +43,7 @@
     transition: width 0.6s ease-in-out;
 }
 
-/* --- TOGGLE SWITCH --- */
+/* --- TOGGLE SWITCH (Card vs Map) --- */
 .view-toggle {
     display: flex;
     align-items: center;
@@ -47,12 +51,10 @@
     font-size: 0.9rem;
     font-weight: 600;
     color: #a0aec0;
-    /* Inactive color */
 }
 
 .view-toggle span.active-view {
     color: #2d3748;
-    /* Active color */
 }
 
 .switch {
@@ -94,10 +96,6 @@ input:checked+.slider {
     background-color: #3182ce;
 }
 
-input:focus+.slider {
-    box-shadow: 0 0 1px #3182ce;
-}
-
 input:checked+.slider:before {
     transform: translateX(20px);
 }
@@ -110,130 +108,15 @@ input:checked+.slider:before {
     border-radius: 50%;
 }
 
-
-/* --- VIEW 1: SIMPLIFIED GRID (Priority Roster) --- */
+/* =========================================== */
+/*              VIEW 1: CARDS                  */
+/* =========================================== */
 .student-grid {
     display: grid;
-    /* Reduced min-width to 220px to allow 4-5 items per row for a denser look */
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 16px;
     margin-top: 20px;
-    /* Optional: Ensure rows are compact */
     align-content: start;
-}
-
-
-/* --- VIEW 2: SLEEK ROOM MAP --- */
-
-/* The Container = The "Floor" */
-.lab-room-container {
-    background-color: #f7fafc;
-    /* Architectural Blueprint Pattern */
-    background-image:
-        linear-gradient(#e2e8f0 1px, transparent 1px),
-        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
-    background-size: 40px 40px;
-
-    border: 1px solid #cbd5e0;
-    border-radius: 12px;
-    padding: 40px;
-    margin-top: 20px;
-    box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.02);
-    overflow-x: auto;
-}
-
-/* Instructor Area */
-.instructor-zone {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 50px;
-}
-
-.instructor-desk {
-    background-color: #2d3748;
-    color: #fff;
-    padding: 12px 40px;
-    border-radius: 0 0 12px 12px;
-    /* Top flat, bottom round */
-    font-size: 0.8rem;
-    font-weight: 700;
-    letter-spacing: 1px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
-    margin-top: -41px;
-    /* Sticks to the very top edge inside padding */
-    border-top: 4px solid #4a5568;
-}
-
-/* Layout Wrapper */
-.room-floor {
-    display: flex;
-    justify-content: center;
-    gap: 60px;
-    /* Aisle Width */
-}
-
-/* Vertical Columns (The Banks) */
-.bank-column {
-    display: flex;
-    flex-direction: column;
-    gap: 50px;
-    /* Gap between Top Table and Bottom Table */
-}
-
-/* Individual Table Cluster */
-.computer-table-cluster {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    /* 2 Computers Side-by-Side */
-    gap: 12px;
-
-    background: rgba(255, 255, 255, 0.9);
-    padding: 20px 15px 15px 15px;
-    /* Top padding for label */
-    border-radius: 8px;
-    border: 1px solid #e2e8f0;
-    /* Soft Elevation Shadow */
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
-}
-
-/* Tiny Table Labels */
-.table-label {
-    position: absolute;
-    top: -10px;
-    left: 10px;
-    background: #4a5568;
-    color: white;
-    font-size: 0.7rem;
-    font-weight: bold;
-    padding: 2px 8px;
-    border-radius: 4px;
-    text-transform: uppercase;
-}
-
-/* --- AISLE & ENTRANCE DECAL --- */
-.aisle-marker {
-    width: 40px;
-    position: relative;
-    display: flex;
-    justify-content: center;
-}
-
-.floor-arrow {
-    position: absolute;
-    bottom: 0;
-    font-weight: 800;
-    font-size: 0.8rem;
-    color: #cbd5e0;
-    letter-spacing: 3px;
-    /* Use regular rotation for better readability */
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-    text-orientation: mixed;
-    border-right: 2px dashed #cbd5e0;
-    /* Dashed line effect */
-    padding-right: 10px;
-    height: 100px;
 }
 
 .no-data-message {
@@ -241,4 +124,92 @@ input:checked+.slider:before {
     text-align: center;
     padding: 40px;
     color: #a0aec0;
+}
+
+/* =========================================== */
+/*              VIEW 2: ROOM MAP               */
+/* =========================================== */
+
+/* Base Floor */
+.room-floor.map-canvas {
+    background-color: #f7fafc;
+    background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+    background-size: 20px 20px;
+    position: relative;
+    overflow: hidden;
+}
+
+/* Table Interaction (View Only) */
+.computer-table-absolute {
+    transition: all 0.3s ease;
+}
+
+.computer-table-absolute:hover {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+    border-color: #cbd5e0 !important;
+    z-index: 10;
+}
+
+/* Student Mini Squares on Map */
+.map-tile-device {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 2px;
+    font-size: 10px;
+    font-weight: bold;
+    color: white;
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    overflow: hidden;
+}
+
+.map-tile-device:hover {
+    transform: scale(1.2);
+    z-index: 20;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+.map-tile-device.online {
+    background-color: #48bb78;
+    /* Green */
+    border: 1px solid #38a169;
+}
+
+.map-tile-device.offline {
+    background-color: #cbd5e0;
+    /* Grey */
+    color: #718096;
+    border: 1px solid #a0aec0;
+}
+
+.tile-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 2px;
+}
+
+/* =========================================== */
+/*            GENERIC BUTTON HELPER            */
+/* =========================================== */
+/* For Dashboard Header buttons only.
+   (Modals and Editors now handle their own buttons) */
+
+.btn-small {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: white;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #4a5568;
+}
+
+.btn-small:hover {
+    background: #f7fafc;
+    border-color: #cbd5e0;
 }

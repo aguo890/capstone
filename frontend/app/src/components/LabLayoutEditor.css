@@ -1,0 +1,248 @@
+/* --- Modal Wrapper --- */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: rgba(0, 0, 0, 0.6);
+    z-index: 2000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(2px);
+}
+
+.layout-editor-container {
+    background: white;
+    width: 90vw;
+    height: 85vh;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.editor-header {
+    padding: 15px 20px;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.editor-header h3 {
+    margin: 0;
+    color: #2d3748;
+}
+
+/* --- Workspace & Canvas --- */
+.editor-workspace {
+    flex-grow: 1;
+    display: flex;
+    overflow: hidden;
+    background: #edf2f7;
+}
+
+.room-canvas {
+    flex-grow: 1;
+    position: relative;
+    /* Graph paper pattern for precision editing */
+    background-image:
+        linear-gradient(#e2e8f0 1px, transparent 1px),
+        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+    background-size: 20px 20px;
+    overflow: auto;
+    cursor: grab;
+}
+
+.room-canvas:active {
+    cursor: grabbing;
+}
+
+/* --- Draggable Table Object --- */
+.draggable-table {
+    position: absolute;
+    background: white;
+    /* Default border; logic overrides this when selected */
+    border: 1px solid #cbd5e0;
+    border-radius: 4px;
+    user-select: none;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: box-shadow 0.1s;
+}
+
+.draggable-table:hover {
+    border-color: #a0aec0;
+    z-index: 50;
+}
+
+.draggable-table.selected {
+    border: 2px solid #3182ce;
+    z-index: 100;
+    box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.2);
+}
+
+.drag-handle {
+    background: #e2e8f0;
+    font-size: 11px;
+    font-weight: bold;
+    color: #4a5568;
+    padding: 2px 6px;
+    cursor: move;
+    border-bottom: 1px solid #cbd5e0;
+}
+
+.draggable-table.selected .drag-handle {
+    background: #3182ce;
+    color: white;
+    border-bottom-color: #2b6cb0;
+}
+
+/* --- The Internal Grid Preview (Crucial for Visual Fix) --- */
+.table-content-preview {
+    flex-grow: 1;
+    /* Logic file uses grid display inline; 
+       We add overflow hidden here to keep corners sharp */
+    overflow: hidden;
+    background: #cbd5e0;
+    /* Serves as the "Gap" color for grid lines */
+}
+
+.resize-handle {
+    transition: background-color 0.2s;
+}
+
+.resize-handle:hover {
+    background-color: #3182ce !important;
+}
+
+/* --- Properties Panel --- */
+.properties-panel {
+    width: 280px;
+    background: white;
+    border-left: 1px solid #e2e8f0;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    z-index: 101;
+    /* Above table selection */
+    box-shadow: -2px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.properties-panel h4 {
+    margin-top: 0;
+    color: #2d3748;
+    border-bottom: 2px solid #3182ce;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+}
+
+.properties-panel label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #718096;
+    margin-bottom: 4px;
+    display: block;
+}
+
+.properties-panel input {
+    padding: 8px;
+    border: 1px solid #cbd5e0;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.properties-panel input:focus {
+    border-color: #3182ce;
+    outline: 2px solid rgba(49, 130, 206, 0.2);
+}
+
+.properties-panel .row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.hint-text {
+    color: #a0aec0;
+    font-style: italic;
+    font-size: 0.9rem;
+    text-align: center;
+    margin-top: 50px;
+    line-height: 1.5;
+}
+
+/* --- Smart Guides --- */
+.smart-guide {
+    position: absolute;
+    background-color: #e53e3e;
+    /* Red */
+    pointer-events: none;
+    z-index: 999;
+}
+
+/* --- Buttons (Local Scope) --- */
+button {
+    font-family: inherit;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-primary {
+    background: #3182ce;
+    color: white;
+    padding: 8px 16px;
+    border: none;
+}
+
+.btn-primary:hover {
+    background: #2b6cb0;
+}
+
+.btn-secondary {
+    background: #edf2f7;
+    color: #2d3748;
+    padding: 8px 16px;
+    border: 1px solid #e2e8f0;
+}
+
+.btn-secondary:hover {
+    background: #e2e8f0;
+}
+
+.btn-cancel {
+    background: rgb(206, 57, 71);
+    color: white;
+    padding: 8px 16px;
+    border: 1px solid transparent;
+}
+
+.btn-cancel:hover {
+    background-color: rgb(155, 42, 53);
+    /* text-decoration: underline; */
+}
+
+.btn-danger {
+    background: #fff5f5;
+    color: #c53030;
+    border: 1px solid #feb2b2;
+    padding: 8px 16px;
+}
+
+.btn-danger:hover {
+    background: #c53030;
+    color: white;
+    border-color: #c53030;
+}

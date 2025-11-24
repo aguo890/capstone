@@ -383,8 +383,7 @@ app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downl
 def get_devices(section_id: Optional[int] = None):
     """
     Fetches devices/students.
-    If section_id is provided (e.g., /get_devices?section_id=1), returns only that class.
-    If no ID is provided, returns all global connections.
+    Maps database columns directly to the new frontend Interface.
     """
     devices_from_db = database.get_all_devices_with_status(section_id)
 
@@ -392,22 +391,61 @@ def get_devices(section_id: Optional[int] = None):
     for device in devices_from_db:
         formatted_devices.append(
             {
-                # Uses "device_id" (Mapped to d.name, e.g., LAB-01)
-                "id": device["device_id"],
-                "macAddress": device["MAC_address"],
-                # student_using might be None for empty computers
-                "studentEmail": (
-                    device["student_using"] if device["student_using"] else "Available"
-                ),
-                # Safety check: If DB returns NULL (None), treat as False
-                "is_online": (
-                    bool(device["is_online"])
-                    if device["is_online"] is not None
-                    else False
-                ),
+                # 1. Numeric ID (Used for Map logic 1-40)
+                "id": device["id"],
+                # 2. Display Name ("LAB-01")
+                "name": device["name"],
+                # 3. Matching Frontend snake_case interface
+                "mac_address": device["mac_address"],
+                "student_email": device["student_email"],
+                "first_name": device["first_name"],
+                "last_name": device["last_name"],
+                # 4. Boolean conversion
+                "is_online": bool(device["is_online"]),
             }
         )
+
     return {"devices": formatted_devices}
+
+
+# ... New Pydantic Model for the Visual Layout
+class LayoutTableUpdate(BaseModel):
+    id: Optional[int] = None
+    label: str
+    start: int
+    end: int
+    ui_x: int = 0
+    ui_y: int = 0
+    width: int = 200
+    height: int = 120
+    rotation: int = 0
+    grid_rows: int = 2
+    grid_cols: int = 5
+
+
+@app.get("/api/layout")
+def get_room_layout():
+    """
+    Returns the configured visual layout of the lab (Tables with Coords).
+    """
+    return {"layout": database.get_lab_layout()}
+
+
+@app.post("/api/layout/update")
+def update_room_layout(payload: List[LayoutTableUpdate]):
+    """
+    Manager Mode: Overwrites the physical room configuration.
+    Now accepts a flat list of table objects with coordinates.
+    """
+    # Convert Pydantic models to list of dicts for the DB helper
+    data = [item.dict() for item in payload]
+
+    result = database.update_lab_layout(data)
+
+    if not result["success"]:
+        raise HTTPException(status_code=500, detail=result["message"])
+
+    return result
 
 
 @app.post("/api/simulate/event")
