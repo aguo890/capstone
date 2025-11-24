@@ -39,7 +39,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
     const [tables, setTables] = useState<TableDraft[]>(initialTables);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
-    const [error, setError] = useState<string | null>(null);
 
     // --- SMART GUIDES STATE ---
     const [activeGuides, setActiveGuides] = useState<GuideLine[]>([]);
@@ -188,24 +187,18 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 let finalH = Math.max(40, rawH);
 
                 // --- Dimension Snapping (Make sizes equal) ---
-                let wSnapFound = false;
-                let hSnapFound = false;
-
                 others.forEach(o => {
                     // Check Width Match
                     if (Math.abs(o.width - finalW) < SNAP_THRESHOLD) {
                         finalW = o.width;
-                        wSnapFound = true; // Could allow rendering a guide here if desired
                     }
                     // Check Height Match
                     if (Math.abs(o.height - finalH) < SNAP_THRESHOLD) {
                         finalH = o.height;
-                        hSnapFound = true;
                     }
                 });
 
                 copy[selectedIdx] = { ...t, width: finalW, height: finalH };
-
                 // (Optional: Draw guide logic for sizing could go here, omitting for simplicity/cleanliness)
 
             } else {
