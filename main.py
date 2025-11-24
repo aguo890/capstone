@@ -101,7 +101,7 @@ def delete_file(file_id: int):
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
 #Let the students dowload the uploaded file on the database
-@app.get("/api/files/{file_id}")
+@app.get("/api/{file_id}")
 def dowload_file():
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="File not found.")

@@ -52,6 +52,22 @@ def initialize_database():
     print("Checking database schema...")
 
     cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
+
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users(
+            user_id int AUTO_INCREMENT, 
+            email varchar(100) not null,
+            password varchar(50) not null,
+            first_name varchar(50) not null, 
+            last_name varchar(50) not null,
+            user_type ENUM('student', 'instructor', 'admin') not null, 
+            lab_id varchar(50),
+            PRIMARY KEY (user_id)
+        );
+        """
+     )
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS proctors(
@@ -65,7 +81,7 @@ def initialize_database():
         );
     """
     )
-    # Create devices table
+
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS devices (
@@ -120,13 +136,15 @@ def initialize_database():
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS shared_files (
-            id INT AUTO_INCREMENT, 
+            id int AUTO_INCREMENT, 
             original_filename VARCHAR(255) NOT NULL,
             stored_filename VARCHAR(255) NOT NULL UNIQUE, 
             file_type VARCHAR(100),
-            file_size INT, 
+            file_size int, 
             upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            # user_id int,
             PRIMARY KEY (id)
+            # FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
         );
     """
     )
@@ -151,6 +169,30 @@ def initialize_database():
     cursor.execute("SELECT COUNT(*) FROM proctors")
     if cursor.fetchone()[0] == 0:
         print("Tables are empty. Populating with sample data...")
+
+        users = [
+            # Students
+            ("aaron.smith@example.com", "pass123", "Aaron", "Smith", "student", "LabA"),
+            ("gustavo.jones@example.com", "pass234", "Gustavo", "Jones", "student", "LabB"),
+            ("joe.taylor@example.com", "pass345", "Joe", "Taylor", "student", "LabC"),
+            ("evelina.miller@example.com", "pass456", "Evelins", "Miller", "student", "LabA"),
+            ("jacob.jones@example.com", "pass567", "Jacob", "Jones", "student", "LabB"),
+            # Instructors
+            ("anderson@example.com", "prof123", "John", "Anderson", "instructor", "LabA"),
+            ("williams@example.com", "prof234", "Sarah", "Williams", "instructor", "LabB"),
+            ("brown@example.com", "prof345", "Michael", "Brown", "instructor", "LabC"),
+        ]
+        
+        for user in users:
+            cursor.execute(
+                """INSERT INTO users (email, password, first_name, last_name, user_type, lab_id) 
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                user,
+            )
+
+        # Get user IDs for foreign key references
+        cursor.execute("SELECT user_id, email FROM users ORDER BY user_id")
+        user_map = {email: uid for uid, email in cursor.fetchall()}
 
         cursor.execute(
             """
@@ -231,6 +273,30 @@ def initialize_database():
 
 
 # --- API Functions ---
+
+
+def user_authentication(email: str, password: str): 
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            return None
+        cursor = conn.cursor(dictionary=True)
+        
+        query = """SELECT user_id, email, first_name, last_name, user_type, lab_id
+                   FROM users WHERE email = %s AND password = %s """
+        cursor.execute(query, (email, password))
+        user = cursor.fetchone()
+        
+        return user
+    except Error as e:
+        print(f"Authentication error: {e}")
+        return None
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
 
 
 def get_all_shared_files():
@@ -540,3 +606,47 @@ def clear_all_shared_files_records():
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+
+
+def get_files_from_directory(upload_dir: str):
+    """
+    Gets all files from the database that exist in the specified directory.
+    Verifies each file exists on disk before including it in results.
+    """
+    conn, cursor = None, None
+    try:
+        conn = get_db_connection()
+        if not conn:
+            return []
+        cursor = conn.cursor(dictionary=True)
+        
+        # Get all files from database
+        query = "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
+        cursor.execute(query)
+        all_files = cursor.fetchall()
+        
+        # Filter files that exist in the specified directory
+        filtered_files = []
+        for file in all_files:
+            file_path = os.path.join(upload_dir, file['stored_filename'])
+            if os.path.exists(file_path):
+                filtered_files.append(file)
+        
+        return filtered_files
+    except Error as e:
+        print(f"Failed to get files from directory: {e}")
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
+
+def get_instructor_files(instructor_upload_dir: str):
+    return get_files_from_directory(instructor_upload_dir)
+
+
+def get_student_files(student_upload_dir: str):
+    return get_files_from_directory(student_upload_dir)

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import './StudentSubmissionPage.css';
 
-// SVG Icon for the upload area
+//icon for the upload area
 const FileIcon = () => (
     <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#a0a0a0" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round">
         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
@@ -41,7 +41,7 @@ export const StudentSubmissionPage = () => {
         // Clear any previous errors
         setError(null); 
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/files`);
+            const response = await axios.get(`${API_BASE_URL}/api/files/student`);
             // the backend returns the array of files directly
             setFiles(response.data);
         } catch (err) {
@@ -107,7 +107,7 @@ export const StudentSubmissionPage = () => {
         });
 
         try {
-            await axios.post(`${API_BASE_URL}/api/upload`, formData, {
+            await axios.post(`${API_BASE_URL}/api/upload/student`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
                 cancelToken: cancelTokenSourceRef.current.token,
                 onUploadProgress: (progressEvent) => {
@@ -141,49 +141,24 @@ export const StudentSubmissionPage = () => {
     };
 
     const resetState = () => {
-        setSelectedFiles([]); // MODIFIED: Reset to empty array
+        setSelectedFiles([]);
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
         if (fileInputRef.current) { fileInputRef.current.value = ""; }
     };
 
 
-    // Suggested replacement for handleDelete to be consistent
     const handleDelete = async (fileId: number, filename: string) => {
         if (!window.confirm(`Are you sure you want to delete the file "${filename}"? This cannot be undone.`)) {
             return;
         }
         try {
-            await axios.delete(`${API_BASE_URL}/api/files/${fileId}`);
+            await axios.delete(`${API_BASE_URL}/api/files/student/${fileId}`);
             setFiles(currentFiles => currentFiles.filter(file => file.id !== fileId));
             alert('File deleted successfully.');
         } catch (err: any) {
             const errorMsg = err.response?.data?.detail || err.message;
             alert(`Error: ${errorMsg}`);
-        }
-    };
-
-    // All Files Deletion
-    const handleClearAll = async () => {
-        if (!window.confirm("ARE YOU SURE you want to delete ALL shared files?\nThis action cannot be undone.")) {
-            return;
-        }
-
-        try {
-            const response = await axios.delete(`${API_BASE_URL}/api/files/all`);
-            if (response.status !== 200) {
-                const errorData = response.data;
-                throw new Error(errorData.detail || 'Failed to clear files.');
-            }
-            // If successful, clear the files from the frontend state
-            setFiles([]);
-            alert('All shared files have been deleted successfully.');
-        } catch (err: any) {
-            // Display error from backend or a generic message
-            const errorMsg = err.response?.data?.detail || err.message;
-            alert(`An error occurred: ${errorMsg}`);
-            // Optional: refetch files to get the current state from the server
-            fetchFiles();
         }
     };
 
@@ -197,16 +172,11 @@ export const StudentSubmissionPage = () => {
     };
 
 
-
-
     return (
         <div className="content-card">
-            {/* <h1>File Sharing</h1> */}
 
             <div className="file-uploader-card">
                 <h3>Upload Files</h3>
-
-                {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
                 {selectedFiles.length === 0 ? (
                     <div
                         className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
@@ -214,7 +184,6 @@ export const StudentSubmissionPage = () => {
                     >
                         <FileIcon />
                         <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
-                        {/* MODIFIED: Added `multiple` attribute */}
                         <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
                     </div>
                 ) : (
@@ -244,11 +213,8 @@ export const StudentSubmissionPage = () => {
                     <span>Supported formats: All </span>
                     <span>Maximum size: 50MB (per file)</span>
                 </div>
-
-                {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
                 {selectedFiles.length > 0 && (
                     <>
-                        {/* ADD THIS LINE for displaying upload-specific errors */}
                         {error && <div className="error-message upload-error">{error}</div>}
                         <div className="progress-bar-container">
                             <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
@@ -262,26 +228,14 @@ export const StudentSubmissionPage = () => {
                     </>
                 )}
             </div>
-
-
-
-
-            {/* Existing File List Section (largely unchanged) */}
             <div className="file-list-section">
                 <div className="file-list-header">
                     <h3>Currently Shared Files</h3>
-                    {/* NEW: Wrapper for action buttons */}
                     <div className="file-list-actions">
-                        {files.length > 0 && !isLoading && (
-                            <button className="btn btn-danger" onClick={handleClearAll}>
-                                Clear All Files
-                            </button>
-                        )}
-                        {/* Future buttons can be added here */}
+                        {files.length > 0 && !isLoading }
                     </div>
                 </div>
                 {isLoading && <p>Loading files...</p>}
-                {/* {error && <p className="error-message">{error}</p>} */}
                 {!isLoading && !error && files.length === 0 && <p>No files have been shared yet.</p>}
                 {files.length > 0 && (
                     <table>
@@ -300,7 +254,7 @@ export const StudentSubmissionPage = () => {
                                     <td>{formatBytes(file.file_size)}</td>
                                     <td>{new Date(file.upload_timestamp).toLocaleString()}</td>
                                     <td>
-                                        <a href={`${API_BASE_URL}/api/downloads/${file.stored_filename}`}
+                                        <a href={`${API_BASE_URL}/api/downloads/student/${file.stored_filename}`}
                                             className="download-link" target="_blank" rel="noopener noreferrer">
                                             Download
                                         </a>
