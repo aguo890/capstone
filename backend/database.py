@@ -256,18 +256,16 @@ def initialize_database():
             # E. Layout Configuration (Seed a default Classroom map)
         cursor.execute("SELECT COUNT(*) FROM layout_tables")
         if cursor.fetchone()[0] == 0:
-            print("Seeding Floor Plan...")
+            print("Seeding Floor Plan (Empty Defaults)...")
 
-            # Simple grid layout seed
-            layout_data = [
-                # label, start, end, x, y, w, h, rotation, rows, cols
-                ("Front Left", 1, 10, 50, 100, 240, 160, 0, 2, 5),
-            ]
+            # Simple grid layout seed - DEFAULT EMPTY
+            layout_data = []
 
-            cursor.executemany(
-                "INSERT INTO layout_tables (label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                layout_data,
-            )
+            if layout_data:
+                cursor.executemany(
+                    "INSERT INTO layout_tables (label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    layout_data,
+                )
 
             # MANUAL ENROLLMENT: Add TA to the Prof's OS Section (Section 2)
             cursor.execute(

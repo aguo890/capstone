@@ -130,16 +130,80 @@ input:checked+.slider:before {
 /*              VIEW 2: ROOM MAP               */
 /* =========================================== */
 
-/* Base Floor */
+/* Base Floor: The Scrollable Viewport */
 .room-floor.map-canvas {
-    background-color: #f7fafc;
-    background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
-    background-size: 20px 20px;
     position: relative;
-    overflow: hidden;
+    overflow: auto;
+    /* Height adjusts to container, but min set for usability */
+    height: 650px;
+    width: 100%;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    background-color: #8897aa;
+    /* Dark background to highlight the "paper" map */
+    display: grid;
+    place-items: center;
+    /* Centers the map if it's smaller than the screen */
 }
 
-/* Table Interaction (View Only) */
+/* The Physical Room: Fixed Size Source of Truth */
+.map-physical-world {
+    position: relative;
+    /* STRICT SOURCE OF TRUTH DIMENSIONS */
+    width: 1400px;
+    height: 900px;
+    background-color: #ffffff;
+    flex-shrink: 0;
+    /* Prevent shrinking */
+
+    /* Grid Pattern (Moved from canvas to here) */
+    background-image:
+        linear-gradient(#e2e8f0 1px, transparent 1px),
+        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+    background-size: 20px 20px;
+    box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+    /* "Piece of Paper" effect */
+}
+
+/* Map Components (New) */
+
+.map-table-container {
+    position: absolute;
+    border: 2px solid #dfe6e9;
+    background-color: #ffffff;
+    border-radius: 6px;
+    padding: 5px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    transition: all 0.2s ease;
+    /* Ensure it feels interactive */
+}
+
+.map-table-container:hover {
+    z-index: 10;
+    border-color: #b2bec3;
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.map-table-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #636e72;
+    margin-bottom: 5px;
+    text-align: center;
+    pointer-events: none;
+    /* Don't block clicks */
+    user-select: none;
+}
+
+.map-table-grid {
+    flex-grow: 1;
+    display: grid;
+    gap: 4px;
+}
+
+/* Table Interaction (View Only) - Retained/Updated */
 .computer-table-absolute {
     transition: all 0.3s ease;
 }

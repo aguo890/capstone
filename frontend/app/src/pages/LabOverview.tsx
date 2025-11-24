@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { StudentCard, Device } from './StudentCard';
 import { LabLayoutEditor } from '../components/LabLayoutEditor';
@@ -47,6 +47,24 @@ export const LabOverview = () => {
 
     const [isMapLayout, setIsMapLayout] = useState<boolean>(false);
     const [showLayoutEditor, setShowLayoutEditor] = useState<boolean>(false);
+
+    // Auto-scale for "Simplified" view as well
+    const mapContainerRef = useRef<HTMLDivElement>(null);
+    const [mapScale, setMapScale] = useState(1);
+
+    useEffect(() => {
+        if (!isMapLayout) return;
+        const calcScale = () => {
+            if (mapContainerRef.current) {
+                const w = mapContainerRef.current.offsetWidth;
+                const ratio = Math.min(w / 1450, 1); // 1450 gives 25px margin on sides
+                setMapScale(ratio);
+            }
+        };
+        calcScale();
+        window.addEventListener('resize', calcScale);
+        return () => window.removeEventListener('resize', calcScale);
+    }, [isMapLayout]);
 
     const [sectionName] = useState<string>(() => {
         const storedName = localStorage.getItem('activeCourseName');
@@ -165,81 +183,78 @@ export const LabOverview = () => {
 
                     {/* View 2: Sleek Physical Map */}
                     {isMapLayout && (
-                        <div className="room-floor map-canvas" style={{ position: 'relative', minHeight: '600px', width: '100%', border: '1px solid #e0e0e0', borderRadius: '8px', overflow: 'hidden' }}>
-                            {/* <div style={{ position: 'absolute', top: 10, left: '50%', transform: 'translateX(-50%)', padding: '0.5rem 2rem', background: '#2c3e50', color: 'white', borderRadius: '4px', zIndex: 0 }}>
-                                FRONT OF ROOM
-                            </div> */}
+                        <div className="room-floor map-canvas" ref={mapContainerRef} style={{ overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
+                            {/* Fixed 'Physical World' wrapper to align coordinates 1:1 with Editor */}
+                            <div className="map-physical-world" style={{
+                                width: '1400px',
+                                height: '900px',
+                                transform: `scale(${mapScale})`,
+                                transformOrigin: 'top center',
+                                flexShrink: 0
+                            }}>
+                                {roomLayout.map((table) => {
+                                    const tableDevices = getDevicesForRange(table.start, table.end);
+                                    const k = table.id ? table.id : `tmp-${table.ui_x}-${table.ui_y}`;
 
-                            {roomLayout.map((table) => {
-                                const tableDevices = getDevicesForRange(table.start, table.end);
-                                const k = table.id ? table.id : `tmp-${table.ui_x}-${table.ui_y}`;
+                                    return (
+                                        <div
+                                            key={k}
+                                            className="map-table-container"
+                                            style={{
+                                                left: `${table.ui_x}px`,
+                                                top: `${table.ui_y}px`,
+                                                width: `${table.width}px`,
+                                                height: `${table.height}px`,
+                                                transform: `rotate(${table.rotation}deg)`,
+                                            }}
+                                        >
+                                            <div className="map-table-label">
+                                                {table.label}
+                                            </div>
 
-                                return (
-                                    <div
-                                        key={k}
-                                        style={{
-                                            position: 'absolute',
-                                            left: `${table.ui_x}px`,
-                                            top: `${table.ui_y}px`,
-                                            width: `${table.width}px`,
-                                            height: `${table.height}px`,
-                                            transform: `rotate(${table.rotation}deg)`,
-                                            border: '2px solid #dfe6e9',
-                                            backgroundColor: '#ffffff',
-                                            borderRadius: '6px',
-                                            padding: '5px',
-                                            boxShadow: '0 4px 6px rgba(0,0,0,0.05)',
-                                            display: 'flex',
-                                            flexDirection: 'column'
-                                        }}
-                                    >
-                                        <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#636e72', marginBottom: '5px', textAlign: 'center' }}>
-                                            {table.label}
+                                            <div
+                                                className="map-table-grid"
+                                                style={{
+                                                    gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
+                                                    gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
+                                                }}
+                                            >
+                                                {tableDevices.map(d => (
+                                                    <div
+                                                        key={d.id}
+                                                        className={`map-tile-device ${d.is_online ? 'online' : 'offline'}`}
+                                                        title={d.is_online ? `Student: ${d.first_name} ${d.last_name}\nEmail: ${d.student_email}` : `ID: ${d.id}\nStatus: Available`}
+                                                        onClick={() => handleDeviceClick(d)}
+                                                    >
+                                                        <span className="tile-text">
+                                                            {d.is_online ? (d.first_name || d.id) : d.id}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
-
-                                        {/* 2. UPDATE: Uses CSS Grid now, mirroring the Editor Logic */}
-                                        <div style={{
-                                            flexGrow: 1,
-                                            display: 'grid',
-                                            gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
-                                            gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
-                                            gap: '4px',
-                                        }}>
-                                            {tableDevices.map(d => (
-                                                <div
-                                                    key={d.id}
-                                                    className={`map-tile-device ${d.is_online ? 'online' : 'offline'}`}
-                                                    title={d.is_online ? `Student: ${d.first_name} ${d.last_name}\nEmail: ${d.student_email}` : `ID: ${d.id}\nStatus: Available`}
-                                                    onClick={() => handleDeviceClick(d)}
-                                                >
-                                                    <span className="tile-text">
-                                                        {d.is_online ? (d.first_name || d.id) : d.id}
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
+
+                    {showLayoutEditor && (
+                        <LabLayoutEditor
+                            currentLayout={roomLayout}
+                            onCancel={() => setShowLayoutEditor(false)}
+                            onSave={handleSaveLayout}
+                        />
+                    )}
+
+                    {selectedDevice && (
+                        <DeviceDetailsModal
+                            device={selectedDevice}
+                            onClose={() => setSelectedDevice(null)}
+                            onDisconnect={handleDisconnectUser}
+                        />
+                    )}
                 </>
-            )}
-
-            {showLayoutEditor && (
-                <LabLayoutEditor
-                    currentLayout={roomLayout}
-                    onCancel={() => setShowLayoutEditor(false)}
-                    onSave={handleSaveLayout}
-                />
-            )}
-
-            {selectedDevice && (
-                <DeviceDetailsModal
-                    device={selectedDevice}
-                    onClose={() => setSelectedDevice(null)}
-                    onDisconnect={handleDisconnectUser}
-                />
             )}
         </div>
     );

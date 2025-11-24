@@ -31,7 +31,8 @@ interface Props {
 }
 
 const SNAP_THRESHOLD = 10; // How close pixels need to be to trigger the red line
-
+const ROOM_WIDTH = 1400;
+const ROOM_HEIGHT = 900;
 export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCancel }) => {
     const initialTables: TableDraft[] = Array.isArray(currentLayout)
         ? JSON.parse(JSON.stringify(currentLayout))
@@ -39,9 +40,28 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
     const [tables, setTables] = useState<TableDraft[]>(initialTables);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+    const [clipboard, setClipboard] = useState<TableDraft | null>(null); // New Clipboard State
 
     // --- SMART GUIDES STATE ---
     const [activeGuides, setActiveGuides] = useState<GuideLine[]>([]);
+
+    // Auto-Scale Logic
+    const [scale, setScale] = useState(1);
+    useEffect(() => {
+        const handleResize = () => {
+            if (canvasRef.current) {
+                // Available space minus generous padding
+                const w = canvasRef.current.clientWidth - 80;
+                const h = canvasRef.current.clientHeight - 80;
+                // Calculate fit ratio, maxing out at 1.0 (never scale up)
+                const newScale = Math.min(w / ROOM_WIDTH, h / ROOM_HEIGHT, 1);
+                setScale(newScale < 0.3 ? 0.3 : newScale);
+            }
+        };
+        handleResize(); // Init
+        window.addEventListener('resize', handleResize);
+        return () => window.removeEventListener('resize', handleResize);
+    }, []);
 
     const [dragStart, setDragStart] = useState<{
         mouseX: number, mouseY: number,
@@ -52,16 +72,38 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
     const canvasRef = useRef<HTMLDivElement>(null);
 
-    // --- KEYBOARD NUDGE ---
+    // --- KEYBOARD HANDLING (NUDGE & COPY/PASTE) ---
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            // Fix: Ignore arrow keys if user is typing in an input field
             const target = e.target as HTMLElement;
             if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
 
+            // COPY: Ctrl+C
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+                if (selectedIdx !== null) {
+                    e.preventDefault();
+                    setClipboard(tables[selectedIdx]);
+                }
+                return;
+            }
+
+            // PASTE: Ctrl+V
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                if (clipboard) {
+                    e.preventDefault();
+                    const newTable = JSON.parse(JSON.stringify(clipboard)); // Deep copy
+                    newTable.id = undefined; // Remove DB ID to force new entry
+                    newTable.ui_x += 20; // Visual Offset
+                    newTable.ui_y += 20;
+                    setTables(prev => [...prev, newTable]);
+                    // Select the new table
+                    setTimeout(() => setSelectedIdx(tables.length), 0);
+                }
+                return;
+            }
+
             if (selectedIdx === null) return;
 
-            // Fix: Only preventDefault if we aren't in an input (already handled above)
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
                 e.preventDefault();
                 setTables(prev => {
@@ -79,7 +121,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [selectedIdx]);
+    }, [selectedIdx, clipboard, tables]);
 
 
     // --- SMART ALIGNMENT LOGIC ---
@@ -168,8 +210,9 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     const handleMouseMove = (e: React.MouseEvent) => {
         if (selectedIdx === null || dragStart === null) return;
 
-        const dx = e.clientX - dragStart.mouseX;
-        const dy = e.clientY - dragStart.mouseY;
+        // Apply scale inversion so mouse follows object 1:1 visually
+        const dx = (e.clientX - dragStart.mouseX) / scale;
+        const dy = (e.clientY - dragStart.mouseY) / scale;
 
         setTables(prev => {
             const copy = [...prev];
@@ -209,7 +252,19 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 const snapX = getSnappedPosition(rawX, t.width, others, 'x');
                 const snapY = getSnappedPosition(rawY, t.height, others, 'y');
 
-                copy[selectedIdx] = { ...t, ui_x: snapX.snappedVal, ui_y: snapY.snappedVal };
+
+
+                // --- Boundary Check ---
+                const container = canvasRef.current;
+                // --- Boundary Check ---
+                // We drag inside the FIXED 1400x900 layer, regardless of screen size
+                const maxX = ROOM_WIDTH - t.width;
+                const maxY = ROOM_HEIGHT - t.height;
+
+                const safeX = Math.max(0, Math.min(snapX.snappedVal, maxX));
+                const safeY = Math.max(0, Math.min(snapY.snappedVal, maxY));
+
+                copy[selectedIdx] = { ...t, ui_x: safeX, ui_y: safeY };
 
                 if (snapX.guide) newGuides.push(snapX.guide);
                 if (snapY.guide) newGuides.push(snapY.guide);
@@ -232,11 +287,21 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         setTables(prev => { const n = [...prev]; n[selectedIdx] = { ...n[selectedIdx], [field]: value }; return n; });
     };
     const addTable = () => {
-        setTables([...tables, { label: "New", start: 0, end: 0, ui_x: 50, ui_y: 50, width: 200, height: 120, rotation: 0, grid_rows: 2, grid_cols: 5 }]);
+        setTables([...tables, { label: "New Table", start: 0, end: 0, ui_x: 50, ui_y: 50, width: 200, height: 120, rotation: 0, grid_rows: 0, grid_cols: 0 }]);
         setSelectedIdx(tables.length);
     };
     const deleteSelected = () => {
         if (selectedIdx !== null) { setTables(tables.filter((_, i) => i !== selectedIdx)); setSelectedIdx(null); }
+    };
+    const duplicateSelected = () => {
+        if (selectedIdx !== null) {
+            const newTable = JSON.parse(JSON.stringify(tables[selectedIdx]));
+            newTable.id = undefined;
+            newTable.ui_x += 20;
+            newTable.ui_y += 20;
+            setTables([...tables, newTable]);
+            setSelectedIdx(tables.length); // Select the copy immediately
+        }
     };
     const handleSave = async () => { /* reuse existing save logic */
         try {
@@ -260,63 +325,75 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 </div>
 
                 <div className="editor-workspace">
+                    {/* Canvas Ref remains on scrolling viewport to catch offset mouse clicks? 
+                        Actually, with strict sizing, click events propagate. We just wrap content. */}
                     <div className="room-canvas" ref={canvasRef} onClick={() => setSelectedIdx(null)}>
 
-                        {/* 1. RENDER GUIDES */}
-                        {activeGuides.map((g, i) => (
-                            <div
-                                key={i}
-                                className={`smart-guide ${g.type}`}
-                                style={{
-                                    left: g.type === 'vertical' ? g.position : g.start,
-                                    top: g.type === 'horizontal' ? g.position : g.start,
-                                    width: g.type === 'vertical' ? '1px' : (g.end - g.start),
-                                    height: g.type === 'horizontal' ? '1px' : (g.end - g.start),
-                                }}
-                            />
-                        ))}
+                        {/* THE FIXED WORLD LAYER */}
+                        <div className="room-fixed-layer" style={{
+                            transform: `scale(${scale})`,
+                            // Ensure centering works
+                            transformOrigin: 'center center',
+                            boxShadow: '0 0 40px rgba(0,0,0,0.1)'
+                        }}>
 
-                        {/* 2. RENDER TABLES */}
-                        {tables.map((table, idx) => (
-                            <div
-                                key={idx}
-                                className={`draggable-table ${selectedIdx === idx ? 'selected' : ''}`}
-                                style={{
-                                    left: table.ui_x,
-                                    top: table.ui_y,
-                                    width: table.width,
-                                    height: table.height,
-                                    transform: `rotate(${table.rotation}deg)`,
-                                    transition: dragStart ? 'none' : 'left 0.1s, top 0.1s'
-                                }}
-                                onMouseDown={(e) => handleMouseDown(e, idx, 'move')}
-                                onClick={(e) => e.stopPropagation()}
-                            >
-                                <div className="drag-handle">{table.label}</div>
-                                <div className="table-content-preview"
+                            {/* 1. RENDER GUIDES */}
+                            {activeGuides.map((g, i) => (
+                                <div
+                                    key={i}
+                                    className={`smart-guide ${g.type}`}
                                     style={{
-                                        display: 'grid',
-                                        gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
-                                        gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
-                                        // Visual Fix: Use background color + gap to create distinct grid lines (Graph Paper effect)
-                                        backgroundColor: '#cbd5e0',
-                                        gap: '1px',
-                                        padding: '1px',
-                                        border: '1px solid #cbd5e0'
-                                    }}>
-                                    {Array.from({ length: (table.grid_rows || 2) * (table.grid_cols || 5) }).map((_, i) => (
-                                        <div key={i} style={{ backgroundColor: '#ffffff' }} />
-                                    ))}
-                                </div>
-                                <div className="resize-handle"
-                                    style={{
-                                        position: 'absolute', bottom: 0, right: 0, width: '15px', height: '15px',
-                                        cursor: 'nwse-resize', background: '#a0aec0', clipPath: 'polygon(100% 0, 0 100%, 100% 100%)'
+                                        left: g.type === 'vertical' ? g.position : g.start,
+                                        top: g.type === 'horizontal' ? g.position : g.start,
+                                        width: g.type === 'vertical' ? '1px' : (g.end - g.start),
+                                        height: g.type === 'horizontal' ? '1px' : (g.end - g.start),
                                     }}
-                                    onMouseDown={(e) => handleMouseDown(e, idx, 'resize')}
                                 />
-                            </div>
-                        ))}
+                            ))}
+
+                            {/* 2. RENDER TABLES */}
+                            {tables.map((table, idx) => (
+                                <div
+                                    key={idx}
+                                    className={`draggable-table ${selectedIdx === idx ? 'selected' : ''}`}
+                                    style={{
+                                        left: table.ui_x,
+                                        top: table.ui_y,
+                                        width: table.width,
+                                        height: table.height,
+                                        transform: `rotate(${table.rotation}deg)`,
+                                        transition: dragStart ? 'none' : 'left 0.1s, top 0.1s'
+                                    }}
+                                    onMouseDown={(e) => handleMouseDown(e, idx, 'move')}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    <div className="drag-handle">{table.label}</div>
+                                    <div className="table-content-preview"
+                                        style={{
+                                            display: 'grid',
+                                            gridTemplateRows: `repeat(${table.grid_rows}, 1fr)`,
+                                            gridTemplateColumns: `repeat(${table.grid_cols}, 1fr)`,
+                                            // Visual Fix: Use background color + gap to create distinct grid lines (Graph Paper effect)
+                                            backgroundColor: '#cbd5e0',
+                                            gap: '1px',
+                                            padding: '1px',
+                                            border: '1px solid #cbd5e0'
+                                        }}>
+                                        {Array.from({ length: (table.grid_rows) * (table.grid_cols) }).map((_, i) => (
+                                            <div key={i} style={{ backgroundColor: '#ffffff' }} />
+                                        ))}
+                                    </div>
+                                    <div className="resize-handle"
+                                        style={{
+                                            position: 'absolute', bottom: 0, right: 0, width: '15px', height: '15px',
+                                            cursor: 'nwse-resize', background: '#a0aec0', clipPath: 'polygon(100% 0, 0 100%, 100% 100%)'
+                                        }}
+                                        onMouseDown={(e) => handleMouseDown(e, idx, 'resize')}
+                                    />
+                                </div>
+                            ))}
+
+                        </div> {/* End room-fixed-layer */}
                     </div>
 
                     <div className="properties-panel">
@@ -327,9 +404,9 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                 <input value={tables[selectedIdx].label} onChange={(e) => updateSelected('label', e.target.value)} />
                                 <div className="row">
                                     <label>Grid</label>
-                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_rows} onChange={(e) => updateSelected('grid_rows', parseInt(e.target.value))} />
+                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_rows || 0} onChange={(e) => updateSelected('grid_rows', parseInt(e.target.value) || 0)} />
                                     x
-                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_cols} onChange={(e) => updateSelected('grid_cols', parseInt(e.target.value))} />
+                                    <input type="number" style={{ width: 50 }} value={tables[selectedIdx].grid_cols || 0} onChange={(e) => updateSelected('grid_cols', parseInt(e.target.value) || 0)} />
                                 </div>
                                 <div className="row">
                                     <label>IDs</label>
@@ -337,13 +414,20 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                     -
                                     <input type="number" style={{ width: 60 }} value={tables[selectedIdx].end} onChange={(e) => updateSelected('end', parseInt(e.target.value))} />
                                 </div>
-                                <div style={{ marginTop: '20px', borderTop: '1px solid #cbd5e0', paddingTop: '10px', display: 'flex', justifyContent: 'flex-end' }}>
+                                <div style={{ marginTop: '20px', borderTop: '1px solid #cbd5e0', paddingTop: '10px', display: 'flex', justifyContent: 'space-between' }}>
+                                    <button
+                                        className="btn-secondary"
+                                        onClick={duplicateSelected}
+                                        style={{ width: 'auto', padding: '6px 12px', fontSize: '12px' }}
+                                    >
+                                        Duplicate
+                                    </button>
                                     <button
                                         className="btn-danger"
                                         onClick={deleteSelected}
                                         style={{ width: 'auto', padding: '6px 12px', fontSize: '12px' }}
                                     >
-                                        Delete Table
+                                        Delete
                                     </button>
                                 </div>
                             </>

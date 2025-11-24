@@ -46,16 +46,30 @@
     background: #edf2f7;
 }
 
+/* Viewport */
 .room-canvas {
     flex-grow: 1;
     position: relative;
-    /* Graph paper pattern for precision editing */
-    background-image:
-        linear-gradient(#e2e8f0 1px, transparent 1px),
-        linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
-    background-size: 20px 20px;
     overflow: auto;
+    background-color: #cbd5e0;
+    /* Darker workspace background */
     cursor: grab;
+    display: grid;
+    place-items: center;
+    padding: 40px;
+    /* Padding so we can scroll past edges comfortably */
+}
+
+/* Fixed Map Surface */
+.room-fixed-layer {
+    width: 1400px;
+    height: 900px;
+    position: relative;
+    background-color: #ffffff;
+    background-image: linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
+    background-size: 20px 20px;
+    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.15);
+    flex-shrink: 0;
 }
 
 .room-canvas:active {

@@ -142,10 +142,10 @@ export const LabSectionPage = () => {
 
     return (
         <div className="course-sections-container">
-            <header className="course-sections-header">
-                <h1>Course Sections</h1>
-                <p>Welcome back, {user?.first_name}. Select a section to set as active.</p>
-            </header>
+            {/* <header className="course-sections-header"> */}
+            {/* <h1>Course Sections</h1>
+                <p>Welcome back, {user?.first_name}. Select a section to set as active.</p> */}
+            {/* </header> */}
 
             {activeSectionData && (
                 <div className="current-section-container">
