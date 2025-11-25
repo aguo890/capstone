@@ -132,33 +132,30 @@ input:checked+.slider:before {
 /*              VIEW 2: ROOM MAP               */
 /* =========================================== */
 
-/* This container now defers all sizing to its parent: .lab-view-wrapper */
+/* The main container for the map view, correctly proportioned. */
 .room-floor.map-canvas {
     position: relative;
     width: 100%;
-    /* Fill the wrapper horizontally */
-    height: 100%;
-    /* Fill the wrapper vertically */
+    aspect-ratio: 2200 / 1104;
+    /* Keep the correct aspect ratio */
     overflow: hidden;
     /* Keep the scaled content contained */
-
-    /* The following properties are optional but good for presentation */
     border: 1px solid #e2e8f0;
     border-radius: 8px;
     background-color: #f7fafc;
-    /* Lighter background for the container */
 }
 
 /* LabOverview.css */
 
 .map-physical-world {
-    /* REMOVED: `position: relative` is no longer needed */
-    /* Dimensions are now controlled dynamically by React inline styles */
-    background-color: #ffffff;
-    flex-shrink: 0;
-    /* Prevent shrinking */
+    position: absolute;
+    /* Enable precise positioning */
+    top: 50%;
+    /* Move the top edge to the vertical center */
+    left: 50%;
+    /* Move the left edge to the horizontal center */
 
-    /* Grid Pattern (Moved from canvas to here) */
+    background-color: #ffffff;
     background-image:
         linear-gradient(#e2e8f0 1px, transparent 1px),
         linear-gradient(90deg, #e2e8f0 1px, transparent 1px);

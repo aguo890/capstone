@@ -45,8 +45,8 @@ export const LabLayoutViewer: React.FC<Props> = ({ layout, devices, onDeviceClic
                 style={{
                     width: `${canonicalWidth}px`,
                     height: `${canonicalHeight}px`,
-                    transform: `scale(${scale})`,
-                    transformOrigin: 'top left',
+                    transform: `translate(-50%, -50%) scale(${scale})`,
+                    /* transformOrigin defaults to 'center', which is now correct */
                 }}
             >
                 {/* The original rendering logic is now placed inside the new engine's skeleton */}
