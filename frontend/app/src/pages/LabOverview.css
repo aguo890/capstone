@@ -129,21 +129,36 @@ input:checked+.slider:before {
 /* =========================================== */
 /*              VIEW 2: ROOM MAP               */
 /* =========================================== */
-
-/* Base Floor: The Scrollable Viewport */
+/* Base Floor: The Container */
 .room-floor.map-canvas {
     position: relative;
-    overflow: auto;
-    /* Height adjusts to container, but min set for usability */
-    height: 650px;
+
     width: 100%;
+    /* 1. Limit the width mathematically so it never outgrows the height limit (80vh) 
+       Logic: 80vh * (1400 / 900) = ~1.555 * 80vh */
+    max-width: calc(80vh * 1.555);
+
+    /* 2. Limit the height normally */
+    max-height: 80vh;
+
+    /* 3. Lock Aspect Ratio */
+    aspect-ratio: 1400 / 900;
+
+    /* 4. Center the container itself within the white card */
+    margin: 0 auto;
+
     border: 1px solid #e0e0e0;
+
+
     border-radius: 8px;
     background-color: #8897aa;
-    /* Dark background to highlight the "paper" map */
-    display: grid;
-    place-items: center;
-    /* Centers the map if it's smaller than the screen */
+
+    /* Center the Scaler Wrapper perfectly */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    /* No scrolling allowed - map must scale to fit */
 }
 
 /* The Physical Room: Fixed Size Source of Truth */

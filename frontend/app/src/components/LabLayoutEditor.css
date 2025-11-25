@@ -15,8 +15,13 @@
 
 .layout-editor-container {
     background: white;
+
+    /* Revert to simple, explicit dimensions. This is reliable. */
     width: 90vw;
     height: 85vh;
+
+    /* Removed aspect-ratio as it conflicts with explicit width/height */
+
     border-radius: 8px;
     display: flex;
     flex-direction: column;
@@ -39,38 +44,52 @@
 }
 
 /* --- Workspace & Canvas --- */
+/* ... */
+/* --- Workspace & Canvas --- */
 .editor-workspace {
     flex-grow: 1;
     display: flex;
     overflow: hidden;
     background: #edf2f7;
+    /* Light neutral gray */
+    /* Matches dark neutral backend for better contrast */
+    position: relative;
 }
 
-/* Viewport */
+/* LabLayoutEditor.css */
 .room-canvas {
-    flex-grow: 1;
-    position: relative;
-    overflow: auto;
-    background-color: #cbd5e0;
-    /* Darker workspace background */
+    flex: 1;
+    /* Grow to fill remaining space */
+    width: auto;
+    /* Let Flex determine width */
+    height: 100%;
+    /* Force height check */
+    display: block;
+    /* <-- CHANGE: Disable flexbox behavior */
+    /* justify-content: center; <-- REMOVE */
+    /* align-items: center; <-- REMOVE */
+    overflow: hidden;
+    /* Clip any accidental edges */
+    background-color: transparent;
+    /* Dark backdrop */
     cursor: grab;
-    display: grid;
-    place-items: center;
-    padding: 40px;
-    /* Padding so we can scroll past edges comfortably */
+    position: relative;
+    /* <-- FIX: Establish a positioning context */
 }
 
-/* Fixed Map Surface */
+/* ... specific lines ... */
+/* LabLayoutEditor.css */
 .room-fixed-layer {
-    width: 1400px;
-    height: 900px;
-    position: relative;
+    position: absolute;
+    /* REMOVED top/left. All positioning is now controlled by the React transform prop. */
     background-color: #ffffff;
     background-image: linear-gradient(#e2e8f0 1px, transparent 1px), linear-gradient(90deg, #e2e8f0 1px, transparent 1px);
     background-size: 20px 20px;
-    box-shadow: 0 5px 25px rgba(0, 0, 0, 0.15);
-    flex-shrink: 0;
+    /* box-shadow handled by wrapper for clean edges */
 }
+
+x
+/* ... */
 
 .room-canvas:active {
     cursor: grabbing;
@@ -139,7 +158,10 @@
 /* --- Properties Panel --- */
 .properties-panel {
     width: 280px;
+    flex-shrink: 0;
+    /* <--- Prevents sidebar from being squashed */
     background: white;
+    /* ... */
     border-left: 1px solid #e2e8f0;
     padding: 20px;
     display: flex;

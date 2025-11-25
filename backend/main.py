@@ -443,5 +443,8 @@ def read_root():
     return {"message": "Welcome to the Testing Facility API"}
 
 
+# [Fix] Guard against double-execution when using 'uvicorn main:app --reload'
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # This block only runs if you execute 'python main.py' directly.
+    # It is skipped when run via 'uvicorn' command line to prevent recursion errors.
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

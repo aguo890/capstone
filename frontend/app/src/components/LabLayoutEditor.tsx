@@ -46,21 +46,40 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     const [activeGuides, setActiveGuides] = useState<GuideLine[]>([]);
 
     // Auto-Scale Logic
+    // Auto-Scale Logic
     const [scale, setScale] = useState(1);
+    const [isPanning, setIsPanning] = useState(false);
+    const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+    const panStartRef = useRef({ x: 0, y: 0 }); // Use ref to avoid re-renders on move
+    // FIX: Use ResizeObserver to auto-fill container bounds accurately
     useEffect(() => {
-        const handleResize = () => {
-            if (canvasRef.current) {
-                // Available space minus generous padding
-                const w = canvasRef.current.clientWidth - 80;
-                const h = canvasRef.current.clientHeight - 80;
-                // Calculate fit ratio, maxing out at 1.0 (never scale up)
-                const newScale = Math.min(w / ROOM_WIDTH, h / ROOM_HEIGHT, 1);
-                setScale(newScale < 0.3 ? 0.3 : newScale);
-            }
-        };
-        handleResize(); // Init
-        window.addEventListener('resize', handleResize);
-        return () => window.removeEventListener('resize', handleResize);
+        const element = canvasRef.current;
+        if (!element) return;
+
+        const observer = new ResizeObserver(() => {
+            // FIX: Measure the TRUE container dimensions. No artificial padding.
+            const parentW = element.clientWidth;
+            const parentH = element.clientHeight;
+
+            const scaleW = parentW / ROOM_WIDTH;
+            const scaleH = parentH / ROOM_HEIGHT;
+
+            // STRATEGY SHIFT: Use Math.max to "cover" instead of "contain".
+            const newScale = Math.max(0.1, Math.max(scaleW, scaleH));
+
+            // NEW: Calculate initial pan to center the oversized map
+            const scaledWidth = ROOM_WIDTH * newScale;
+            const scaledHeight = ROOM_HEIGHT * newScale;
+
+            const initialOffsetX = (parentW - scaledWidth) / 2;
+            const initialOffsetY = (parentH - scaledHeight) / 2;
+
+            setScale(newScale);
+            setPanOffset({ x: initialOffsetX, y: initialOffsetY });
+        });
+
+        observer.observe(element);
+        return () => observer.disconnect();
     }, []);
 
     const [dragStart, setDragStart] = useState<{
@@ -207,7 +226,26 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         setActiveGuides([]);
     };
 
+    const handlePanMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+        // Only pan if the direct background is clicked, not a table.
+        if (e.target === e.currentTarget) {
+            setSelectedIdx(null); // Deselect any table
+            panStartRef.current = { x: e.clientX, y: e.clientY };
+            setIsPanning(true);
+        }
+    };
+
     const handleMouseMove = (e: React.MouseEvent) => {
+
+        if (isPanning) {
+            const dx = e.clientX - panStartRef.current.x;
+            const dy = e.clientY - panStartRef.current.y;
+            setPanOffset(prev => ({ x: prev.x + dx, y: prev.y + dy }));
+            panStartRef.current = { x: e.clientX, y: e.clientY };
+            return; // Don't allow table drag simultaneously
+        }
+
+
         if (selectedIdx === null || dragStart === null) return;
 
         // Apply scale inversion so mouse follows object 1:1 visually
@@ -279,6 +317,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         setDragStart(null);
         setResizeMode(false);
         setActiveGuides([]); // Clear red lines
+        setIsPanning(false); // <-- End panning state
     };
 
     // --- Action Wrappers ---
@@ -303,12 +342,29 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             setSelectedIdx(tables.length); // Select the copy immediately
         }
     };
-    const handleSave = async () => { /* reuse existing save logic */
+    const handleSave = async () => {
         try {
+            // [Fix] Sanitize Payload: Ensure ID exists and coords are Ints
+            const payload = tables.map(t => ({
+                ...t,
+                id: t.id ?? 0, // Default to 0 so Pydantic sees an Integer, not undefined
+                ui_x: Math.round(t.ui_x),
+                ui_y: Math.round(t.ui_y),
+                width: Math.round(t.width),
+                height: Math.round(t.height),
+            }));
+
             const res = await fetch('http://127.0.0.1:8000/api/layout/update', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tables)
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
             });
-            if (res.ok) onSave();
+
+            if (res.ok) {
+                onSave();
+            } else {
+                console.error("Save failed with status:", res.status);
+            }
         } catch (e) { console.error(e); }
     };
 
@@ -324,18 +380,25 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                     </div>
                 </div>
 
+                {/* ... */}
                 <div className="editor-workspace">
-                    {/* Canvas Ref remains on scrolling viewport to catch offset mouse clicks? 
-                        Actually, with strict sizing, click events propagate. We just wrap content. */}
-                    <div className="room-canvas" ref={canvasRef} onClick={() => setSelectedIdx(null)}>
+                    {/* Ref goes on the Workspace (Available Space) container */}
+                    <div className="room-canvas" ref={canvasRef} onMouseDown={handlePanMouseDown}>
 
-                        {/* THE FIXED WORLD LAYER */}
+                        {/* 
+                            NO WRAPPER.
+                            The fixed layer is now the single source of truth for scale and pan.
+                            This eliminates the nested-scaling bug.
+                        */}
                         <div className="room-fixed-layer" style={{
-                            transform: `scale(${scale})`,
-                            // Ensure centering works
-                            transformOrigin: 'center center',
-                            boxShadow: '0 0 40px rgba(0,0,0,0.1)'
+                            width: ROOM_WIDTH,
+                            height: ROOM_HEIGHT,
+                            transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${scale})`, // <-- Combined transform
+                            transformOrigin: 'top left',
+                            boxShadow: '0 5px 25px rgba(0, 0, 0, 0.2)', // <-- Shadow moved here
+                            backgroundColor: 'white' // <-- Background moved here
                         }}>
+
 
                             {/* 1. RENDER GUIDES */}
                             {activeGuides.map((g, i) => (
@@ -393,8 +456,10 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                 </div>
                             ))}
 
+                            {/* ... (inside room-canvas) ... */}
                         </div> {/* End room-fixed-layer */}
-                    </div>
+
+                    </div> {/* End room-canvas (Canvas must close BEFORE Panel) */}
 
                     <div className="properties-panel">
                         {selectedIdx !== null ? (
@@ -410,9 +475,9 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                 </div>
                                 <div className="row">
                                     <label>IDs</label>
-                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].start} onChange={(e) => updateSelected('start', parseInt(e.target.value))} />
+                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].start} onChange={(e) => updateSelected('start', parseInt(e.target.value) || 0)} />
                                     -
-                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].end} onChange={(e) => updateSelected('end', parseInt(e.target.value))} />
+                                    <input type="number" style={{ width: 60 }} value={tables[selectedIdx].end} onChange={(e) => updateSelected('end', parseInt(e.target.value) || 0)} />
                                 </div>
                                 <div style={{ marginTop: '20px', borderTop: '1px solid #cbd5e0', paddingTop: '10px', display: 'flex', justifyContent: 'space-between' }}>
                                     <button
@@ -432,9 +497,10 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                 </div>
                             </>
                         ) : <p className="hint-text">Select a table.<br />Guides will appear when aligned.</p>}
-                    </div>
-                </div>
-            </div>
-        </div>
+                    </div> {/* End properties-panel */}
+
+                </div> {/* End editor-workspace */}
+            </div> {/* End layout-editor-container */}
+        </div > /* End modal-overlay */
     );
 };

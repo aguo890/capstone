@@ -49,6 +49,7 @@ export const LabOverview = () => {
     const [showLayoutEditor, setShowLayoutEditor] = useState<boolean>(false);
 
     // Auto-scale for "Simplified" view as well
+    // Auto-scale Logic
     const mapContainerRef = useRef<HTMLDivElement>(null);
     const [mapScale, setMapScale] = useState(1);
 
@@ -56,14 +57,31 @@ export const LabOverview = () => {
         if (!isMapLayout) return;
         const calcScale = () => {
             if (mapContainerRef.current) {
-                const w = mapContainerRef.current.offsetWidth;
-                const ratio = Math.min(w / 1450, 1); // 1450 gives 25px margin on sides
-                setMapScale(ratio);
+                // Get the CONTAINER size (650px height fixed in CSS)
+                const w = mapContainerRef.current.clientWidth;
+                const h = mapContainerRef.current.clientHeight;
+
+                // [Fix] Zero Padding: Map fits tight to the container edges
+                const safeW = w;
+                const safeH = h;
+
+                // Calculate ratios to fit both dimensions
+                const scaleW = safeW / 1400;
+                const scaleH = safeH / 900;
+
+                // Since we fixed CSS Aspect Ratio, these two should be nearly identical.
+                // We pick Min to respect the 'max-height' CSS rule if it kicks in.
+                setMapScale(Math.min(scaleW, scaleH));
             }
         };
-        calcScale();
+        // Initial Calc + Delay to allow DOM paint
+        const timer = setTimeout(calcScale, 100);
         window.addEventListener('resize', calcScale);
-        return () => window.removeEventListener('resize', calcScale);
+
+        return () => {
+            window.removeEventListener('resize', calcScale);
+            clearTimeout(timer);
+        };
     }, [isMapLayout]);
 
     const [sectionName] = useState<string>(() => {
@@ -182,61 +200,73 @@ export const LabOverview = () => {
                     )}
 
                     {/* View 2: Sleek Physical Map */}
+                    {/* View 2: Sleek Physical Map */}
                     {isMapLayout && (
-                        <div className="room-floor map-canvas" ref={mapContainerRef} style={{ overflow: 'hidden', display: 'flex', justifyContent: 'center' }}>
-                            {/* Fixed 'Physical World' wrapper to align coordinates 1:1 with Editor */}
-                            <div className="map-physical-world" style={{
-                                width: '1400px',
-                                height: '900px',
-                                transform: `scale(${mapScale})`,
-                                transformOrigin: 'top center',
-                                flexShrink: 0
-                            }}>
-                                {roomLayout.map((table) => {
-                                    const tableDevices = getDevicesForRange(table.start, table.end);
-                                    const k = table.id ? table.id : `tmp-${table.ui_x}-${table.ui_y}`;
+                        <div className="room-floor map-canvas" ref={mapContainerRef}>
+                            {/* [FIX] Scale Wrapper: Shrinks the DOM footprint to match Visual Scale */}
+                            <div
+                                className="map-scaler-wrapper"
+                                style={{
+                                    width: `${1400 * mapScale}px`,
+                                    height: `${900 * mapScale}px`,
+                                    position: 'relative' // Needed for the child absolute positioning to anchor here if needed, or just flow.
+                                }}
+                            >
+                                <div className="map-physical-world" style={{
+                                    width: '1400px',
+                                    height: '900px',
+                                    transform: `scale(${mapScale})`,
+                                    transformOrigin: 'top left', // Anchors map to 0,0 of wrapper
+                                    position: 'absolute',
+                                    top: 0,
+                                    left: 0
+                                }}>
+                                    {roomLayout.map((table) => {
+                                        const tableDevices = getDevicesForRange(table.start, table.end);
+                                        const k = table.id ? table.id : `tmp-${table.ui_x}-${table.ui_y}`;
 
-                                    return (
-                                        <div
-                                            key={k}
-                                            className="map-table-container"
-                                            style={{
-                                                left: `${table.ui_x}px`,
-                                                top: `${table.ui_y}px`,
-                                                width: `${table.width}px`,
-                                                height: `${table.height}px`,
-                                                transform: `rotate(${table.rotation}deg)`,
-                                            }}
-                                        >
-                                            <div className="map-table-label">
-                                                {table.label}
-                                            </div>
-
+                                        return (
                                             <div
-                                                className="map-table-grid"
+                                                key={k}
+                                                className="map-table-container"
                                                 style={{
-                                                    gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
-                                                    gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
+                                                    left: `${table.ui_x}px`,
+                                                    top: `${table.ui_y}px`,
+                                                    width: `${table.width}px`,
+                                                    height: `${table.height}px`,
+                                                    transform: `rotate(${table.rotation}deg)`,
                                                 }}
                                             >
-                                                {tableDevices.map(d => (
-                                                    <div
-                                                        key={d.id}
-                                                        className={`map-tile-device ${d.is_online ? 'online' : 'offline'}`}
-                                                        title={d.is_online ? `Student: ${d.first_name} ${d.last_name}\nEmail: ${d.student_email}` : `ID: ${d.id}\nStatus: Available`}
-                                                        onClick={() => handleDeviceClick(d)}
-                                                    >
-                                                        <span className="tile-text">
-                                                            {d.is_online ? (d.first_name || d.id) : d.id}
-                                                        </span>
-                                                    </div>
-                                                ))}
+                                                <div className="map-table-label">
+                                                    {table.label}
+                                                </div>
+
+                                                <div
+                                                    className="map-table-grid"
+                                                    style={{
+                                                        gridTemplateColumns: `repeat(${table.grid_cols || 5}, 1fr)`,
+                                                        gridTemplateRows: `repeat(${table.grid_rows || 2}, 1fr)`,
+                                                    }}
+                                                >
+                                                    {tableDevices.map(d => (
+                                                        <div
+                                                            key={d.id}
+                                                            className={`map-tile-device ${d.is_online ? 'online' : 'offline'}`}
+                                                            title={d.is_online ? `Student: ${d.first_name} ${d.last_name}\nEmail: ${d.student_email}` : `ID: ${d.id}\nStatus: Available`}
+                                                            onClick={() => handleDeviceClick(d)}
+                                                        >
+                                                            <span className="tile-text">
+                                                                {d.is_online ? (d.first_name || d.id) : d.id}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })}
+                                </div>
                             </div>
-                        </div>
+                        </div> /* [Fix] Properly close 'room-floor' div */
                     )}
 
                     {showLayoutEditor && (
