@@ -2,6 +2,8 @@
 /*         LAB OVERVIEW DASHBOARD STYLES       */
 /* =========================================== */
 
+
+
 /* --- HEADER SECTION --- */
 .lab-header-row {
     display: flex;
@@ -129,44 +131,29 @@ input:checked+.slider:before {
 /* =========================================== */
 /*              VIEW 2: ROOM MAP               */
 /* =========================================== */
-/* Base Floor: The Container */
+
+/* This container now defers all sizing to its parent: .lab-view-wrapper */
 .room-floor.map-canvas {
     position: relative;
-
     width: 100%;
-    /* 1. Limit the width mathematically so it never outgrows the height limit (80vh) 
-       Logic: 80vh * (1400 / 900) = ~1.555 * 80vh */
-    max-width: calc(80vh * 1.555);
-
-    /* 2. Limit the height normally */
-    max-height: 80vh;
-
-    /* 3. Lock Aspect Ratio */
-    aspect-ratio: 1400 / 900;
-
-    /* 4. Center the container itself within the white card */
-    margin: 0 auto;
-
-    border: 1px solid #e0e0e0;
-
-
-    border-radius: 8px;
-    background-color: #8897aa;
-
-    /* Center the Scaler Wrapper perfectly */
-    display: flex;
-    justify-content: center;
-    align-items: center;
+    /* Fill the wrapper horizontally */
+    height: 100%;
+    /* Fill the wrapper vertically */
     overflow: hidden;
-    /* No scrolling allowed - map must scale to fit */
+    /* Keep the scaled content contained */
+
+    /* The following properties are optional but good for presentation */
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background-color: #f7fafc;
+    /* Lighter background for the container */
 }
 
-/* The Physical Room: Fixed Size Source of Truth */
+/* LabOverview.css */
+
 .map-physical-world {
-    position: relative;
-    /* STRICT SOURCE OF TRUTH DIMENSIONS */
-    width: 1400px;
-    height: 900px;
+    /* REMOVED: `position: relative` is no longer needed */
+    /* Dimensions are now controlled dynamically by React inline styles */
     background-color: #ffffff;
     flex-shrink: 0;
     /* Prevent shrinking */
@@ -291,4 +278,31 @@ input:checked+.slider:before {
 .btn-small:hover {
     background: #f7fafc;
     border-color: #cbd5e0;
+}
+
+/* === Add these styles to LabOverview.css === */
+
+/* Force the main card to manage its children's height with Flexbox */
+.content-card {
+    display: flex;
+    flex-direction: column;
+    /* This assumes the parent of content-card has a defined height, which it should */
+    height: 100%;
+}
+
+/* This is our new wrapper */
+.lab-view-wrapper {
+    flex-grow: 1;
+    /* CRITICAL: Takes up all available vertical space */
+    min-height: 0;
+    /* Prevents flex items from overflowing their container */
+
+    /* These ensure the child (LabLayoutViewer) can correctly use height: 100% */
+    display: flex;
+    flex-direction: column;
+}
+
+/* A small improvement: make the grid view scrollable if it gets too large */
+.student-grid {
+    overflow-y: auto;
 }

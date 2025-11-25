@@ -43,15 +43,29 @@ body {
 .App {
     display: flex;
     /* Puts sidebar next to main content */
-    min-height: 100vh;
+    height: 100vh;
+    /* Use strict height to define the boundary */
+    overflow: hidden;
+    /* Prevent the whole page from ever scrolling */
 }
 
 .main-content {
     flex-grow: 1;
-    /* padding: 20px; removed default padding, let cards handle it */
+    /* This tells it to fill the remaining horizontal space */
     overflow-y: auto;
-    /* Important for scrolling */
-    height: 100vh;
+    /* Any vertical overflow now happens *inside* this div, with its own scrollbar */
+    /* The explicit 'height: 100vh' is removed. Flexbox handles the height automatically. */
+}
+
+/* NEW: This wrapper constrains the page content on wide screens */
+.content-wrapper {
+    width: 100%;
+    max-width: 1800px;
+    /* Generous max-width for readability, mirroring the old grid */
+    margin: 0 auto;
+    /* Horizontally centers the content */
+    padding: 2rem;
+    /* Provides consistent breathing room on all sides */
 }
 
 /* --- Dashboard / Content Cards --- */
@@ -60,9 +74,8 @@ body {
     padding: 40px;
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-    min-height: 95%;
-    /* Use almost full height */
-    margin: 20px;
+    /* min-height has been removed to allow flexbox to control height */
+    /* margin: 20px; */
     /* Create gap from sidebar */
 }
 

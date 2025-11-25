@@ -1,3 +1,4 @@
+/* LabLayoutEditor.css */
 /* --- Modal Wrapper --- */
 .modal-overlay {
     position: fixed;
@@ -54,6 +55,7 @@
     /* Light neutral gray */
     /* Matches dark neutral backend for better contrast */
     position: relative;
+    padding: 1px;
 }
 
 /* LabLayoutEditor.css */
@@ -68,8 +70,7 @@
     /* <-- CHANGE: Disable flexbox behavior */
     /* justify-content: center; <-- REMOVE */
     /* align-items: center; <-- REMOVE */
-    overflow: hidden;
-    /* Clip any accidental edges */
+    /* overflow: hidden; <-- REMOVED: Clipping is no longer needed. */
     background-color: transparent;
     /* Dark backdrop */
     cursor: grab;

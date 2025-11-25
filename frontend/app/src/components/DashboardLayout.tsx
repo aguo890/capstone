@@ -9,8 +9,10 @@ export const DashboardLayout = () => {
         <div className="App">
             <Sidebar />
             <main className="main-content">
-                {/* Child routes will be rendered here */}
-                <Outlet />
+                <div className="content-wrapper">
+                    {/* Child routes will be rendered here */}
+                    <Outlet />
+                </div>
             </main>
         </div>
     );

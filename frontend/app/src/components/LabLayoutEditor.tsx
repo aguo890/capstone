@@ -31,13 +31,14 @@ interface Props {
 }
 
 const SNAP_THRESHOLD = 10; // How close pixels need to be to trigger the red line
-const ROOM_WIDTH = 1400;
-const ROOM_HEIGHT = 900;
+const RESOLUTION_MULTIPLIER = 2; // Create a higher-res coordinate system
+
 export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCancel }) => {
     const initialTables: TableDraft[] = Array.isArray(currentLayout)
         ? JSON.parse(JSON.stringify(currentLayout))
         : [];
 
+    const [roomDimensions, setRoomDimensions] = useState({ width: 1, height: 1 }); // DYNAMIC state
     const [tables, setTables] = useState<TableDraft[]>(initialTables);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
     const [clipboard, setClipboard] = useState<TableDraft | null>(null); // New Clipboard State
@@ -57,25 +58,22 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         if (!element) return;
 
         const observer = new ResizeObserver(() => {
-            // FIX: Measure the TRUE container dimensions. No artificial padding.
             const parentW = element.clientWidth;
             const parentH = element.clientHeight;
 
-            const scaleW = parentW / ROOM_WIDTH;
-            const scaleH = parentH / ROOM_HEIGHT;
+            // GOAL: Set the virtual room dimensions to be a high-res version
+            // of the container's exact aspect ratio.
+            setRoomDimensions({
+                width: parentW * RESOLUTION_MULTIPLIER,
+                height: parentH * RESOLUTION_MULTIPLIER
+            });
 
-            // STRATEGY SHIFT: Use Math.max to "cover" instead of "contain".
-            const newScale = Math.max(0.1, Math.max(scaleW, scaleH));
+            // The scale is now a constant inverse of the multiplier.
+            setScale(1 / RESOLUTION_MULTIPLIER);
 
-            // NEW: Calculate initial pan to center the oversized map
-            const scaledWidth = ROOM_WIDTH * newScale;
-            const scaledHeight = ROOM_HEIGHT * newScale;
-
-            const initialOffsetX = (parentW - scaledWidth) / 2;
-            const initialOffsetY = (parentH - scaledHeight) / 2;
-
-            setScale(newScale);
-            setPanOffset({ x: initialOffsetX, y: initialOffsetY });
+            // With a perfectly fitting canvas, we no longer need letterbox
+            // offsets. Panning can start from the center.
+            setPanOffset({ x: 0, y: 0 });
         });
 
         observer.observe(element);
@@ -294,13 +292,20 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
                 // --- Boundary Check ---
                 const container = canvasRef.current;
-                // --- Boundary Check ---
-                // We drag inside the FIXED 1400x900 layer, regardless of screen size
-                const maxX = ROOM_WIDTH - t.width;
-                const maxY = ROOM_HEIGHT - t.height;
+                if (!container) return copy; // Safety guard
 
-                const safeX = Math.max(0, Math.min(snapX.snappedVal, maxX));
-                const safeY = Math.max(0, Math.min(snapY.snappedVal, maxY));
+                // Calculate the visible boundaries in map-coordinates.
+                // This accounts for how the oversized map is panned/scaled within its container.
+                const minX = -panOffset.x / scale;
+                const minY = -panOffset.y / scale;
+
+                // Find the max visible map coordinate and subtract the table's dimension to get the max allowed 'left'/'top' position.
+                const maxX = ((container.clientWidth - panOffset.x) / scale) - t.width;
+                const maxY = ((container.clientHeight - panOffset.y) / scale) - t.height;
+
+                // Clamp the snapped position within these dynamic, viewport-aware boundaries.
+                const safeX = Math.max(minX, Math.min(snapX.snappedVal, maxX));
+                const safeY = Math.max(minY, Math.min(snapY.snappedVal, maxY));
 
                 copy[selectedIdx] = { ...t, ui_x: safeX, ui_y: safeY };
 
@@ -391,12 +396,13 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                             This eliminates the nested-scaling bug.
                         */}
                         <div className="room-fixed-layer" style={{
-                            width: ROOM_WIDTH,
-                            height: ROOM_HEIGHT,
+                            width: roomDimensions.width,
+                            height: roomDimensions.height,
                             transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${scale})`, // <-- Combined transform
                             transformOrigin: 'top left',
                             boxShadow: '0 5px 25px rgba(0, 0, 0, 0.2)', // <-- Shadow moved here
-                            backgroundColor: 'white' // <-- Background moved here
+                            backgroundColor: 'white', // <-- Background moved here
+                            borderRadius: '8px' // <-- ADDED: Solves corner rendering artifact
                         }}>
 
 
