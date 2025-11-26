@@ -46,7 +46,16 @@ export const LabOverview = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [isMapLayout, setIsMapLayout] = useState<boolean>(false);
+    // Initialize from LocalStorage, default to false (Simplified) if not set
+    const [isMapLayout, setIsMapLayout] = useState<boolean>(() => {
+        return localStorage.getItem('labOverview_isMapLayout') === 'true';
+    });
+
+    // Save to LocalStorage whenever it changes
+    useEffect(() => {
+        localStorage.setItem('labOverview_isMapLayout', String(isMapLayout));
+    }, [isMapLayout]);
+
     const [showLayoutEditor, setShowLayoutEditor] = useState<boolean>(false);
 
     // --- Dynamic Scaling for Room Map ---
@@ -142,9 +151,6 @@ export const LabOverview = () => {
                 <div className="lab-header-row">
                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         <h1>{sectionName}</h1>
-                        <button className="btn-small" onClick={() => setShowLayoutEditor(true)}>
-                            ⚙ Config
-                        </button>
                     </div>
                     <div className="view-toggle">
                         <span className={!isMapLayout ? "active-view" : ""}>Simplified</span>
@@ -194,14 +200,22 @@ export const LabOverview = () => {
                             )}
                             {/* View 2: Sleek Physical Map */}
                             {isMapLayout && (
-                                <LabLayoutViewer
-                                    layout={roomLayout}
-                                    devices={devices}
-                                    onDeviceClick={handleDeviceClick}
-                                    scale={scale} // Pass the calculated scale down
-                                    canonicalWidth={LAB_CANONICAL_WIDTH}
-                                    canonicalHeight={LAB_CANONICAL_HEIGHT}
-                                />
+                                <>
+                                    <button
+                                        className="map-config-overlay-btn"
+                                        onClick={() => setShowLayoutEditor(true)}
+                                    >
+                                        ⚙ Configure Layout
+                                    </button>
+                                    <LabLayoutViewer
+                                        layout={roomLayout}
+                                        devices={devices}
+                                        onDeviceClick={handleDeviceClick}
+                                        scale={scale} // Pass the calculated scale down
+                                        canonicalWidth={LAB_CANONICAL_WIDTH}
+                                        canonicalHeight={LAB_CANONICAL_HEIGHT}
+                                    />
+                                </>
                             )}
                         </div>
 

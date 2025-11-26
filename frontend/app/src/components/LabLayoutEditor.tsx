@@ -502,7 +502,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                     </button>
                                 </div>
                             </>
-                        ) : <p className="hint-text">Select a table.<br />Guides will appear when aligned.</p>}
+                        ) : <p className="hint-text">Select or add a table.<br />You will be able to choose the grid size and the range at which devices are placed.<br />Guides will appear when aligned.<br />Ctrl + C will duplicate a table.<br />Use arrow keys to nudge a table.</p>}
                     </div> {/* End properties-panel */}
 
                 </div> {/* End editor-workspace */}

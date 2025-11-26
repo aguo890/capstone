@@ -20,8 +20,16 @@ export const StudentActivityPage = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    // State for the view toggle
-    const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+    // State for the view toggle (Persisted)
+    const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+        const saved = localStorage.getItem('studentActivity_viewMode');
+        return (saved === 'list' || saved === 'grid') ? saved : 'grid';
+    });
+
+    // Save preference
+    useEffect(() => {
+        localStorage.setItem('studentActivity_viewMode', viewMode);
+    }, [viewMode]);
 
     useEffect(() => {
         const fetchStudentActivity = async () => {

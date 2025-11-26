@@ -303,6 +303,8 @@ input:checked+.slider:before {
 
 /* This is our new wrapper */
 .lab-view-wrapper {
+    position: relative;
+    /* Enabled for absolute positioning of children */
     margin-top: 20px;
     flex-grow: 1;
     /* CRITICAL: Takes up all available vertical space */
@@ -312,4 +314,48 @@ input:checked+.slider:before {
     /* These ensure the child (LabLayoutViewer) can correctly use height: 100% */
     display: flex;
     flex-direction: column;
+}
+
+/* Floating Config Button (Glassmorphism Style) */
+.map-config-overlay-btn {
+    position: absolute;
+    top: 15px;
+    right: 25px;
+    z-index: 50;
+
+    background-color: rgba(255, 255, 255, 0.9);
+    /* Slightly more opaque for legibility */
+    backdrop-filter: blur(8px);
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+
+    padding: 8px 16px;
+    border-radius: 20px;
+
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #4a5568;
+    cursor: pointer;
+
+    /* Hidden by default (Ghost Mode) */
+    opacity: 0;
+    transform: translateY(-10px);
+    pointer-events: none;
+    /* Allows clicking tables underneath when button is hidden */
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Only reveal when the user hovers anywhere over the map wrapper */
+.lab-view-wrapper:hover .map-config-overlay-btn {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    /* Re-enable clicking the button */
+}
+
+.map-config-overlay-btn:hover {
+    transform: translateY(0) scale(1.05);
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+    color: #2b6cb0;
+    background-color: #ffffff;
 }
