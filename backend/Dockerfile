@@ -18,6 +18,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy rest of the code
 COPY main.py .
 COPY database.py .
+COPY schemas.py . 
+COPY backend_health_check.py .
+COPY requirements.txt .
 
 # Default command
 CMD ["python3", "main.py"]
