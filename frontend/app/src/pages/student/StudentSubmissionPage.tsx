@@ -239,7 +239,12 @@ export const StudentSubmissionPage = () => {
                     <h3>My Submissions</h3>
                 </div>
                 {isLoading && <p>Loading history...</p>}
-                {!isLoading && !error && myFiles.length === 0 && <p>No files submitted yet.</p>}
+                {!isLoading && !error && myFiles.length === 0 && (
+                    <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
+                        <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
+                        <p>No files have been submitted</p>
+                    </div>
+                )}
                 {myFiles.length > 0 && (
                     <table>
                         <thead>

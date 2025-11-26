@@ -450,8 +450,7 @@ async def download_file(filename: str):
     raise HTTPException(status_code=404, detail="File not found")
 
 
-# Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
-app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
+# (Duplicate mount removed here. We only keep the mounts at the very bottom of the file)
 
 # --- Original Endpoints (Now correctly implemented) ---
 
@@ -543,15 +542,17 @@ def read_root():
 
 
 # --- Static File Mounting (Place at the very end) ---
-# 1. Instructor Materials
-app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
+# CRITICAL: Mount specific sub-paths BEFORE general paths to prevent route shadowing.
 
-# 2. Student Submissions
+# 1. Student Submissions (/api/downloads/student/...)
 app.mount(
     "/api/downloads/student",
     StaticFiles(directory=STUD_UPLOAD_DIRECTORY),
     name="student_downloads",
 )
+
+# 2. Instructor Materials (/api/downloads/...)
+app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 # [Fix] Guard against double-execution when using 'uvicorn main:app --reload'
 if __name__ == "__main__":
     # This block only runs if you execute 'python main.py' directly.

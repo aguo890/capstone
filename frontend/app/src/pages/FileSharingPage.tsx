@@ -287,7 +287,14 @@ export const FileSharingPage = () => {
                 </div>
                 {isLoading && <p>Loading files...</p>}
                 {/* {error && <p className="error-message">{error}</p>} */}
-                {!isLoading && !error && files.length === 0 && <p>No files have been shared yet.</p>}
+
+                {!isLoading && !error && files.length === 0 && (
+                    <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
+                        <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
+                        <p>No files have been shared yet</p>
+                    </div>
+                )}
+
                 {files.length > 0 && (
                     <table>
                         <thead>

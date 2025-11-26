@@ -29,10 +29,13 @@ const formatBytes = (bytes: number, decimals = 2) => {
 
 export const SubmittedFilesPage = () => {
     const [submissionData, setSubmissionData] = useState<StudentSubmissionRow[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
     const [isDropdownOpen, setDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
 
     useEffect(() => {
+        setIsLoading(true);
         fetch(`${API_BASE_URL}/api/files/student`)
             .then(res => res.json())
             .then(data => {
@@ -43,7 +46,11 @@ export const SubmittedFilesPage = () => {
                     setSubmissionData([]);
                 }
             })
-            .catch(err => console.error("Failed to load submissions", err));
+            .catch(err => {
+                console.error("Failed to load submissions", err);
+                setError("Failed to load submissions.");
+            })
+            .finally(() => setIsLoading(false));
     }, []);
 
     // Filter Logic: Filters the live data based on the search term
@@ -91,49 +98,59 @@ export const SubmittedFilesPage = () => {
             </div>
 
             <div className="file-list-section">
-                <table>
-                    <thead>
-                        <tr>
-                            <th className="sortable col-student">Student <i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-center col-gwid">GWID/ID<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-email">Email<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-center col-computer">Computer<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-name">File Name<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-center col-size">Size<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="sortable col-center col-date">Uploaded On<i className="icon fa-solid fa-sort"></i></th>
-                            <th className="col-center col-actions">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {filteredData.map((row) => (
-                            <tr key={row.user_id}>
-                                <td className="col-student">{row.first_name} {row.last_name}</td>
-                                <td className="col-center">{row.user_id}</td>
-                                <td>{row.email}</td>
-                                <td className="col-center">{row.computer_name || <span className="offline">Offline</span>}</td>
-                                <td className="filename-cell" title={row.original_filename || ""}>
-                                    {row.original_filename || <span className="no-submission">No Submission</span>}
-                                </td>
-                                <td className="col-center">{row.file_size !== null ? formatBytes(row.file_size) : "-"}</td>
-                                <td className="col-center">{row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : "-"}</td>
-                                <td className="col-center">
-                                    {row.file_id && row.stored_filename ? (
-                                        <a
-                                            href={`${API_BASE_URL}/api/downloads/student/${row.stored_filename}`}
-                                            className="download-link"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                        >
-                                            Download
-                                        </a>
-                                    ) : (
-                                        <span className="text-muted">-</span>
-                                    )}
-                                </td>
+                {!isLoading && !error && filteredData.length === 0 && (
+                    <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
+                        <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
+                        <p>No files have been submitted yet</p>
+                    </div>
+                )}
+
+                {filteredData.length > 0 && (
+                    <table>
+                        <thead>
+                            <tr>
+                                <th className="sortable col-student">Student <i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-center col-gwid">GWID/ID<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-email">Email<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-center col-computer">Computer<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-name">File Name<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-center col-size">Size<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-center col-date">Uploaded On<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="col-center col-actions">Actions</th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {filteredData.map((row) => (
+                                <tr key={row.user_id}>
+                                    <td className="col-student">{row.first_name} {row.last_name}</td>
+                                    <td className="col-center">{row.user_id}</td>
+                                    <td>{row.email}</td>
+                                    <td className="col-center">{row.computer_name || <span className="offline">Offline</span>}</td>
+                                    <td className="filename-cell" title={row.original_filename || ""}>
+                                        {row.original_filename || <span className="no-submission">No Submission</span>}
+                                    </td>
+                                    <td className="col-center">{row.file_size !== null ? formatBytes(row.file_size) : "-"}</td>
+                                    <td className="col-center">{row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : "-"}</td>
+                                    <td className="col-center">
+                                        {row.file_id && row.stored_filename ? (
+                                            <a
+                                                href={`${API_BASE_URL}/api/download/${row.stored_filename}`}
+                                                className="download-link"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                download={row.original_filename || "download"}
+                                            >
+                                                Download
+                                            </a>
+                                        ) : (
+                                            <span className="text-muted">-</span>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
             </div>
         </div>
     );

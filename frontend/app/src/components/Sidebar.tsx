@@ -129,7 +129,7 @@ export const Sidebar = () => {
 
                     <li>
                         <NavLink to="/file-sharing" className={getSubLinkClass} title="File Sharing">
-                            <i className="fa-solid fa-share-nodes"></i>
+                            <i className="fa-solid fa-folder-open"></i>
                             {!isCollapsed && <span>File Sharing</span>}
                         </NavLink>
                     </li>
