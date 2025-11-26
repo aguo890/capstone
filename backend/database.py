@@ -154,9 +154,14 @@ def initialize_database():
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS shared_files (
-                id INT AUTO_INCREMENT PRIMARY KEY, original_filename VARCHAR(255) NOT NULL,
-                stored_filename VARCHAR(255) NOT NULL UNIQUE, file_type VARCHAR(100),
-                file_size INT, upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                id INT AUTO_INCREMENT PRIMARY KEY, 
+                user_id INT, -- Link to Student
+                original_filename VARCHAR(255) NOT NULL,
+                stored_filename VARCHAR(255) NOT NULL UNIQUE, 
+                file_type VARCHAR(100),
+                file_size INT, 
+                upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
             )
         """
         )
@@ -484,8 +489,9 @@ def get_all_shared_files():
         return []
     try:
         cursor = conn.cursor(dictionary=True)
+        # Filter: Only return files where user_id IS NULL (Instructor uploads)
         cursor.execute(
-            "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files ORDER BY upload_timestamp DESC"
+            "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
         )
         return cursor.fetchall()
     finally:
@@ -493,7 +499,7 @@ def get_all_shared_files():
 
 
 def add_file_record_and_get_id(
-    original_filename, stored_filename, file_type, file_size
+    original_filename, stored_filename, file_type, file_size, user_id=None
 ):
     conn = get_db_connection()
     if not conn:
@@ -501,17 +507,39 @@ def add_file_record_and_get_id(
     try:
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size) VALUES (%s, %s, %s, %s)",
-            (original_filename, stored_filename, file_type, file_size),
+            "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size, user_id) VALUES (%s, %s, %s, %s, %s)",
+            (original_filename, stored_filename, file_type, file_size, user_id),
         )
         uid = cursor.lastrowid
         conn.commit()
         return uid
-    except:
+    except Error as e:
+        print(f"File Insert Error: {e}")
         conn.rollback()
         return None
     finally:
         conn.close()
+
+
+def get_student_submissions_view():
+    """Combined view for StudentSubmissionPage and Instructor view"""
+    conn = get_db_connection()
+    if not conn:
+        return []
+    cursor = conn.cursor(dictionary=True)
+    # Added sf.stored_filename
+    query = """
+        SELECT u.id as user_id, u.first_name, u.last_name, u.email, 
+               sf.id as file_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp
+        FROM users u
+        LEFT JOIN shared_files sf ON u.id = sf.user_id
+        WHERE u.role = 'student' AND sf.id IS NOT NULL
+        ORDER BY sf.upload_timestamp DESC
+    """
+    cursor.execute(query)
+    res = cursor.fetchall()
+    conn.close()
+    return res
 
 
 def delete_file_record_and_get_filename(file_id):
@@ -550,7 +578,9 @@ def clear_all_shared_files_records():
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM shared_files")
+        # Only delete files where user_id is NULL (Instructor uploads).
+        # This prevents deleting Student Submissions (which have user_id set).
+        cursor.execute("DELETE FROM shared_files WHERE user_id IS NULL")
         count = cursor.rowcount
         conn.commit()
         return count

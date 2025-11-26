@@ -80,7 +80,7 @@
     justify-content: space-between;
     font-size: 0.8rem;
     color: #999;
-    padding: 1rem 0.5rem 1.5rem;
+    padding: 1rem 0.5rem 0rem;
 }
 
 /* --- Progress Bar --- */
@@ -173,10 +173,39 @@
 
 .file-list-section th,
 .file-list-section td {
-    padding: 12px 15px;
+    padding: 10px 8px;
+    /* Reduced padding */
     text-align: left;
     vertical-align: middle;
     border-bottom: 1px solid #e0e0e0;
+}
+
+/* Column Specifics */
+.file-list-section th.col-center,
+.file-list-section td.col-center {
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Width Definitions */
+.file-list-section th.col-name {
+    width: auto;
+    /* Takes remaining space */
+}
+
+.file-list-section th.col-size {
+    width: 100px;
+    white-space: nowrap;
+}
+
+.file-list-section th.col-date {
+    width: 180px;
+    white-space: nowrap;
+}
+
+.file-list-section th.col-actions {
+    width: 160px;
+    white-space: nowrap;
 }
 
 .file-list-section thead th {
@@ -305,9 +334,19 @@
     font-weight: 500;
     color: #333;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    /* Handles very long filenames gracefully */
+    /* Changed from overflow: hidden/ellipsis to auto for scrolling */
+    overflow-x: auto;
+    scrollbar-width: thin;
+    /* Firefox: makes scrollbar smaller */
+}
+
+/* Add this new class for the Table Cell */
+.filename-cell {
+    max-width: 250px;
+    /* The "certain point" after which it scrolls */
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
 }
 
 /* Styling for the file size */

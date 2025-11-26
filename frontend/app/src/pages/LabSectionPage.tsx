@@ -142,136 +142,138 @@ export const LabSectionPage = () => {
 
     return (
         <div className="course-sections-container">
-            {/* <header className="course-sections-header"> */}
-            {/* <h1>Course Sections</h1>
+            <div className="content-card">
+
+                {/* <header className="course-sections-header"> */}
+                {/* <h1>Course Sections</h1>
                 <p>Welcome back, {user?.first_name}. Select a section to set as active.</p> */}
-            {/* </header> */}
+                {/* </header> */}
 
-            {activeSectionData && (
-                <div className="current-section-container">
-                    <h2>In Progress</h2>
-                    <div className="section-card active" key={activeSectionData.section_id}>
-                        <div className="section-card-header">
-                            <h3>{activeSectionData.section_number}</h3>
-                            <span className="active-badge">LIVE</span>
-                        </div>
-                        <p className="course-name">{activeSectionData.course_name}</p>
-                        <div className="section-details">
-                            <span style={{ display: 'flex', alignItems: 'center' }}>
-                                <strong>{activeSectionData.student_count}</strong> &nbsp;Students
-                                <button
-                                    className="view-roster-link"
-                                    onClick={() => handleOpenRoster(activeSectionData.section_id)}
-                                >
-                                    (View Roster)
-                                </button>
-                            </span>
-                            <button
-                                className="enter-section-btn live-btn"
-                                onClick={() => navigateToDashboard(activeSectionData.section_id)}
-                            >
-                                Enter Dashboard
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            <div className="other-sections-container">
-                <h2>{activeSectionData ? "Switch to Section" : "Available Sections"}</h2>
-
-                <div className={`sections-grid ${playIntro ? 'intro-sequence' : ''}`}>
-                    {availableSections.map(section => (
-                        <div key={section.section_id} className="section-card">
+                {activeSectionData && (
+                    <div className="current-section-container">
+                        <h2>In Progress</h2>
+                        <div className="section-card active" key={activeSectionData.section_id}>
                             <div className="section-card-header">
-                                <h3>{section.section_number}</h3>
+                                <h3>{activeSectionData.section_number}</h3>
+                                <span className="active-badge">LIVE</span>
                             </div>
-                            <p className="course-name">{section.course_name}</p>
+                            <p className="course-name">{activeSectionData.course_name}</p>
                             <div className="section-details">
-                                <span className="flex items-center">
-                                    {section.student_count} Students
-                                    <i
-                                        className="fa-solid fa-users-viewfinder cursor-pointer"
-                                        title="View Roster"
-                                        onClick={() => handleOpenRoster(section.section_id)}
-                                    ></i>
+                                <span style={{ display: 'flex', alignItems: 'center' }}>
+                                    <strong>{activeSectionData.student_count}</strong> &nbsp;Students
+                                    <button
+                                        className="view-roster-link"
+                                        onClick={() => handleOpenRoster(activeSectionData.section_id)}
+                                    >
+                                        (View Roster)
+                                    </button>
                                 </span>
                                 <button
-                                    className="enter-section-btn"
-                                    onClick={() => handleSwitchSection(section)}
+                                    className="enter-section-btn live-btn"
+                                    onClick={() => navigateToDashboard(activeSectionData.section_id)}
                                 >
-                                    Set Active
+                                    Enter Dashboard
                                 </button>
                             </div>
-                        </div>
-                    ))}
-
-                    <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
-                        <div className="create-section-content">
-                            <div className="upload-icon"><i className="fa-solid fa-cloud-arrow-up"></i></div>
-                            <h4>Create New Section</h4>
-                            <p className="upload-prompt">Click to upload a CSV</p>
-                            <p className="csv-format-info">course_code,course_name,section_number</p>
-                            <input
-                                type="file"
-                                ref={fileInputRef}
-                                accept=".csv, application/vnd.ms-excel, text/csv"
-                                style={{ display: 'none' }}
-                            />
                         </div>
                     </div>
-                </div>
-            </div>
+                )}
 
-            {/* --- ROSTER MODAL START --- */}
-            {rosterSectionId && (
-                <div className="roster-modal-overlay">
-                    <div className="roster-modal-content">
-                        <div className="roster-header">
-                            <h2>Class Roster</h2>
-                            <button onClick={handleCloseRoster} className="close-roster-btn">✕</button>
-                        </div>
+                <div className="other-sections-container">
+                    <h2>{activeSectionData ? "Switch to Section" : "Available Sections"}</h2>
 
-                        <div className="roster-body">
-                            {/* Add Student Form */}
-                            <div className="enrollment-form">
-                                <input
-                                    type="email"
-                                    placeholder="Student Email (must exist in system)"
-                                    className="enrollment-input"
-                                    value={newStudentEmail}
-                                    onChange={e => setNewStudentEmail(e.target.value)}
-                                />
-                                <button onClick={handleEnrollStudent} className="add-student-btn">
-                                    Add
-                                </button>
-                            </div>
-
-                            {enrollMsg && (
-                                <p className={`roster-message ${enrollMsg.includes('added') ? 'success' : 'error'}`}>
-                                    {enrollMsg}
-                                </p>
-                            )}
-
-                            {/* Student List */}
-                            {rosterLoading ? <p>Loading...</p> : (
-                                <div className="student-list-container">
-                                    {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> :
-                                        rosterStudents.map(student => (
-                                            <div key={student.id} className="student-row">
-                                                <span className="student-name">{student.last_name}, {student.first_name}</span>
-                                                <span className="student-email">{student.email}</span>
-                                            </div>
-                                        ))
-                                    }
+                    <div className={`sections-grid ${playIntro ? 'intro-sequence' : ''}`}>
+                        {availableSections.map(section => (
+                            <div key={section.section_id} className="section-card">
+                                <div className="section-card-header">
+                                    <h3>{section.section_number}</h3>
                                 </div>
-                            )}
+                                <p className="course-name">{section.course_name}</p>
+                                <div className="section-details">
+                                    <span className="flex items-center">
+                                        {section.student_count} Students
+                                        <i
+                                            className="fa-solid fa-users-viewfinder cursor-pointer"
+                                            title="View Roster"
+                                            onClick={() => handleOpenRoster(section.section_id)}
+                                        ></i>
+                                    </span>
+                                    <button
+                                        className="enter-section-btn"
+                                        onClick={() => handleSwitchSection(section)}
+                                    >
+                                        Set Active
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+
+                        <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
+                            <div className="create-section-content">
+                                <div className="upload-icon"><i className="fa-solid fa-cloud-arrow-up"></i></div>
+                                <h4>Create New Section</h4>
+                                <p className="upload-prompt">Click to upload a CSV</p>
+                                <p className="csv-format-info">course_code,course_name,section_number</p>
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    accept=".csv, application/vnd.ms-excel, text/csv"
+                                    style={{ display: 'none' }}
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
-            )}
-            {/* --- ROSTER MODAL END --- */}
 
+                {/* --- ROSTER MODAL START --- */}
+                {rosterSectionId && (
+                    <div className="roster-modal-overlay">
+                        <div className="roster-modal-content">
+                            <div className="roster-header">
+                                <h2>Class Roster</h2>
+                                <button onClick={handleCloseRoster} className="close-roster-btn">✕</button>
+                            </div>
+
+                            <div className="roster-body">
+                                {/* Add Student Form */}
+                                <div className="enrollment-form">
+                                    <input
+                                        type="email"
+                                        placeholder="Student Email (must exist in system)"
+                                        className="enrollment-input"
+                                        value={newStudentEmail}
+                                        onChange={e => setNewStudentEmail(e.target.value)}
+                                    />
+                                    <button onClick={handleEnrollStudent} className="add-student-btn">
+                                        Add
+                                    </button>
+                                </div>
+
+                                {enrollMsg && (
+                                    <p className={`roster-message ${enrollMsg.includes('added') ? 'success' : 'error'}`}>
+                                        {enrollMsg}
+                                    </p>
+                                )}
+
+                                {/* Student List */}
+                                {rosterLoading ? <p>Loading...</p> : (
+                                    <div className="student-list-container">
+                                        {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> :
+                                            rosterStudents.map(student => (
+                                                <div key={student.id} className="student-row">
+                                                    <span className="student-name">{student.last_name}, {student.first_name}</span>
+                                                    <span className="student-email">{student.email}</span>
+                                                </div>
+                                            ))
+                                        }
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+                {/* --- ROSTER MODAL END --- */}
+            </div>
         </div>
     );
 };

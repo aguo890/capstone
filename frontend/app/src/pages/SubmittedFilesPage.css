@@ -1,23 +1,15 @@
-/* --- Base Card for the Page --- */
-.submitted-files-page {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    color: #334155;
-    /* A softer black */
-}
+/* 
+   SubmittedFilesPage.css 
+   Contains ONLY specific styles for the Toolbar, Search, and Status indicators.
+   Inherits Table and Button styles from FileSharingPage.css
+*/
 
-/* --- ADD THIS NEW BLOCK --- */
-/* NEW: Container for the main h1 title */
-.main-title-container {
-    padding-bottom: 1rem;
-    border-bottom: 1px solid #e2e8f0;
+/* --- Toolbar Layout --- */
+.toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     margin-bottom: 1.5rem;
-}
-
-/* --- AND ADD THIS NEW BLOCK --- */
-.main-title-container h1 {
-    font-size: 1.75rem;
-    font-weight: 600;
-    margin: 0;
 }
 
 .page-actions {
@@ -25,49 +17,37 @@
     gap: 0.75rem;
 }
 
-/* ===== START: REPLACE WITH THIS CODE ===================================== */
-
-/* 1. Base Button: Handles CENTERING, padding, and font styles. */
-/* CHANGE IT TO THIS: */
-.btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center !important;
-    /* <--- ADD !important TO THIS LINE */
-    gap: 0.5rem;
-    font-weight: 500;
-    padding: 0.6rem 1.2rem;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background-color 0.2s ease, border-color 0.2s ease;
+/* --- Search Bar --- */
+.search-container {
+    position: relative;
+    width: 100%;
+    max-width: 400px;
 }
 
-/* 2. Primary Button Style (Blue) */
-.btn-primary {
-    background-color: #007bff;
-    color: white;
+.search-container .icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
 }
 
-.btn-primary:hover {
-    background-color: #0056b3;
+.search-container input[type="search"] {
+    width: 100%;
+    padding: 0.7rem 1rem 0.7rem 2.5rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 1rem;
+    transition: box-shadow 0.2s, border-color 0.2s;
 }
 
-/* 3. Secondary Button Style (Gray) */
-.btn-secondary {
-    background-color: #f1f5f9;
-    /* A lighter gray */
-    color: #334155;
-    /* Dark text */
-    border-color: #cbd5e1;
+.search-container input[type="search"]:focus {
+    outline: none;
+    border-color: #007bff;
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
 }
 
-.btn-secondary:hover {
-    background-color: #e2e8f0;
-}
-
-/* ===== END: REPLACE WITH THIS CODE ======================================= */
-/* --- Dropdown for Export --- */
+/* --- Dropdown --- */
 .dropdown-container {
     position: relative;
     display: inline-block;
@@ -110,91 +90,40 @@
 
 .dropdown-menu li:hover {
     background-color: #f1f5f9;
-    /* Light hover effect */
 }
 
-/* Icon rotation for dropdown */
-.icon.ph-caret-down {
+/* Icon rotation */
+.icon.fa-caret-down {
+    margin-left: 8px;
     transition: transform 0.2s ease-in-out;
 }
 
-.icon.ph-caret-down.open {
+.icon.fa-caret-down.open {
     transform: rotate(180deg);
 }
 
-/* --- REPLACE IT WITH THIS --- */
-.toolbar {
-    display: flex;
-    /* Lays out children (search, actions) in a row */
-    justify-content: space-between;
-    /* Pushes search to the left and actions to the right */
-    align-items: center;
-    /* Vertically centers the items on the same line */
-    margin-bottom: 1.5rem;
+/* --- Status Indicators --- */
+.offline {
+    color: #dc3545;
+    font-size: 0.85rem;
+    font-weight: 500;
 }
 
-.search-container {
-    position: relative;
-    width: 100%;
-    max-width: 400px;
-    /* Limit search bar width */
+.no-submission {
+    color: #888;
+    font-style: italic;
+    font-size: 0.9rem;
 }
 
-.search-container .icon {
-    position: absolute;
-    left: 12px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #94a3b8;
+.text-muted {
+    color: #ccc;
 }
 
-.search-container input[type="search"] {
-    width: 100%;
-    padding: 0.7rem 1rem 0.7rem 2.5rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    font-size: 1rem;
-    transition: box-shadow 0.2s, border-color 0.2s;
-}
-
-.search-container input[type="search"]:focus {
-    outline: none;
-    border-color: #007bff;
-    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.15);
-}
-
-/* --- Main Table Container & Styling --- */
-.table-container {
-    overflow-x: auto;
-    /* For responsive behavior on small screens */
-}
-
-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-th,
-td {
-    padding: 1rem;
-    text-align: left;
-    white-space: nowrap;
-    /* Prevents text wrapping */
-    border-bottom: 1px solid #e2e8f0;
-}
-
-thead th {
-    background-color: #f8fafc;
-    color: #64748b;
-    font-size: 0.8rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
+/* --- Sortable Header Indicators --- */
 th.sortable {
     cursor: pointer;
-    transition: color 0.2s ease;
+    white-space: nowrap;
+    /* Prevents text from stacking on top of the icon */
 }
 
 th.sortable:hover {
@@ -202,33 +131,74 @@ th.sortable:hover {
 }
 
 th.sortable .icon {
-    opacity: 0.6;
-    margin-left: 0.25rem;
+    font-size: 0.8em;
+    margin-left: 5px;
+    color: #ccc;
 }
 
 th.sortable:hover .icon {
-    opacity: 1;
-}
-
-tbody tr:hover {
-    background-color: #f8fafc;
-    /* Subtle row highlight on hover */
-}
-
-td .action-link {
     color: #007bff;
-    font-weight: 500;
-    text-decoration: none;
-    transition: color 0.2s ease;
 }
 
-td .action-link:hover {
-    color: #0056b3;
-    text-decoration: underline;
+/* --- Table Header Overrides --- */
+/* Force all headers to be centered as requested */
+.file-list-section thead th {
+    text-align: center !important;
 }
 
-/* Icons */
-.icon {
-    font-size: 1.1rem;
-    vertical-align: middle;
+
+/* --- Extra Columns Specific to this page --- */
+/* These help fit the extra data (Student, GWID, Email) alongside the standard File columns */
+
+.file-list-section .col-student {
+    width: 180px;
+    /* Increased slightly */
+    white-space: nowrap;
+    /* PREVENTS WRAPPING */
+}
+
+/* Keep the student data left-aligned for readability, even though header is centered */
+.file-list-section td.col-student {
+    text-align: left !important;
+}
+
+/* Increased widths to accommodate text + sort icon on one line */
+.file-list-section th.col-gwid {
+    width: 120px;
+}
+
+.file-list-section th.col-email {
+    width: 240px;
+}
+
+.file-list-section th.col-computer {
+    width: 140px;
+}
+
+/* .filename-cell {
+    max-width: 0;
+    width: 100%;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+} */
+
+
+/* --- Scrollbar Visibility Override --- */
+/* Hides the scrollbar visually but keeps the section scrollable */
+
+.filename-cell {
+    overflow-x: auto;
+    /* Ensures scrolling is still enabled */
+    scrollbar-width: none !important;
+    /* Firefox: Hide scrollbar */
+    -ms-overflow-style: none !important;
+    /* IE/Edge: Hide scrollbar */
+}
+
+/* Chrome, Safari, Opera: Hide scrollbar */
+.filename-cell::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
 }

@@ -1,15 +1,17 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 
 // NEW: Student Components
 import StudentLayout from './components/StudentLayout';
 import StudentDashboard from './pages/student/StudentDashboard';
+import { ClassFilesPage } from './pages/student/ClassFilesPage';
+import { StudentSubmissionPage } from './pages/student/StudentSubmissionPage';
 
 // Components
 import { DashboardLayout } from './components/DashboardLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
-// Pages
+// Pages  
 import { LoginPage } from './pages/LoginPage';
 import { LabOverview } from './pages/LabOverview';
 import { LabSectionPage } from './pages/LabSectionPage';
@@ -51,25 +53,16 @@ function App() {
           </ProtectedRoute>
         }
       >
+        {/* Fix: Catch legacy flat URL from login and redirect to nested structure */}
+        <Route path="/student-dashboard" element={<Navigate to="/student/dashboard" replace />} />
+
         <Route path="/student/dashboard" element={<StudentDashboard />} />
 
-        {/* Placeholders so sidebar buttons don't crash the app yet */}
-        <Route path="/student/files" element={<StudentDashboard />} />
-        <Route path="/student/submit" element={<StudentDashboard />} />
-      </Route>{/* PROTECTED ROUTES: Student Dashboard (The Walled Garden) */}
-      <Route
-        element={
-          <ProtectedRoute allowedRoles={['student']}>
-            <StudentLayout />
-          </ProtectedRoute>
-        }
-      >
-        {/* FIX: Aligned path with AuthContext redirect string */}
-        <Route path="/student-dashboard" element={<StudentDashboard />} />
+        {/* Render ClassFilesPage for file viewing */}
+        <Route path="/student/files" element={<ClassFilesPage />} />
 
-        {/* Placeholders */}
-        <Route path="/student-files" element={<StudentDashboard />} />
-        <Route path="/student-submit" element={<StudentDashboard />} />
+        {/* Activates the Submission Page */}
+        <Route path="/student/submit" element={<StudentSubmissionPage />} />
       </Route>
 
       {/* Fallback Route: Redirect unknown URLs to Login */}

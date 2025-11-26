@@ -1,6 +1,4 @@
 // frontend/app/src/pages/FileSharingPage.tsx (COMPLETE REPLACEMENT)
-
-
 import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
 import axios, { CancelTokenSource } from 'axios'; // Import Axios
 import './FileSharingPage.css'; // We'll be updating this file extensively
@@ -41,7 +39,6 @@ export const FileSharingPage = () => {
     const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-    // --- Data Fetching & Handling ---
     // --- Data Fetching & Handling ---
     const fetchFiles = async () => {
         setIsLoading(true); // Set loading to true at the start of the fetch
@@ -197,6 +194,7 @@ export const FileSharingPage = () => {
 
 
     // ** FIX IS HERE: The full implementation of the function **
+    // ** FIX IS HERE: The full implementation of the function **
     const formatBytes = (bytes: number, decimals = 2): string => {
         if (bytes === 0) return '0 Bytes';
         const k = 1024;
@@ -206,15 +204,12 @@ export const FileSharingPage = () => {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
     };
 
-
-
-
     return (
         <div className="content-card">
             {/* <h1>File Sharing</h1> */}
 
             <div className="file-uploader-card">
-                <h3>Upload Files</h3>
+                {/* <h3>Upload Files</h3> */}
 
                 {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
                 {selectedFiles.length === 0 ? (
@@ -229,7 +224,7 @@ export const FileSharingPage = () => {
                     </div>
                 ) : (
                     <div className="file-selected-info-list">
-                        <h4>Files Ready for Upload:</h4>
+                        {/* <h4>Files Ready for Upload:</h4> */}
                         <ul>
                             {selectedFiles.map((file, index) => (
                                 <li key={index}>
@@ -297,19 +292,19 @@ export const FileSharingPage = () => {
                     <table>
                         <thead>
                             <tr>
-                                <th>File Name</th>
-                                <th>Size</th>
-                                <th>Uploaded On</th>
-                                <th>Actions</th>
+                                <th className="col-name">File Name</th>
+                                <th className="col-center col-size">Size</th>
+                                <th className="col-center col-date">Uploaded On</th>
+                                <th className="col-center col-actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {files.map((file) => (
                                 <tr key={file.id}>
-                                    <td>{file.original_filename}</td>
-                                    <td>{formatBytes(file.file_size)}</td>
-                                    <td>{new Date(file.upload_timestamp).toLocaleString()}</td>
-                                    <td>
+                                    <td className="filename-cell" title={file.original_filename}>{file.original_filename}</td>
+                                    <td className="col-center">{formatBytes(file.file_size)}</td>
+                                    <td className="col-center">{new Date(file.upload_timestamp).toLocaleString()}</td>
+                                    <td className="col-center">
                                         <a href={`${API_BASE_URL}/api/downloads/${file.stored_filename}`}
                                             className="download-link" target="_blank" rel="noopener noreferrer">
                                             Download

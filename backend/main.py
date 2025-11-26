@@ -6,9 +6,18 @@ load_dotenv()  # This line reads the .env file and loads the variables
 import os
 import uuid
 import shutil
-from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends, APIRouter
+from fastapi import (
+    FastAPI,
+    UploadFile,
+    File,
+    Form,
+    HTTPException,
+    Header,
+    Depends,
+    APIRouter,
+)
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
@@ -18,8 +27,10 @@ from typing import Optional, List  # Make sure List is imported from typing
 from schemas import LogInRequest, EnrollRequest, SectionListResponse, LayoutTableUpdate
 
 
-UPLOAD_DIRECTORY = "./project_uploads"
+UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
+STUD_UPLOAD_DIRECTORY = "./student_submissions"  # Student Homework
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
+os.makedirs(STUD_UPLOAD_DIRECTORY, exist_ok=True)
 
 
 # --- NEW: Lifespan Context Manager ---
@@ -36,9 +47,18 @@ async def lifespan(app: FastAPI):
     database.initialize_database()
 
     # 2. Synchronize the database with the actual files on disk to remove orphans
-    database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
+    # FOR STABILITY TESTING: We skip this to prevent startup hangs.
+    # print("--- Syncing Filesystem... ---")
+    # try:
+    #     database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
+    #     print("--- Filesystem Sync Complete ---")
+    # except Exception as e:
+    #     print(
+    #         f"⚠️ Warning: Filesystem sync failed, but starting server anyway. Error: {e}"
+    #     )
+    print("--- SKIPPING Filesystem Sync for Stability ---")
 
-    print("--- Startup Complete. Application is ready. ---")
+    print("--- Startup Complete. Application is ready. ---", flush=True)
 
     yield  # The application runs here
 
@@ -251,7 +271,68 @@ def list_files():
     return files
 
 
-# In backend/main.py
+# --- STUDENT SPECIFIC ENDPOINTS ---
+
+
+@app.get("/api/files/student")
+def list_student_files():
+    """Returns all submission records; client filters by their email."""
+    # This View handles both the Student Page (filtered on client)
+    # and Instructor Page (shows all).
+    return database.get_student_submissions_view()
+
+
+@app.post("/api/upload/student")
+async def upload_student_files(
+    files: List[UploadFile] = File(...),
+    email: str = Form(...),
+):
+    """
+    Handles student assignment submissions.
+    Links the file to the user_id corresponding to the email.
+    """
+    # 1. Lookup User ID based on Email
+    conn = database.get_db_connection()
+    user_id = None
+    if conn:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT id FROM users WHERE email = %s", (email,))
+        row = cur.fetchone()
+        conn.close()
+        if row:
+            user_id = row["id"]
+
+    if not user_id:
+        raise HTTPException(status_code=400, detail="Student email not found.")
+
+    # 2. Save Files
+    try:
+        saved_count = 0
+        for file in files:
+            ext = os.path.splitext(file.filename)[1].lower()
+            stored_filename = f"{uuid.uuid4()}{ext}"
+            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, stored_filename)
+
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+
+            file_size = os.path.getsize(file_path)
+
+            # Insert with USER ID linkage
+            database.add_file_record_and_get_id(
+                original_filename=file.filename,
+                stored_filename=stored_filename,
+                file_type=file.content_type,
+                file_size=file_size,
+                user_id=user_id,
+            )
+            saved_count += 1
+
+        return {"message": f"Successfully submitted {saved_count} assignment(s)."}
+
+    except Exception as e:
+        print(f"Student Upload Error: {e}")
+        raise HTTPException(status_code=500, detail="Upload failed during processing.")
 
 
 # When the frontend makes a DELETE request to /api/files/all,
@@ -351,6 +432,24 @@ def get_student_activity():
     return online_students
 
 
+@app.get("/api/download/{filename}")
+async def download_file(filename: str):
+    """
+    Dynamic download handler. Checks both Instructor and Student directories.
+    """
+    # 1. Check Instructor Directory
+    path_instructor = os.path.join(UPLOAD_DIRECTORY, filename)
+    if os.path.exists(path_instructor):
+        return FileResponse(path_instructor)
+
+    # 2. Check Student Directory
+    path_student = os.path.join(STUD_UPLOAD_DIRECTORY, filename)
+    if os.path.exists(path_student):
+        return FileResponse(path_student)
+
+    raise HTTPException(status_code=404, detail="File not found")
+
+
 # Mounts the '/api/downloads' route to serve files from the UPLOAD_DIRECTORY.
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
@@ -443,6 +542,16 @@ def read_root():
     return {"message": "Welcome to the Testing Facility API"}
 
 
+# --- Static File Mounting (Place at the very end) ---
+# 1. Instructor Materials
+app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
+
+# 2. Student Submissions
+app.mount(
+    "/api/downloads/student",
+    StaticFiles(directory=STUD_UPLOAD_DIRECTORY),
+    name="student_downloads",
+)
 # [Fix] Guard against double-execution when using 'uvicorn main:app --reload'
 if __name__ == "__main__":
     # This block only runs if you execute 'python main.py' directly.
