@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
+import React, { useState, useEffect, useRef, ChangeEvent, useCallback } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import { useAuth } from '../../context/AuthContext';
 import '../FileSharingPage.css';
@@ -39,7 +39,7 @@ export const StudentSubmissionPage = () => {
 
     // 1. Fetch files and filter for ONLY this user
     // We hit the 'submissions' view endpoint which gives all details needed for the table
-    const fetchMyFiles = async () => {
+    const fetchMyFiles = useCallback(async () => {
         if (!user?.email) return;
 
         setIsLoading(true);
@@ -64,11 +64,11 @@ export const StudentSubmissionPage = () => {
         } finally {
             setIsLoading(false);
         }
-    };
+    }, [user]);
 
     useEffect(() => {
         fetchMyFiles();
-    }, [user?.email]);
+    }, [fetchMyFiles]);
 
     // --- File Selection Handlers ---
     const handleFilesSelected = (uploadedFiles: FileList | null) => {
