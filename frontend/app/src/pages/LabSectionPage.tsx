@@ -161,12 +161,12 @@ export const LabSectionPage = () => {
                             <div className="section-details">
                                 <span style={{ display: 'flex', alignItems: 'center' }}>
                                     <strong>{activeSectionData.student_count}</strong> &nbsp;Students
-                                    <button
-                                        className="view-roster-link"
+                                    <i
+                                        className="fa-solid fa-users-viewfinder cursor-pointer"
+                                        title="View Roster"
                                         onClick={() => handleOpenRoster(activeSectionData.section_id)}
-                                    >
-                                        (View Roster)
-                                    </button>
+                                        style={{ marginLeft: '10px' }}
+                                    ></i>
                                 </span>
                                 <button
                                     className="enter-section-btn live-btn"

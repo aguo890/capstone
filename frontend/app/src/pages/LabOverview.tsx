@@ -82,9 +82,7 @@ export const LabOverview = () => {
 
         // Cleanup observer on unmount or when view toggles
         return () => resizeObserver.disconnect();
-        // ...
-    }, [isMapLayout]); // Re-run when the map view is toggled
-
+    }, [isMapLayout, loading, devices.length]); // Re-run when layout, loading state, or data changes
     const [sectionName] = useState<string>(() => {
         const storedName = localStorage.getItem('activeCourseName');
         return storedName ? storedName : `Section ${sectionId}`;
