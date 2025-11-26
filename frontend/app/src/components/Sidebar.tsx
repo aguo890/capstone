@@ -11,8 +11,6 @@ export const Sidebar = () => {
     // 1. ADD: Collapsed State
     const [isCollapsed, setIsCollapsed] = useState(false);
 
-    const [showToast, setShowToast] = useState(false);
-
     // 1. State for Active Name
     const [activeCourseName, setActiveCourseName] = useState(localStorage.getItem('activeCourseName'));
     const [savedId, setSavedId] = useState(localStorage.getItem('activeSectionId'));
@@ -70,13 +68,6 @@ export const Sidebar = () => {
         // 2. UPDATE: Dynamic Class Name
         <div className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
 
-            {/* Hide toast when collapsed so it doesn't look weird */}
-            {showToast && !isCollapsed && (
-                <div className="toast-notification">
-                    <i className="fa-solid fa-triangle-exclamation"></i>
-                    <span>Please enter a section first.</span>
-                </div>
-            )}
 
             <header className="sidebar-header">
                 <img src={gwLogo} alt="GWU Logo" className="sidebar-logo" />
