@@ -377,7 +377,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         <div className="modal-overlay" onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}>
             <div className="layout-editor-container">
                 <div className="editor-header">
-                    <h3>Room Planner</h3>
+                    <h3>Room Planner (Expiremental)</h3>
                     <div>
                         <button className="btn-secondary" onClick={addTable}>+ Add Table</button>
                         <button className="btn-primary" style={{ marginLeft: '10px' }} onClick={handleSave}>Save</button>
