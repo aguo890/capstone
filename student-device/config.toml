@@ -1,0 +1,84 @@
+[general]
+template_dir = "/opt/home_template"
+archive_dir = "/var/log/assessment_archives"
+student_user = "student"
+template_tar = "home_template.tar.gz"
+template_strip = 1
+
+[clientpiece]
+local_submission_url = "http://192.168.88.249:8088"
+clientpiece_repo_path = "~/Git/clientpiece"
+
+[dnf_packages]
+packages = [
+    "cmake",
+    "code",
+    "firefox",
+    "gcc",
+    "gdb",
+    "git",
+    "java-21-openjdk-devel",
+    "make",
+    "python3",
+    "python3-virtualenv",
+    "valgrind",
+    "ripgrep",
+    "neovim",
+    "helix",
+    "thonny",
+    "nano"
+]
+
+[code_extensions]
+extensions = [
+    "ms-python.debugpy",
+    "ms-python.python",
+    "ms-python.vscode-pylance",
+    "ms-toolsai.jupyter",
+    "ms-vscode.cpptools",
+    "redhat.java",
+    "vscjava.vscode-gradle",
+    "vscjava.vscode-java-debug",
+    "vscjava.vscode-java-dependency",
+    "vscjava.vscode-java-pack",
+    "vscjava.vscode-java-test",
+    "vscjava.vscode-maven"
+]
+
+[applications]
+to_prohibit = [
+    "gnome-boxes",
+    "gnome-calculator",
+    "gnome-calendar",
+    "gnome-clocks",
+    "gnome-connections",
+    "gnome-contacts",
+    "gnome-disks",
+    "gnome-maps",
+    "gnome-software",
+    "gnome-tour",
+    "gnome-weather",
+    "libreoffice",
+    "rhythmbox"
+]
+
+[additional_files]
+files = [
+#   { "destination" = "/usr/share/code/resources/app/product.json", "source" = "files/vscode_extension_disable.json", "executable" = false },
+    { "destination" = "/opt/home_template/.config/Code/User/settings.json", "source" = "files/vscode_settings.json", "executable" = false },
+    { "destination" = "/etc/dconf/db/local.d/00-logout", "source" = "files/00-logout", "executable" = false },
+    { "destination" = "/etc/dconf/db/local.d/locks/lockdown", "source" = "files/lockdown", "executable" = false },
+    { "destination" = "/etc/sudoers", "source" = "files/sudoers", "executable" = false},
+    { "destination" = "/usr/lib/systemd/logind.conf", "source" = "files/logind.conf", "executable" = false}
+]
+
+[additional_commands]
+commands = [
+    "command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sudo UV_INSTALL_DIR=/usr/local/bin sh", # install uv system-wide if not present
+    "mkdir -p /home/admin/.ssh",
+    "echo \"PUBLIC KEY CONTENTS HERE\" >> /home/admin/.ssh/authorized_keys", # replace with public key for remote authentication
+    "sed -i 's/#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config",
+    "systemctl restart sshd",
+    "dconf update"
+
+]

@@ -1,0 +1,57 @@
+# By default, just will run the build command
+_default: build
+
+# Lint code with ruff
+_lint:
+    ruff check . --fix
+
+# Format code and sort imports with ruff
+_format:
+    ruff format .
+    ruff check --fix --select I .
+
+# Lint and format in one command
+lint-format: _lint _format
+
+# Build the setup script
+build:
+    just _build-clientpiece
+    uv run build.py
+    @just _clean-clientpiece
+    @echo "Build completed successfully! You can now copy your home template tar to your image as well as setup.sh and and run it to set up the environment."
+
+# Build the clientpiece repo and copy necessary files
+_build-clientpiece:
+    #!/usr/bin/env bash
+    
+    # Read clientpiece repo path from config
+    CLIENTPIECE_PATH=$(grep "clientpiece_repo_path" config.toml | cut -d'"' -f2)
+    CLIENTPIECE_PATH="${CLIENTPIECE_PATH/#\~/$HOME}"
+
+    if [ -z "$CLIENTPIECE_PATH" ]; then
+        echo "Warning: clientpiece_repo_path not found in config.toml. Skipping clientpiece build."
+        exit 0
+    fi
+
+    if [ ! -d "$CLIENTPIECE_PATH" ]; then
+        echo "Error: CLIENTPIECE_PATH '$CLIENTPIECE_PATH' does not exist or is not a directory"
+        exit 1
+    fi
+
+    (cd "$CLIENTPIECE_PATH" && just build)
+    
+    if [ -f "$CLIENTPIECE_PATH/main.py" ]; then
+        cp "$CLIENTPIECE_PATH/main.py" files/submit_main.py
+    fi
+    
+    if [ -f "$CLIENTPIECE_PATH/requirements.txt" ]; then
+        cp "$CLIENTPIECE_PATH/requirements.txt" files/submit_requirements.txt
+    fi
+    
+    if [ -f "$CLIENTPIECE_PATH/build_binary.sh" ]; then
+        cp "$CLIENTPIECE_PATH/build_binary.sh" files/submit_build.sh
+    fi
+
+# Remove the clientpiece files
+_clean-clientpiece:
+    @rm -f files/submit_main.py files/submit_requirements.txt files/submit_build.sh

@@ -1,0 +1,4 @@
+/org/gnome/desktop/lockdown/disable-lock-screen
+/org/gnome/desktop/lockdown/disable-user-switching
+/org/gnome/login-screen/disable-user-list
+/org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type

@@ -1,0 +1,9 @@
+[org/gnome/desktop/lockdown]
+disable-lock-screen=true
+disable-user-switching=true
+
+[org/gnome/login-screen]
+disable-user-list=true
+
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
