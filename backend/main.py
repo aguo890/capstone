@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanage
 from pydantic import BaseModel
 import database
 from typing import Optional, List  # Make sure List is imported from typing
-from schemas import LogInRequest, EnrollRequest, SectionListResponse, LayoutTableUpdate
+from schemas import LogInRequest, EnrollRequest, SectionListResponse, LayoutTableUpdate, DeviceUplinkRequest
 
 
 UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
@@ -533,6 +533,18 @@ def trigger_bulk_simulation(
     """
     result = database.simulate_bulk_activity(action, count, section_id)
     return result
+
+@app.post("/device_uplink")
+async def device_uplink(payload: DeviceUplinkRequest):
+    # Extract data
+    data = payload.dict()
+
+    print("Received device uplink:", data)
+
+    # This is where you'd store the data in a DB, log it, etc.
+    # db.insert_device_uplink(data)
+
+    return {"status": "success", "message": "Device uplink received", "data": data}
 
 
 # Root endpoint

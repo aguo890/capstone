@@ -1,5 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
+from datetime import datetime
 
 
 # --- Authentication Models ---
@@ -39,3 +40,11 @@ class LayoutTableUpdate(BaseModel):
     rotation: int = 0
     grid_rows: int = 2
     grid_cols: int = 5
+
+# --- Device Uplink Models ---
+class DeviceUplinkRequest(BaseModel):
+    mac_address: str = Field(..., example="AA:BB:CC:DD:EE:FF")
+    ip_address: str = Field(..., example="192.168.1.54")
+    student_gwid: str = Field(..., example="G12345678")
+    device: str = Field(..., example="MacBook Pro")
+    login_time: datetime = Field(..., example="2025-11-26T14:32:00")
