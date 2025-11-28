@@ -290,5 +290,6 @@ export const SubmittedFilesPage = () => {
                 )}
             </div>
         </div>
+        // End Content Card
     );
 };
