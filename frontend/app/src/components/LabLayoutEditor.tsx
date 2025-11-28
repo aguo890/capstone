@@ -20,8 +20,7 @@ interface TableDraft {
 interface GuideLine {
     type: 'vertical' | 'horizontal';
     position: number;   // The X or Y coordinate
-    start: number;      // Line draw start
-    end: number;        // Line draw end
+    variant: 'center' | 'edge';
 }
 
 interface Props {
@@ -121,6 +120,25 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
             if (selectedIdx === null) return;
 
+            // DELETE: Backspace or Delete
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+                e.preventDefault();
+                setTables(prev => prev.filter((_, i) => i !== selectedIdx));
+                setSelectedIdx(null);
+                return;
+            }
+
+            // ROTATE: 'R' Key
+            if (e.key.toLowerCase() === 'r') {
+                setTables(prev => {
+                    const copy = [...prev];
+                    const t = copy[selectedIdx];
+                    copy[selectedIdx] = { ...t, rotation: (t.rotation + 90) % 360 };
+                    return copy;
+                });
+                return;
+            }
+
             if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
                 e.preventDefault();
                 setTables(prev => {
@@ -146,7 +164,8 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         currentPos: number,
         currentSize: number,
         otherTables: TableDraft[],
-        axis: 'x' | 'y'
+        axis: 'x' | 'y',
+        roomSize: number
     ) => {
         let bestSnap = currentPos; // Default: no snap
         let guide: GuideLine | null = null;
@@ -159,46 +178,58 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             { val: currentPos + currentSize, label: 'end' }
         ];
 
+        // 1. Check Room Center (Priority Base)
+        const roomCenter = roomSize / 2;
+        currentEdges.forEach(cEdge => {
+            const diff = Math.abs(cEdge.val - roomCenter);
+            if (diff < minDiff) {
+                minDiff = diff;
+
+                // Calculate offset to center the table on the room axis
+                if (cEdge.label === 'center') bestSnap = roomCenter - currentSize / 2;
+                else if (cEdge.label === 'end') bestSnap = roomCenter - currentSize;
+                else bestSnap = roomCenter;
+
+                guide = {
+                    type: axis === 'x' ? 'vertical' : 'horizontal',
+                    position: roomCenter,
+                    variant: 'edge' // Use 'edge' style for a solid red room axis line
+                };
+            }
+        });
+
+        // 2. Check Table Neighbors
         otherTables.forEach(other => {
             const otherPos = axis === 'x' ? other.ui_x : other.ui_y;
             const otherSize = axis === 'x' ? other.width : other.height;
 
+            // Target Edges with Labels to detect Center alignment
             const otherEdges = [
-                otherPos,
-                otherPos + otherSize / 2,
-                otherPos + otherSize
+                { val: otherPos, label: 'start' },
+                { val: otherPos + otherSize / 2, label: 'center' },
+                { val: otherPos + otherSize, label: 'end' }
             ];
 
             // Compare every edge of Current vs every edge of Others
             currentEdges.forEach(cEdge => {
                 otherEdges.forEach(oEdge => {
-                    const diff = Math.abs(cEdge.val - oEdge);
+                    const diff = Math.abs(cEdge.val - oEdge.val);
 
                     if (diff < minDiff) {
                         minDiff = diff;
 
                         // Calculate offset needed to snap
-                        // If 'center', we shift back by half width
-                        if (cEdge.label === 'center') bestSnap = oEdge - currentSize / 2;
-                        else if (cEdge.label === 'end') bestSnap = oEdge - currentSize;
-                        else bestSnap = oEdge;
+                        if (cEdge.label === 'center') bestSnap = oEdge.val - currentSize / 2;
+                        else if (cEdge.label === 'end') bestSnap = oEdge.val - currentSize;
+                        else bestSnap = oEdge.val;
 
-                        // Create visual guide line
-                        const startPoint = Math.min(
-                            axis === 'x' ? dragStart?.elemY || 0 : dragStart?.elemX || 0,
-                            axis === 'x' ? other.ui_y : other.ui_x
-                        );
-
-                        const endPoint = Math.max(
-                            (axis === 'x' ? dragStart?.elemY || 0 : dragStart?.elemX || 0) + (axis === 'x' ? dragStart?.elemH || 0 : dragStart?.elemW || 0),
-                            (axis === 'x' ? other.ui_y : other.ui_x) + (axis === 'x' ? other.height : other.width)
-                        );
+                        // Detect alignment type for visual styling (Solid for Edges, Dashed for Center)
+                        const isCenterVariant = cEdge.label === 'center' || oEdge.label === 'center';
 
                         guide = {
                             type: axis === 'x' ? 'vertical' : 'horizontal',
-                            position: oEdge, // Where the red line sits
-                            start: startPoint,
-                            end: endPoint
+                            position: oEdge.val,
+                            variant: isCenterVariant ? 'center' : 'edge'
                         };
                     }
                 });
@@ -285,8 +316,8 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 const rawX = dragStart.elemX + dx;
                 const rawY = dragStart.elemY + dy;
 
-                const snapX = getSnappedPosition(rawX, t.width, others, 'x');
-                const snapY = getSnappedPosition(rawY, t.height, others, 'y');
+                const snapX = getSnappedPosition(rawX, t.width, others, 'x', roomDimensions.width);
+                const snapY = getSnappedPosition(rawY, t.height, others, 'y', roomDimensions.height);
 
 
 
@@ -410,12 +441,13 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                             {activeGuides.map((g, i) => (
                                 <div
                                     key={i}
-                                    className={`smart-guide ${g.type}`}
+                                    className={`smart-guide ${g.type} guide-${g.variant}`}
                                     style={{
-                                        left: g.type === 'vertical' ? g.position : g.start,
-                                        top: g.type === 'horizontal' ? g.position : g.start,
-                                        width: g.type === 'vertical' ? '1px' : (g.end - g.start),
-                                        height: g.type === 'horizontal' ? '1px' : (g.end - g.start),
+                                        // Full room span logic
+                                        left: g.type === 'vertical' ? g.position : 0,
+                                        top: g.type === 'horizontal' ? g.position : 0,
+                                        width: g.type === 'vertical' ? '1px' : '100%',
+                                        height: g.type === 'horizontal' ? '1px' : '100%',
                                     }}
                                 />
                             ))}
@@ -436,13 +468,21 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                     onMouseDown={(e) => handleMouseDown(e, idx, 'move')}
                                     onClick={(e) => e.stopPropagation()}
                                 >
+                                    {/* LIVE TOOLTIP: Place at the top level of the table wrapper */}
+                                    {selectedIdx === idx && dragStart && (
+                                        <div className="live-tooltip">
+                                            {resizeMode
+                                                ? `W: ${Math.round(table.width)} H: ${Math.round(table.height)}`
+                                                : `X: ${Math.round(table.ui_x)} Y: ${Math.round(table.ui_y)}`}
+                                        </div>
+                                    )}
+
                                     <div className="drag-handle">{table.label}</div>
                                     <div className="table-content-preview"
                                         style={{
                                             display: 'grid',
                                             gridTemplateRows: `repeat(${table.grid_rows}, 1fr)`,
                                             gridTemplateColumns: `repeat(${table.grid_cols}, 1fr)`,
-                                            // Visual Fix: Use background color + gap to create distinct grid lines (Graph Paper effect)
                                             backgroundColor: '#cbd5e0',
                                             gap: '1px',
                                             padding: '1px',
@@ -461,8 +501,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                     />
                                 </div>
                             ))}
-
-                            {/* ... (inside room-canvas) ... */}
                         </div> {/* End room-fixed-layer */}
 
                     </div> {/* End room-canvas (Canvas must close BEFORE Panel) */}

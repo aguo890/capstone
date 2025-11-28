@@ -223,10 +223,60 @@ x
 /* --- Smart Guides --- */
 .smart-guide {
     position: absolute;
-    background-color: #e53e3e;
-    /* Red */
+    background-color: #f56565;
+    /* Slightly softer red */
     pointer-events: none;
     z-index: 999;
+    box-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
+    /* visibility on dark bg */
+}
+
+/* Variant: Center (Dashed) */
+.smart-guide.guide-center {
+    background-color: transparent;
+    border-left: 1px dashed #fc8181;
+    border-top: 1px dashed #fc8181;
+}
+
+/* Ensure dashed borders only apply to the correct axis */
+.smart-guide.vertical.guide-center {
+    border-top: none;
+}
+
+.smart-guide.horizontal.guide-center {
+    border-left: none;
+}
+
+/* Variant: Edge (Solid) */
+.smart-guide.guide-edge {
+    background-color: #e53e3e;
+}
+
+/* --- Live Tooltip --- */
+.live-tooltip {
+    position: absolute;
+    top: -30px;
+    left: 0;
+    background-color: #2d3748;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: bold;
+    pointer-events: none;
+    white-space: nowrap;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    z-index: 1000;
+}
+
+.live-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 10px;
+    border-width: 5px;
+    border-style: solid;
+    border-color: #2d3748 transparent transparent transparent;
 }
 
 /* --- Buttons (Local Scope) --- */
