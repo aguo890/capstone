@@ -49,9 +49,9 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
     const [clipboard, setClipboard] = useState<TableDraft | null>(null); // New Clipboard State
 
-    // --- TEMPLATES STATE ---
     const [savedTemplates, setSavedTemplates] = useState<SavedTemplate[]>([]);
     const [templateName, setTemplateName] = useState("");
+    const [showTemplateMenu, setShowTemplateMenu] = useState(false); // Custom Dropdown State
 
     useEffect(() => {
         const stored = localStorage.getItem('je_layout_templates');
@@ -68,20 +68,41 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         setSavedTemplates(updated);
         localStorage.setItem('je_layout_templates', JSON.stringify(updated));
         setTemplateName(""); // Reset
-        alert(`Layout "${templateName}" saved locally.`);
+        // Close menu to reset view
+        setShowTemplateMenu(false);
     };
+
+    const applyTemplateLayout = (target: SavedTemplate) => {
+        if (window.confirm(`Overwrite current layout with "${target.name}"? Unsaved changes will be lost.`)) {
+            const cleanLayout = target.layout.map(t => ({ ...t, id: undefined }));
+            setTables(cleanLayout);
+            setSelectedIdx(null);
+            setShowTemplateMenu(false);
+        }
+    };
+    // Close dropdown if clicking outside (optional basic handler)
+    useEffect(() => {
+        const clickCheck = (e: MouseEvent) => {
+            if (showTemplateMenu) setShowTemplateMenu(false);
+        };
+        // Delay bind to avoid immediate close on open
+        if (showTemplateMenu) window.addEventListener('click', clickCheck);
+        return () => window.removeEventListener('click', clickCheck);
+    }, [showTemplateMenu]);
 
     const loadTemplate = (e: React.ChangeEvent<HTMLSelectElement>) => {
         const targetName = e.target.value;
         if (!targetName) return;
         const target = savedTemplates.find(t => t.name === targetName);
-        if (target) {
-            if (window.confirm("Overwrite current layout with template? Unsaved changes will be lost.")) {
-                // Strip IDs to treat them as new copies
-                const cleanLayout = target.layout.map(t => ({ ...t, id: undefined }));
-                setTables(cleanLayout);
-                setSelectedIdx(null);
-            }
+        if (target) applyTemplateLayout(target);
+    };
+
+    const deleteTemplate = (name: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        if (window.confirm(`Permanently delete template "${name}"?`)) {
+            const updated = savedTemplates.filter(t => t.name !== name);
+            setSavedTemplates(updated);
+            localStorage.setItem('je_layout_templates', JSON.stringify(updated));
         }
     };
 
@@ -483,12 +504,39 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 <div className="editor-header">
                     <h3>Room Planner (Expiremental)</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <select className="template-select" onChange={loadTemplate} defaultValue="">
-                            <option value="" disabled>Load Template...</option>
-                            {savedTemplates.map((t, i) => (
-                                <option key={i} value={t.name}>{t.name}</option>
-                            ))}
-                        </select>
+
+                        {/* CUSTOM RICH DROPDOWN */}
+                        <div className="custom-dropdown-wrapper" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                className={`template-select-trigger ${showTemplateMenu ? 'active' : ''}`}
+                                onClick={() => setShowTemplateMenu(!showTemplateMenu)}
+                            >
+                                <span>{savedTemplates.length > 0 ? 'Load Template...' : 'No Templates Saved'}</span>
+                                <span style={{ fontSize: '0.8rem' }}>▼</span>
+                            </button>
+
+                            {showTemplateMenu && (
+                                <div className="custom-dropdown-menu">
+                                    {savedTemplates.length === 0 ? (
+                                        <div className="empty-msg">No templates saved yet.</div>
+                                    ) : (
+                                        savedTemplates.map((t, i) => (
+                                            <div key={i} className="menu-item" onClick={() => applyTemplateLayout(t)}>
+                                                <span className="label">{t.name}</span>
+                                                <div
+                                                    className="delete-icon"
+                                                    onClick={(e) => deleteTemplate(t.name, e)}
+                                                    title="Delete"
+                                                >
+                                                    &times;
+                                                </div>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
                         <div className="v-divider"></div>
                         <button className="btn-secondary" onClick={addTable}>+ Add Table</button>
                         <button className="btn-primary" onClick={handleSave}>Save</button>
@@ -646,22 +694,46 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                         ) : (
                             <div className="global-properties">
                                 <h4>Template Manager</h4>
-                                <p className="hint-text-small">
-                                    Create a name below to save this specific room arrangement to your local browser storage.
-                                </p>
-                                <label>Save As Template</label>
+
+                                {/* SAVED TEMPLATES LIST */}
+                                <div className="template-list-container">
+                                    {/* <label>Your Templates</label> */}
+                                    {/* {savedTemplates.length === 0 ? (
+                                        <div className="empty-template-state">No saved templates</div>
+                                    ) : (
+                                        <div className="saved-template-list">
+                                            {savedTemplates.map((t, i) => (
+                                                <div key={i} className="saved-template-item" onClick={() => applyTemplateLayout(t)}>
+                                                    <span className="template-name">{t.name}</span>
+                                                    <button
+                                                        className="btn-delete-template"
+                                                        onClick={(e) => deleteTemplate(t.name, e)}
+                                                        title="Delete Template"
+                                                    >
+                                                        &times;
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )} */}
+                                </div>
+
+                                {/* <div className="divider-line"></div> */}
+
+                                <label>Save New Template</label>
                                 <div className="row">
                                     <input
                                         placeholder="e.g. Exam Mode"
                                         value={templateName}
                                         onChange={(e) => setTemplateName(e.target.value)}
+                                        onKeyDown={(e) => e.key === 'Enter' && saveTemplate()}
                                     />
                                 </div>
                                 <button className="btn-secondary" style={{ marginTop: '10px', width: '100%' }} onClick={saveTemplate}>
                                     Save Layout
                                 </button>
 
-                                <div style={{ marginTop: '30px', borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
+                                <div style={{ marginTop: 'auto', paddingTop: '20px' }}>
                                     <p className="hint-text">
                                         Select a table to edit its grid.<br />
                                         Use <b>Ctrl+C / V</b> to Copy/Paste.<br />
