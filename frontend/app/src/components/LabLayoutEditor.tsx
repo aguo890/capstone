@@ -410,6 +410,15 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                     if (Math.abs(o.width - finalW) < SNAP_THRESHOLD) finalW = o.width;
                     if (Math.abs(o.height - finalH) < SNAP_THRESHOLD) finalH = o.height;
                 });
+
+                // BOUNDARY CONSTRAINT: Prevent table from extending beyond room bounds
+                const maxAllowedWidth = LAB_CANONICAL_WIDTH - t.ui_x;
+                const maxAllowedHeight = LAB_CANONICAL_HEIGHT - t.ui_y;
+
+                finalW = Math.min(finalW, maxAllowedWidth);
+                finalH = Math.min(finalH, maxAllowedHeight);
+
+
                 copy[selectedIdx] = { ...t, width: finalW, height: finalH };
 
             } else {
