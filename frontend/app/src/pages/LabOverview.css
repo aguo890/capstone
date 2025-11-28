@@ -238,7 +238,8 @@ input:checked+.slider:before {
     font-weight: bold;
     color: white;
     cursor: pointer;
-    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    /* The background-color transition here creates the soft gray-to-green fade */
+    transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.6s ease, color 0.6s ease;
     overflow: hidden;
 }
 

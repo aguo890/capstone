@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import axios from 'axios'; // Import Axios
 import './FileSharingPage.css'; // Import the Golden Standard CSS
 import './SubmittedFilesPage.css'; // Import only the special overrides
 
@@ -30,6 +31,8 @@ const formatBytes = (bytes: number, decimals = 2) => {
 export const SubmittedFilesPage = () => {
     const [submissionData, setSubmissionData] = useState<StudentSubmissionRow[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isZipping, setIsZipping] = useState(false);
+    const [zipProgress, setZipProgress] = useState(0); // NEW: Track Percentage
     const [error, setError] = useState<string | null>(null);
     const [isDropdownOpen, setDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -65,6 +68,97 @@ export const SubmittedFilesPage = () => {
         );
     }, [submissionData, searchTerm]);
 
+    const handleExportCSV = () => {
+        // 1. Define Headers
+        const headers = ['Student Name', 'GWID', 'Email', 'Computer', 'File Name', 'Size (Bytes)', 'Uploaded On'];
+
+        // 2. Map Data to Rows (Sanitize with quotes to handle commas within data)
+        const rows = filteredData.map(row => [
+            `"${row.first_name} ${row.last_name}"`,
+            `"${row.user_id}"`,
+            `"${row.email}"`,
+            `"${row.computer_name || 'Offline'}"`,
+            `"${row.original_filename || 'No Submission'}"`,
+            `"${row.file_size || 0}"`,
+            `"${row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : '-'}"`
+        ]);
+
+        // 3. Construct CSV String
+        const csvContent = [
+            headers.join(','),
+            ...rows.map(r => r.join(','))
+        ].join('\n');
+
+        // 4. Create Blob & Trigger Download
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `student_submissions_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setDropdownOpen(false); // Close dropdown
+    };
+
+    const handleDownloadZip = async () => {
+        // 1. Filter valid files from current view
+        const filesToZip = filteredData
+            .map(r => r.stored_filename)
+            .filter((f): f is string => f !== null && f !== "");
+
+        if (filesToZip.length === 0) {
+            alert("No files available to zip in the current view.");
+            return;
+        }
+
+        setIsZipping(true);
+        setZipProgress(0);
+
+        try {
+            // 2. Request ZIP from Backend using Axios
+            // Note: We cannot track "File 1... File 2..." strictly because the server zips in memory.
+            // However, we CAN track the exact download percentage of the resulting zip file.
+            const response = await axios.post(`${API_BASE_URL}/api/files/zip`,
+                { filenames: filesToZip },
+                {
+                    responseType: 'blob', // CRITICAL: Treat response as binary
+                    onDownloadProgress: (progressEvent) => {
+                        const total = progressEvent.total || 0;
+                        const current = progressEvent.loaded;
+
+                        if (total > 0) {
+                            // Standard Progress Calculation
+                            const percent = Math.round((current / total) * 100);
+                            setZipProgress(percent);
+                        } else {
+                            // Fallback if server doesn't send Content-Length (Chunked)
+                            // We simulate progress to show activity
+                            setZipProgress((prev) => (prev < 90 ? prev + 10 : prev));
+                        }
+                    }
+                }
+            );
+
+            // 3. Create Blob & Trigger Download
+            const blob = new Blob([response.data], { type: 'application/zip' });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `class_submissions_${new Date().toISOString().split('T')[0]}.zip`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Zip Download Error:", err);
+            alert("Failed to download ZIP. Please try again.");
+        } finally {
+            setIsZipping(false);
+            setZipProgress(0);
+        }
+    };
+
     return (
         <div className="content-card">
 
@@ -79,8 +173,52 @@ export const SubmittedFilesPage = () => {
                     />
                 </div>
                 <div className="page-actions">
-                    <button className="btn btn-secondary">
-                        <i className="icon fa-solid fa-download"></i> Download All (.zip)
+                    <button
+                        className="btn btn-secondary"
+                        onClick={handleDownloadZip}
+                        disabled={isZipping}
+                        style={{
+                            minWidth: '200px',
+                            position: 'relative',
+                            overflow: 'hidden'
+                        }}
+                    >
+                        {/* Background Progress Bar (Fill Effect) */}
+                        {isZipping && (
+                            <div style={{
+                                position: 'absolute',
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: `${zipProgress}%`,
+                                backgroundColor: 'rgba(0, 0, 0, 0.1)', // Subtle darken effect
+                                transition: 'width 0.2s ease-in-out',
+                                zIndex: 0
+                            }} />
+                        )}
+
+                        {/* Foreground Text */}
+                        <div style={{ position: 'relative', zIndex: 1 }}>
+                            {isZipping ? (
+                                <>
+                                    {zipProgress === 0 ? (
+                                        // Phase 1: Waiting for Server (Archiving)
+                                        <>
+                                            <i className="icon fa-solid fa-circle-notch fa-spin"></i>
+                                            Archiving {filteredData.length} Files...
+                                        </>
+                                    ) : (
+                                        // Phase 2: Downloading the Stream
+                                        <>
+                                            <i className="icon fa-solid fa-download"></i>
+                                            Downloading: {zipProgress}%
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                <><i className="icon fa-solid fa-download"></i> Download All (.zip)</>
+                            )}
+                        </div>
                     </button>
                     <div className="dropdown-container">
                         <button className="btn btn-primary" onClick={() => setDropdownOpen(!isDropdownOpen)}>
@@ -89,8 +227,7 @@ export const SubmittedFilesPage = () => {
                         </button>
                         {isDropdownOpen && (
                             <ul className="dropdown-menu">
-                                <li>Export as .CSV</li>
-                                <li>Export as Excel</li>
+                                <li onClick={handleExportCSV}>Export as .CSV</li>
                             </ul>
                         )}
                     </div>
