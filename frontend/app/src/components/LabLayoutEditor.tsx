@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import './LabLayoutEditor.css'; // Moved specific styles here
-
 // --- Types ---
 interface TableDraft {
     id?: number;
@@ -16,13 +15,18 @@ interface TableDraft {
     grid_cols: number;
 }
 
+interface SavedTemplate {
+    name: string;
+    layout: TableDraft[];
+}
+
 // Internal Interface for Smart Guides
 interface GuideLine {
     type: 'vertical' | 'horizontal';
-    position: number;   // The X or Y coordinate (Static position on the axis)
-    variant: 'center' | 'edge' | 'symmetry' | 'gap'; // Added 'symmetry' & 'gap'
-    start?: number; // Optional: where the line starts
-    end?: number;   // Optional: where the line ends
+    position: number;
+    variant: 'center' | 'edge' | 'symmetry' | 'gap';
+    start?: number; // For gap lines (start coordinate)
+    end?: number;   // For gap lines (end coordinate)
 }
 
 interface Props {
@@ -31,8 +35,7 @@ interface Props {
     onCancel: () => void;
 }
 
-const SNAP_THRESHOLD = 10; // How close pixels need to be to trigger the red line
-// CONSTANTS (Canonical Dimensions matching LabOverview)
+const SNAP_THRESHOLD = 10;
 const LAB_CANONICAL_WIDTH = 2200;
 const LAB_CANONICAL_HEIGHT = 1104;
 
@@ -45,6 +48,42 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     const [tables, setTables] = useState<TableDraft[]>(initialTables);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
     const [clipboard, setClipboard] = useState<TableDraft | null>(null); // New Clipboard State
+
+    // --- TEMPLATES STATE ---
+    const [savedTemplates, setSavedTemplates] = useState<SavedTemplate[]>([]);
+    const [templateName, setTemplateName] = useState("");
+
+    useEffect(() => {
+        const stored = localStorage.getItem('je_layout_templates');
+        if (stored) {
+            try { setSavedTemplates(JSON.parse(stored)); } catch (e) { console.error(e); }
+        }
+    }, []);
+
+    const saveTemplate = () => {
+        if (!templateName.trim()) return;
+        const newTemp: SavedTemplate = { name: templateName, layout: tables };
+        // Upsert based on name
+        const updated = [...savedTemplates.filter(t => t.name !== templateName), newTemp];
+        setSavedTemplates(updated);
+        localStorage.setItem('je_layout_templates', JSON.stringify(updated));
+        setTemplateName(""); // Reset
+        alert(`Layout "${templateName}" saved locally.`);
+    };
+
+    const loadTemplate = (e: React.ChangeEvent<HTMLSelectElement>) => {
+        const targetName = e.target.value;
+        if (!targetName) return;
+        const target = savedTemplates.find(t => t.name === targetName);
+        if (target) {
+            if (window.confirm("Overwrite current layout with template? Unsaved changes will be lost.")) {
+                // Strip IDs to treat them as new copies
+                const cleanLayout = target.layout.map(t => ({ ...t, id: undefined }));
+                setTables(cleanLayout);
+                setSelectedIdx(null);
+            }
+        }
+    };
 
     // --- SMART GUIDES STATE ---
     const [activeGuides, setActiveGuides] = useState<GuideLine[]>([]);
@@ -116,6 +155,12 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                     // Select the new table
                     setTimeout(() => setSelectedIdx(tables.length), 0);
                 }
+                return;
+            }
+
+            // ESCAPE: Deselect
+            if (e.key === 'Escape') {
+                setSelectedIdx(null);
                 return;
             }
 
@@ -307,12 +352,9 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     };
 
     const handlePanMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-        // Only pan if the direct background is clicked, not a table.
-        if (e.target === e.currentTarget) {
-            setSelectedIdx(null); // Deselect any table
-            panStartRef.current = { x: e.clientX, y: e.clientY };
-            setIsPanning(true);
-        }
+        // Tables stopPropagation, so if we get here, it's the background.
+        // We strictly only Deselect. No Panning/Moving logic.
+        setSelectedIdx(null);
     };
     const handleMouseMove = (e: React.MouseEvent) => {
 
@@ -440,10 +482,17 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             <div className="layout-editor-container">
                 <div className="editor-header">
                     <h3>Room Planner (Expiremental)</h3>
-                    <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <select className="template-select" onChange={loadTemplate} defaultValue="">
+                            <option value="" disabled>Load Template...</option>
+                            {savedTemplates.map((t, i) => (
+                                <option key={i} value={t.name}>{t.name}</option>
+                            ))}
+                        </select>
+                        <div className="v-divider"></div>
                         <button className="btn-secondary" onClick={addTable}>+ Add Table</button>
-                        <button className="btn-primary" style={{ marginLeft: '10px' }} onClick={handleSave}>Save</button>
-                        <button className="btn-cancel" style={{ marginLeft: '10px' }} onClick={onCancel}>Close</button>
+                        <button className="btn-primary" onClick={handleSave}>Save</button>
+                        <button className="btn-cancel" onClick={onCancel}>Close</button>
                     </div>
                 </div>
 
@@ -594,7 +643,35 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                                     </button>
                                 </div>
                             </>
-                        ) : <p className="hint-text">Select or add a table.<br />You will be able to choose the grid size and the range at which devices are placed.<br />Guides will appear when aligned.<br />Ctrl + C will duplicate a table.<br />Use arrow keys to nudge a table.</p>}
+                        ) : (
+                            <div className="global-properties">
+                                <h4>Template Manager</h4>
+                                <p className="hint-text-small">
+                                    Create a name below to save this specific room arrangement to your local browser storage.
+                                </p>
+                                <label>Save As Template</label>
+                                <div className="row">
+                                    <input
+                                        placeholder="e.g. Exam Mode"
+                                        value={templateName}
+                                        onChange={(e) => setTemplateName(e.target.value)}
+                                    />
+                                </div>
+                                <button className="btn-secondary" style={{ marginTop: '10px', width: '100%' }} onClick={saveTemplate}>
+                                    Save Layout
+                                </button>
+
+                                <div style={{ marginTop: '30px', borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
+                                    <p className="hint-text">
+                                        Select a table to edit its grid.<br />
+                                        Use <b>Ctrl+C / V</b> to Copy/Paste.<br />
+                                        Use <b>Arrow Keys</b> to nudge.<br />
+                                        <br />
+                                        Guides will appear automatically.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
                     </div> {/* End properties-panel */}
 
                 </div> {/* End editor-workspace */}

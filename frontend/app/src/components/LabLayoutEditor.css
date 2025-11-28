@@ -39,6 +39,28 @@
     align-items: center;
 }
 
+.template-select {
+    padding: 6px 10px;
+    border: 1px solid #cbd5e0;
+    border-radius: 4px;
+    color: #4a5568;
+    background: #fff;
+    font-size: 0.9rem;
+    cursor: pointer;
+    min-width: 140px;
+}
+
+.template-select:hover {
+    border-color: #3182ce;
+}
+
+.v-divider {
+    width: 1px;
+    height: 24px;
+    background-color: #e2e8f0;
+    margin: 0 5px;
+}
+
 .editor-header h3 {
     margin: 0;
     color: #2d3748;
@@ -70,7 +92,8 @@
     /* Clipping is REQUIRED to mask pan/zoom transforms so they don't break the layout */
     overflow: hidden;
     background-color: transparent;
-    cursor: grab;
+    /* Cursor: Default (Was grab) */
+    cursor: default;
     position: relative;
 }
 
@@ -88,9 +111,7 @@
 x
 /* ... */
 
-.room-canvas:active {
-    cursor: grabbing;
-}
+.room-canvas:active {}
 
 /* --- Draggable Table Object --- */
 .draggable-table {
@@ -168,6 +189,14 @@ x
     z-index: 101;
     /* Above table selection */
     box-shadow: -2px 0 10px rgba(0, 0, 0, 0.05);
+}
+
+.hint-text-small {
+    color: #718096;
+    font-size: 0.8rem;
+    margin-top: -5px;
+    margin-bottom: 15px;
+    line-height: 1.4;
 }
 
 .properties-panel h4 {
