@@ -210,13 +210,23 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 e.preventDefault();
                 setTables(prev => {
                     const t = prev[selectedIdx];
-                    if (!t) return prev; // Safety check
+                    if (!t) return prev;
                     const copy = [...prev];
                     const nudge = e.shiftKey ? 20 : 1;
-                    if (e.key === "ArrowRight") copy[selectedIdx] = { ...t, ui_x: t.ui_x + nudge };
-                    if (e.key === "ArrowLeft") copy[selectedIdx] = { ...t, ui_x: t.ui_x - nudge };
-                    if (e.key === "ArrowDown") copy[selectedIdx] = { ...t, ui_y: t.ui_y + nudge };
-                    if (e.key === "ArrowUp") copy[selectedIdx] = { ...t, ui_y: t.ui_y - nudge };
+
+                    let newX = t.ui_x;
+                    let newY = t.ui_y;
+
+                    if (e.key === "ArrowRight") newX = t.ui_x + nudge;
+                    if (e.key === "ArrowLeft") newX = t.ui_x - nudge;
+                    if (e.key === "ArrowDown") newY = t.ui_y + nudge;
+                    if (e.key === "ArrowUp") newY = t.ui_y - nudge;
+
+                    // Apply boundary constraints
+                    newX = Math.max(0, Math.min(newX, LAB_CANONICAL_WIDTH - t.width));
+                    newY = Math.max(0, Math.min(newY, LAB_CANONICAL_HEIGHT - t.height));
+
+                    copy[selectedIdx] = { ...t, ui_x: newX, ui_y: newY };
                     return copy;
                 });
             }
@@ -418,7 +428,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 finalW = Math.min(finalW, maxAllowedWidth);
                 finalH = Math.min(finalH, maxAllowedHeight);
 
-
                 copy[selectedIdx] = { ...t, width: finalW, height: finalH };
 
             } else {
@@ -513,7 +522,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 {/* the reason why when i minize the display it doesnt change is because the height is already set at 85% for the layout editor container */}
                 {/* at the same time, the properties panel doesnt adjust to match the map-fixed-layout, it will adjust to the layout-editor container */}
                 <div className="editor-header">
-                    <h3>Room Planner (Expiremental)</h3>
+                    <h3>Room Planner (Experimental)</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
 
                         {/* CUSTOM RICH DROPDOWN */}

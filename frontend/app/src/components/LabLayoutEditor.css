@@ -17,13 +17,9 @@
 .layout-editor-container {
     background: white;
 
-    /* Revert to simple, explicit dimensions. This is reliable. */
     width: 90vw;
     height: 85vh;
-
-    /* the reason why when i minize the display it doesnt change is because the height is already set at 85% for the layout editor container */
-
-    /* Removed aspect-ratio as it conflicts with explicit width/height */
+    aspect-ratio: 2200 / 1104;
 
     border-radius: 8px;
     display: flex;
@@ -283,17 +279,15 @@ x
 .properties-panel {
     width: 280px;
     flex-shrink: 0;
-    /* <--- Prevents sidebar from being squashed */
     background: white;
-    /* ... */
     border-left: 1px solid #e2e8f0;
     padding: 20px;
     display: flex;
     flex-direction: column;
     gap: 15px;
     z-index: 101;
-    /* Above table selection */
     box-shadow: -2px 0 10px rgba(0, 0, 0, 0.05);
+    overflow-y: auto;
 }
 
 .hint-text-small {
