@@ -138,7 +138,7 @@ def initialize_database():
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS active_connections (
-                id INT AUTO_INCREMENT PRIMARY KEY,
+                id INT AUTO_INCREMENT PRIMARY   KEY,
                 user_id INT NOT NULL,
                 section_id INT NOT NULL,
                 device_id VARCHAR(100), 

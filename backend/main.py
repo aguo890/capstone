@@ -17,14 +17,22 @@ from fastapi import (
     APIRouter,
 )
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
-from contextlib import asynccontextmanager  # <-- NEW: Import asynccontextmanager
+import zipfile
+import io
+from contextlib import asynccontextmanager
 from pydantic import BaseModel
 import database
-from typing import Optional, List  # Make sure List is imported from typing
-from schemas import LogInRequest, EnrollRequest, SectionListResponse, LayoutTableUpdate, DeviceUplinkRequest
+from typing import Optional, List
+from schemas import (
+    LogInRequest,
+    EnrollRequest,
+    SectionListResponse,
+    LayoutTableUpdate,
+    DeviceUplinkRequest,
+)
 
 
 UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
@@ -335,6 +343,56 @@ async def upload_student_files(
         raise HTTPException(status_code=500, detail="Upload failed during processing.")
 
 
+class ZipFileRequest(BaseModel):
+    filenames: List[str]
+
+
+@app.post("/api/files/zip")
+def download_zip(request: ZipFileRequest):
+    """
+    Packs requested student files into a ZIP archive and streams it back.
+    Renames files inside the ZIP to: 'FirstName_LastName_OriginalFilename' for easy grading.
+    """
+    # 1. Fetch Metadata to map UUIDs -> Real Names
+    all_subs = database.get_student_submissions_view()
+
+    # Map stored_filename -> formatted name
+    # Format: "John_Doe_homework.pdf"
+    name_map = {}
+    for row in all_subs:
+        if row["stored_filename"] and row["original_filename"]:
+            # Sanitize names to avoid path issues
+            f_name = "".join(x for x in row["first_name"] if x.isalnum())
+            l_name = "".join(x for x in row["last_name"] if x.isalnum())
+            clean_orig = os.path.basename(row["original_filename"])
+
+            friendly_name = f"{f_name}_{l_name}_{clean_orig}"
+            name_map[row["stored_filename"]] = friendly_name
+
+    # 2. Create Zip in Memory
+    zip_buffer = io.BytesIO()
+
+    with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        for filename in request.filenames:
+            clean_stored = os.path.basename(filename)
+            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, clean_stored)
+
+            if os.path.exists(file_path):
+                # Use the friendly name if available, else the UUID
+                arcname = name_map.get(clean_stored, clean_stored)
+                zip_file.write(file_path, arcname=arcname)
+            else:
+                print(f"Skipping missing file: {clean_stored}")
+
+    zip_buffer.seek(0)
+
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": "attachment; filename=class_submissions.zip"},
+    )
+
+
 # When the frontend makes a DELETE request to /api/files/all,
 # FastAPI's router first encounters the path @app.delete("/api/files/{file_id}").
 #  It incorrectly interprets "all" as the value for the file_id path parameter.
@@ -533,6 +591,7 @@ def trigger_bulk_simulation(
     """
     result = database.simulate_bulk_activity(action, count, section_id)
     return result
+
 
 @app.post("/device_uplink")
 async def device_uplink(payload: DeviceUplinkRequest):

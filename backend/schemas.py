@@ -41,6 +41,7 @@ class LayoutTableUpdate(BaseModel):
     grid_rows: int = 2
     grid_cols: int = 5
 
+
 # --- Device Uplink Models ---
 class DeviceUplinkRequest(BaseModel):
     mac_address: str = Field(..., example="AA:BB:CC:DD:EE:FF")

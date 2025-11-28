@@ -203,7 +203,8 @@ export const LabOverview = () => {
                                         className="map-config-overlay-btn"
                                         onClick={() => setShowLayoutEditor(true)}
                                     >
-                                        ⚙ Configure Layout
+                                        {/* ⚙ Configure Layout */}
+                                        ⚙ Config
                                     </button>
                                     <LabLayoutViewer
                                         layout={roomLayout}

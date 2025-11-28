@@ -7,19 +7,80 @@
     /* Very subtle light grey */
     --tile-size: 30px;
     /* MATCHING YOUR REFERENCE */
+    --space-s: .5rem;
+    --space-m: 1rem;
+    --space-l: 2rem;
 }
 
-.login-container {
+/* --- SPLIT LAYOUT WRAPPER --- */
+.split-screen-container {
+    display: flex;
+    width: 100vw;
+    height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overflow: hidden;
+}
+
+/* --- LEFT PANE (INFO) --- */
+.left-info-pane {
+    flex: 1;
+    /* Takes up 50% */
+    background: linear-gradient(135deg, var(--gw-blue), #001a2c);
+    color: white;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4rem;
+    position: relative;
+    box-shadow: 5px 0 15px rgba(0, 0, 0, 0.1);
+    /* Subtle shadow over right pane */
+    z-index: 20;
+}
+
+.info-content h1 {
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+    font-weight: 700;
+}
+
+.info-content h3 {
+    font-size: 1.5rem;
+    font-weight: 400;
+    opacity: 0.9;
+    margin-bottom: 2rem;
+}
+
+.info-content hr {
+    border: 0;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.3);
+    margin-bottom: 2rem;
+    width: 100px;
+}
+
+.info-content p {
+    font-size: 1.1rem;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+    max-width: 500px;
+    opacity: 0.9;
+}
+
+.info-footer {
+    margin-top: 4rem;
+    font-size: 0.85rem;
+    opacity: 0.6;
+}
+
+/* --- RIGHT PANE (LOGIN) --- */
+.right-login-pane {
+    flex: 1;
+    /* Takes up 50% */
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    width: 100vw;
     background-color: #fff;
-    /* White Background */
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    position: relative;
-    overflow: hidden;
 }
 
 /* --- THE TILE GRID --- */
@@ -52,6 +113,19 @@
 
     /* Fade Out: Takes 0.8s to go back to white */
     transition: background-color 0.8s ease;
+    animation: fade 6s infinite alternate;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 /* --- HOVER EFFECT --- */
@@ -72,11 +146,13 @@
 
 /* --- LOGIN CARD --- */
 .login-box {
-    background: #ffffff;
-    padding: 3rem 2.5rem;
+    /* background: #ffffff; */
+    padding: var(--space-l);
     width: 100%;
     max-width: 400px;
     text-align: center;
+    backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.7);
 
     /* Clean sharp border */
     border: 1px solid #e1e4e8;
@@ -92,8 +168,11 @@
 
 
 .login-logo {
-    width: 80px;
-    margin-bottom: 1.5rem;
+    /* width: 80px; */
+    /* margin-bottom: 1.5rem; */
+    width: 75px;
+    margin-bottom: var(--space-m);
+    opacity: 0.85;
 }
 
 .login-box h2 {
@@ -101,22 +180,25 @@
     color: var(--gw-blue);
     font-size: 1.6rem;
     font-weight: 700;
+    letter-spacing: -0.5px;
 }
 
 .login-box p {
-    color: #6c757d;
-    margin-top: 0.5rem;
+    /* color: #6c757d; */
+    color: #7a7a7a;
+    margin-top: 4px;
     margin-bottom: 2rem;
-    font-size: 0.9rem;
+    font-size: 0.95rem;
 }
 
 /* Form Styles */
 .login-form {
     text-align: left;
+    animation: fadeIn .4s ease;
 }
 
 .input-group {
-    margin-bottom: 1.25rem;
+    margin-bottom: var(--space-m);
 }
 
 .input-group label {
@@ -146,6 +228,7 @@
     border-color: var(--gw-blue);
     background-color: #fff;
     box-shadow: 0 0 0 3px rgba(0, 58, 93, 0.1);
+    transform: scale(1.01);
 }
 
 .error-message {
@@ -172,6 +255,15 @@
     margin-top: 0.5rem;
 }
 
+button {
+    border-radius: 6px;
+    transition: 0.2s ease;
+}
+
+button:hover {
+    transform: translateY(-2px);
+}
+
 .login-button:hover {
     background-color: #002a43;
     transform: translateY(-1px);
@@ -194,6 +286,7 @@
 .gw-2fa-container {
     text-align: left;
     padding-top: 10px;
+    animation: fadeIn .4s ease;
 }
 
 /* The tiny email display below the logo */
@@ -322,4 +415,13 @@
 
 .verify-btn:hover {
     background-color: #005da6;
+}
+
+.code-preview {
+    display: block;
+    color: var(--gw-blue);
+    font-weight: 700;
+    font-size: 1.4rem;
+    margin-bottom: 12px;
+    opacity: .8;
 }

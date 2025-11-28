@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import axios from 'axios'; // Import Axios
 import './FileSharingPage.css'; // Import the Golden Standard CSS
 import './SubmittedFilesPage.css'; // Import only the special overrides
 
@@ -30,6 +31,8 @@ const formatBytes = (bytes: number, decimals = 2) => {
 export const SubmittedFilesPage = () => {
     const [submissionData, setSubmissionData] = useState<StudentSubmissionRow[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [isZipping, setIsZipping] = useState(false);
+    const [zipProgress, setZipProgress] = useState(0); // NEW: Track Percentage
     const [error, setError] = useState<string | null>(null);
     const [isDropdownOpen, setDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
@@ -61,9 +64,155 @@ export const SubmittedFilesPage = () => {
         return submissionData.filter(row =>
             row.last_name.toLowerCase().includes(lowerTerm) ||
             row.first_name.toLowerCase().includes(lowerTerm) ||
-            row.email.toLowerCase().includes(lowerTerm)
+            row.email.toLowerCase().includes(lowerTerm) ||
+            (row.original_filename && row.original_filename.toLowerCase().includes(lowerTerm)) ||
+            row.user_id.toString().includes(lowerTerm)
         );
     }, [submissionData, searchTerm]);
+
+    // --- Sorting Logic ---
+    const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
+
+    const sortedData = useMemo(() => {
+        let sortableItems = [...filteredData];
+        if (sortConfig !== null) {
+            sortableItems.sort((a, b) => {
+                let aValue: any = a[sortConfig.key as keyof StudentSubmissionRow];
+                let bValue: any = b[sortConfig.key as keyof StudentSubmissionRow];
+
+                // Special handling for composite 'student' column
+                if (sortConfig.key === 'student') {
+                    aValue = `${a.first_name} ${a.last_name}`.toLowerCase();
+                    bValue = `${b.first_name} ${b.last_name}`.toLowerCase();
+                }
+                // Handle generic strings
+                else if (typeof aValue === 'string') {
+                    aValue = aValue.toLowerCase();
+                    bValue = bValue?.toLowerCase();
+                }
+
+                // Push nulls to the bottom
+                if (aValue === bValue) return 0;
+                if (aValue === null || aValue === undefined) return 1;
+                if (bValue === null || bValue === undefined) return -1;
+
+                if (aValue < bValue) {
+                    return sortConfig.direction === 'asc' ? -1 : 1;
+                }
+                if (aValue > bValue) {
+                    return sortConfig.direction === 'asc' ? 1 : -1;
+                }
+                return 0;
+            });
+        }
+        return sortableItems;
+    }, [filteredData, sortConfig]);
+
+    const requestSort = (key: string) => {
+        let direction: 'asc' | 'desc' = 'asc';
+        if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
+            direction = 'desc';
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (key: string) => {
+        if (!sortConfig || sortConfig.key !== key) {
+            return 'fa-sort'; // Default neutral icon
+        }
+        return sortConfig.direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down';
+    };
+
+    const handleExportCSV = () => {
+        // 1. Define Headers
+        const headers = ['Student Name', 'GWID', 'Email', 'Computer', 'File Name', 'Size (Bytes)', 'Uploaded On'];
+
+        // 2. Map Data to Rows (Sanitize with quotes to handle commas within data)
+        const rows = filteredData.map(row => [
+            `"${row.first_name} ${row.last_name}"`,
+            `"${row.user_id}"`,
+            `"${row.email}"`,
+            `"${row.computer_name || 'Offline'}"`,
+            `"${row.original_filename || 'No Submission'}"`,
+            `"${row.file_size || 0}"`,
+            `"${row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : '-'}"`
+        ]);
+
+        // 3. Construct CSV String
+        const csvContent = [
+            headers.join(','),
+            ...rows.map(r => r.join(','))
+        ].join('\n');
+
+        // 4. Create Blob & Trigger Download
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', `student_submissions_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setDropdownOpen(false); // Close dropdown
+    };
+
+    const handleDownloadZip = async () => {
+        // 1. Filter valid files from current view
+        const filesToZip = filteredData
+            .map(r => r.stored_filename)
+            .filter((f): f is string => f !== null && f !== "");
+
+        if (filesToZip.length === 0) {
+            alert("No files available to zip in the current view.");
+            return;
+        }
+
+        setIsZipping(true);
+        setZipProgress(0);
+
+        try {
+            // 2. Request ZIP from Backend using Axios
+            // Note: We cannot track "File 1... File 2..." strictly because the server zips in memory.
+            // However, we CAN track the exact download percentage of the resulting zip file.
+            const response = await axios.post(`${API_BASE_URL}/api/files/zip`,
+                { filenames: filesToZip },
+                {
+                    responseType: 'blob', // CRITICAL: Treat response as binary
+                    onDownloadProgress: (progressEvent) => {
+                        const total = progressEvent.total || 0;
+                        const current = progressEvent.loaded;
+
+                        if (total > 0) {
+                            // Standard Progress Calculation
+                            const percent = Math.round((current / total) * 100);
+                            setZipProgress(percent);
+                        } else {
+                            // Fallback if server doesn't send Content-Length (Chunked)
+                            // We simulate progress to show activity
+                            setZipProgress((prev) => (prev < 90 ? prev + 10 : prev));
+                        }
+                    }
+                }
+            );
+
+            // 3. Create Blob & Trigger Download
+            const blob = new Blob([response.data], { type: 'application/zip' });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `class_submissions_${new Date().toISOString().split('T')[0]}.zip`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Zip Download Error:", err);
+            alert("Failed to download ZIP. Please try again.");
+        } finally {
+            setIsZipping(false);
+            setZipProgress(0);
+        }
+    };
 
     return (
         <div className="content-card">
@@ -79,8 +228,52 @@ export const SubmittedFilesPage = () => {
                     />
                 </div>
                 <div className="page-actions">
-                    <button className="btn btn-secondary">
-                        <i className="icon fa-solid fa-download"></i> Download All (.zip)
+                    <button
+                        className="btn btn-secondary"
+                        onClick={handleDownloadZip}
+                        disabled={isZipping}
+                        style={{
+                            minWidth: '200px',
+                            position: 'relative',
+                            overflow: 'hidden'
+                        }}
+                    >
+                        {/* Background Progress Bar (Fill Effect) */}
+                        {isZipping && (
+                            <div style={{
+                                position: 'absolute',
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                width: `${zipProgress}%`,
+                                backgroundColor: 'rgba(0, 0, 0, 0.1)', // Subtle darken effect
+                                transition: 'width 0.2s ease-in-out',
+                                zIndex: 0
+                            }} />
+                        )}
+
+                        {/* Foreground Text */}
+                        <div style={{ position: 'relative', zIndex: 1 }}>
+                            {isZipping ? (
+                                <>
+                                    {zipProgress === 0 ? (
+                                        // Phase 1: Waiting for Server (Archiving)
+                                        <>
+                                            <i className="icon fa-solid fa-circle-notch fa-spin"></i>
+                                            Archiving {filteredData.length} Files...
+                                        </>
+                                    ) : (
+                                        // Phase 2: Downloading the Stream
+                                        <>
+                                            <i className="icon fa-solid fa-download"></i>
+                                            Downloading: {zipProgress}%
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                <><i className="icon fa-solid fa-download"></i> Download All (.zip)</>
+                            )}
+                        </div>
                     </button>
                     <div className="dropdown-container">
                         <button className="btn btn-primary" onClick={() => setDropdownOpen(!isDropdownOpen)}>
@@ -89,8 +282,7 @@ export const SubmittedFilesPage = () => {
                         </button>
                         {isDropdownOpen && (
                             <ul className="dropdown-menu">
-                                <li>Export as .CSV</li>
-                                <li>Export as Excel</li>
+                                <li onClick={handleExportCSV}>Export as .CSV</li>
                             </ul>
                         )}
                     </div>
@@ -109,19 +301,34 @@ export const SubmittedFilesPage = () => {
                     <table>
                         <thead>
                             <tr>
-                                <th className="sortable col-student">Student <i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-gwid">GWID/ID<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-email">Email<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-computer">Computer<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-name">File Name<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-size">Size<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-date">Uploaded On<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-student" onClick={() => requestSort('student')}>
+                                    Student <i className={`icon fa-solid ${getSortIcon('student')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-gwid" onClick={() => requestSort('user_id')}>
+                                    GWID/ID <i className={`icon fa-solid ${getSortIcon('user_id')}`}></i>
+                                </th>
+                                <th className="sortable col-email" onClick={() => requestSort('email')}>
+                                    Email <i className={`icon fa-solid ${getSortIcon('email')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-computer" onClick={() => requestSort('computer_name')}>
+                                    Computer <i className={`icon fa-solid ${getSortIcon('computer_name')}`}></i>
+                                </th>
+                                <th className="sortable col-name" onClick={() => requestSort('original_filename')}>
+                                    File Name <i className={`icon fa-solid ${getSortIcon('original_filename')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-size" onClick={() => requestSort('file_size')}>
+                                    Size <i className={`icon fa-solid ${getSortIcon('file_size')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-date" onClick={() => requestSort('upload_timestamp')}>
+                                    Uploaded On <i className={`icon fa-solid ${getSortIcon('upload_timestamp')}`}></i>
+                                </th>
                                 <th className="col-center col-actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredData.map((row) => (
-                                <tr key={row.user_id}>
+                            {sortedData.map((row) => (
+                                // CRITICAL FIX: Unique key per file, not per student
+                                <tr key={row.file_id ? `file-${row.file_id}` : `student-${row.user_id}`}>
                                     <td className="col-student">{row.first_name} {row.last_name}</td>
                                     <td className="col-center">{row.user_id}</td>
                                     <td>{row.email}</td>
@@ -153,5 +360,6 @@ export const SubmittedFilesPage = () => {
                 )}
             </div>
         </div>
+        // End Content Card
     );
 };
