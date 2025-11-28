@@ -64,9 +64,64 @@ export const SubmittedFilesPage = () => {
         return submissionData.filter(row =>
             row.last_name.toLowerCase().includes(lowerTerm) ||
             row.first_name.toLowerCase().includes(lowerTerm) ||
-            row.email.toLowerCase().includes(lowerTerm)
+            row.email.toLowerCase().includes(lowerTerm) ||
+            (row.original_filename && row.original_filename.toLowerCase().includes(lowerTerm)) ||
+            row.user_id.toString().includes(lowerTerm)
         );
     }, [submissionData, searchTerm]);
+
+    // --- Sorting Logic ---
+    const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>(null);
+
+    const sortedData = useMemo(() => {
+        let sortableItems = [...filteredData];
+        if (sortConfig !== null) {
+            sortableItems.sort((a, b) => {
+                let aValue: any = a[sortConfig.key as keyof StudentSubmissionRow];
+                let bValue: any = b[sortConfig.key as keyof StudentSubmissionRow];
+
+                // Special handling for composite 'student' column
+                if (sortConfig.key === 'student') {
+                    aValue = `${a.first_name} ${a.last_name}`.toLowerCase();
+                    bValue = `${b.first_name} ${b.last_name}`.toLowerCase();
+                }
+                // Handle generic strings
+                else if (typeof aValue === 'string') {
+                    aValue = aValue.toLowerCase();
+                    bValue = bValue?.toLowerCase();
+                }
+
+                // Push nulls to the bottom
+                if (aValue === bValue) return 0;
+                if (aValue === null || aValue === undefined) return 1;
+                if (bValue === null || bValue === undefined) return -1;
+
+                if (aValue < bValue) {
+                    return sortConfig.direction === 'asc' ? -1 : 1;
+                }
+                if (aValue > bValue) {
+                    return sortConfig.direction === 'asc' ? 1 : -1;
+                }
+                return 0;
+            });
+        }
+        return sortableItems;
+    }, [filteredData, sortConfig]);
+
+    const requestSort = (key: string) => {
+        let direction: 'asc' | 'desc' = 'asc';
+        if (sortConfig && sortConfig.key === key && sortConfig.direction === 'asc') {
+            direction = 'desc';
+        }
+        setSortConfig({ key, direction });
+    };
+
+    const getSortIcon = (key: string) => {
+        if (!sortConfig || sortConfig.key !== key) {
+            return 'fa-sort'; // Default neutral icon
+        }
+        return sortConfig.direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down';
+    };
 
     const handleExportCSV = () => {
         // 1. Define Headers
@@ -246,19 +301,34 @@ export const SubmittedFilesPage = () => {
                     <table>
                         <thead>
                             <tr>
-                                <th className="sortable col-student">Student <i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-gwid">GWID/ID<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-email">Email<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-computer">Computer<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-name">File Name<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-size">Size<i className="icon fa-solid fa-sort"></i></th>
-                                <th className="sortable col-center col-date">Uploaded On<i className="icon fa-solid fa-sort"></i></th>
+                                <th className="sortable col-student" onClick={() => requestSort('student')}>
+                                    Student <i className={`icon fa-solid ${getSortIcon('student')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-gwid" onClick={() => requestSort('user_id')}>
+                                    GWID/ID <i className={`icon fa-solid ${getSortIcon('user_id')}`}></i>
+                                </th>
+                                <th className="sortable col-email" onClick={() => requestSort('email')}>
+                                    Email <i className={`icon fa-solid ${getSortIcon('email')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-computer" onClick={() => requestSort('computer_name')}>
+                                    Computer <i className={`icon fa-solid ${getSortIcon('computer_name')}`}></i>
+                                </th>
+                                <th className="sortable col-name" onClick={() => requestSort('original_filename')}>
+                                    File Name <i className={`icon fa-solid ${getSortIcon('original_filename')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-size" onClick={() => requestSort('file_size')}>
+                                    Size <i className={`icon fa-solid ${getSortIcon('file_size')}`}></i>
+                                </th>
+                                <th className="sortable col-center col-date" onClick={() => requestSort('upload_timestamp')}>
+                                    Uploaded On <i className={`icon fa-solid ${getSortIcon('upload_timestamp')}`}></i>
+                                </th>
                                 <th className="col-center col-actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {filteredData.map((row) => (
-                                <tr key={row.user_id}>
+                            {sortedData.map((row) => (
+                                // CRITICAL FIX: Unique key per file, not per student
+                                <tr key={row.file_id ? `file-${row.file_id}` : `student-${row.user_id}`}>
                                     <td className="col-student">{row.first_name} {row.last_name}</td>
                                     <td className="col-center">{row.user_id}</td>
                                     <td>{row.email}</td>

@@ -1,3 +1,5 @@
 ./__pycache__
 ./backend/__pycache__
 ./env
+./backend/instructor_files
+./backend/student_submissions
