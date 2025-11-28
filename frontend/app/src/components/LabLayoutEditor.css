@@ -51,6 +51,9 @@
     flex-grow: 1;
     display: flex;
     overflow: hidden;
+    /* FIX: min-dims 0 is required for flex children to shrink smaller than content */
+    min-width: 0;
+    min-height: 0;
     background: #edf2f7;
     /* Light neutral gray */
     /* Matches dark neutral backend for better contrast */
@@ -61,21 +64,14 @@
 /* LabLayoutEditor.css */
 .room-canvas {
     flex: 1;
-    /* Grow to fill remaining space */
-    width: auto;
-    /* Let Flex determine width */
+    width: 100%;
     height: 100%;
-    /* Force height check */
     display: block;
-    /* <-- CHANGE: Disable flexbox behavior */
-    /* justify-content: center; <-- REMOVE */
-    /* align-items: center; <-- REMOVE */
-    /* overflow: hidden; <-- REMOVED: Clipping is no longer needed. */
+    /* Clipping is REQUIRED to mask pan/zoom transforms so they don't break the layout */
+    overflow: hidden;
     background-color: transparent;
-    /* Dark backdrop */
     cursor: grab;
     position: relative;
-    /* <-- FIX: Establish a positioning context */
 }
 
 /* ... specific lines ... */
@@ -231,14 +227,16 @@ x
     /* visibility on dark bg */
 }
 
-/* Variant: Center (Dashed) */
+/* ... */
+
+/* --- RED GUIDES (Alignment) --- */
+/* Variant: Center (Dashed Red) - Alignment to center of objects */
 .smart-guide.guide-center {
     background-color: transparent;
     border-left: 1px dashed #fc8181;
     border-top: 1px dashed #fc8181;
 }
 
-/* Ensure dashed borders only apply to the correct axis */
 .smart-guide.vertical.guide-center {
     border-top: none;
 }
@@ -247,9 +245,71 @@ x
     border-left: none;
 }
 
-/* Variant: Edge (Solid) */
+/* Variant: Edge (Solid Red) - Alignment to edges */
 .smart-guide.guide-edge {
     background-color: #e53e3e;
+}
+
+
+/* --- BLUE GUIDES (Distribution & Balance) --- */
+/* Variant: Symmetry Axis (Blue Dashed) - The Room Center Line */
+.smart-guide.guide-symmetry {
+    background-color: transparent;
+    border-left: 2px dashed #4299e1;
+    /* Thicker Blue */
+    border-top: 2px dashed #4299e1;
+}
+
+.smart-guide.vertical.guide-symmetry {
+    border-top: none;
+}
+
+.smart-guide.horizontal.guide-symmetry {
+    border-left: none;
+}
+
+/* Variant: Gap Indicator (Solid Blue) - Connecting lines */
+.smart-guide.guide-gap {
+    background-color: #4299e1;
+    /* Solid Blue */
+}
+
+/* Optional: Add "Ticks" to the gap lines for precise "Measurement" feel */
+.smart-guide.guide-gap::before,
+.smart-guide.guide-gap::after {
+    content: '';
+    position: absolute;
+    background-color: #4299e1;
+}
+
+/* Horizontal Gap Line Ticks (Vertical ticks at ends) */
+.smart-guide.horizontal.guide-gap::before {
+    left: 0;
+    top: -3px;
+    height: 7px;
+    width: 1px;
+}
+
+.smart-guide.horizontal.guide-gap::after {
+    right: 0;
+    top: -3px;
+    height: 7px;
+    width: 1px;
+}
+
+/* Vertical Gap Line Ticks (Horizontal ticks at ends) */
+.smart-guide.vertical.guide-gap::before {
+    top: 0;
+    left: -3px;
+    width: 7px;
+    height: 1px;
+}
+
+.smart-guide.vertical.guide-gap::after {
+    bottom: 0;
+    left: -3px;
+    width: 7px;
+    height: 1px;
 }
 
 /* --- Live Tooltip --- */

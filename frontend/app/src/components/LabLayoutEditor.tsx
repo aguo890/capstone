@@ -16,11 +16,13 @@ interface TableDraft {
     grid_cols: number;
 }
 
-// Internal Interface for the Red Lines
+// Internal Interface for Smart Guides
 interface GuideLine {
     type: 'vertical' | 'horizontal';
-    position: number;   // The X or Y coordinate
-    variant: 'center' | 'edge';
+    position: number;   // The X or Y coordinate (Static position on the axis)
+    variant: 'center' | 'edge' | 'symmetry' | 'gap'; // Added 'symmetry' & 'gap'
+    start?: number; // Optional: where the line starts
+    end?: number;   // Optional: where the line ends
 }
 
 interface Props {
@@ -30,14 +32,16 @@ interface Props {
 }
 
 const SNAP_THRESHOLD = 10; // How close pixels need to be to trigger the red line
-const RESOLUTION_MULTIPLIER = 2; // Create a higher-res coordinate system
+// CONSTANTS (Canonical Dimensions matching LabOverview)
+const LAB_CANONICAL_WIDTH = 2200;
+const LAB_CANONICAL_HEIGHT = 1104;
 
 export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCancel }) => {
     const initialTables: TableDraft[] = Array.isArray(currentLayout)
         ? JSON.parse(JSON.stringify(currentLayout))
         : [];
 
-    const [roomDimensions, setRoomDimensions] = useState({ width: 1, height: 1 }); // DYNAMIC state
+    // REMOVED: roomDimensions state. We now use the constants directly.
     const [tables, setTables] = useState<TableDraft[]>(initialTables);
     const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
     const [clipboard, setClipboard] = useState<TableDraft | null>(null); // New Clipboard State
@@ -56,23 +60,20 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         const element = canvasRef.current;
         if (!element) return;
 
-        const observer = new ResizeObserver(() => {
-            const parentW = element.clientWidth;
-            const parentH = element.clientHeight;
+        const observer = new ResizeObserver(entries => {
+            for (let entry of entries) {
+                const { width: parentW, height: parentH } = entry.contentRect;
 
-            // GOAL: Set the virtual room dimensions to be a high-res version
-            // of the container's exact aspect ratio.
-            setRoomDimensions({
-                width: parentW * RESOLUTION_MULTIPLIER,
-                height: parentH * RESOLUTION_MULTIPLIER
-            });
+                // STRATEGY: "Contain" the 2200x1104 map within the available space
+                const widthScale = parentW / LAB_CANONICAL_WIDTH;
+                const heightScale = parentH / LAB_CANONICAL_HEIGHT;
 
-            // The scale is now a constant inverse of the multiplier.
-            setScale(1 / RESOLUTION_MULTIPLIER);
+                // Use the smaller scale to ensure entire map is visible
+                // (Matches LabOverview behavior exactly)
+                const newScale = Math.min(widthScale, heightScale);
 
-            // With a perfectly fitting canvas, we no longer need letterbox
-            // offsets. Panning can start from the center.
-            setPanOffset({ x: 0, y: 0 });
+                setScale(newScale);
+            }
         });
 
         observer.observe(element);
@@ -158,7 +159,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [selectedIdx, clipboard, tables]);
 
-
     // --- SMART ALIGNMENT LOGIC ---
     const getSnappedPosition = (
         currentPos: number,
@@ -167,9 +167,12 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         axis: 'x' | 'y',
         roomSize: number
     ) => {
-        let bestSnap = currentPos; // Default: no snap
+        let bestSnap = currentPos;
         let guide: GuideLine | null = null;
         let minDiff = SNAP_THRESHOLD;
+
+        // This array allows us to return multiple guides (axis + wings) for symmetry
+        let symmetryGuides: GuideLine[] = [];
 
         // Current Edges: [Start, Center, End]
         const currentEdges = [
@@ -184,8 +187,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             const diff = Math.abs(cEdge.val - roomCenter);
             if (diff < minDiff) {
                 minDiff = diff;
-
-                // Calculate offset to center the table on the room axis
                 if (cEdge.label === 'center') bestSnap = roomCenter - currentSize / 2;
                 else if (cEdge.label === 'end') bestSnap = roomCenter - currentSize;
                 else bestSnap = roomCenter;
@@ -193,7 +194,7 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 guide = {
                     type: axis === 'x' ? 'vertical' : 'horizontal',
                     position: roomCenter,
-                    variant: 'edge' // Use 'edge' style for a solid red room axis line
+                    variant: 'edge'
                 };
             }
         });
@@ -202,30 +203,22 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         otherTables.forEach(other => {
             const otherPos = axis === 'x' ? other.ui_x : other.ui_y;
             const otherSize = axis === 'x' ? other.width : other.height;
-
-            // Target Edges with Labels to detect Center alignment
             const otherEdges = [
                 { val: otherPos, label: 'start' },
                 { val: otherPos + otherSize / 2, label: 'center' },
                 { val: otherPos + otherSize, label: 'end' }
             ];
 
-            // Compare every edge of Current vs every edge of Others
             currentEdges.forEach(cEdge => {
                 otherEdges.forEach(oEdge => {
                     const diff = Math.abs(cEdge.val - oEdge.val);
-
                     if (diff < minDiff) {
                         minDiff = diff;
-
-                        // Calculate offset needed to snap
                         if (cEdge.label === 'center') bestSnap = oEdge.val - currentSize / 2;
                         else if (cEdge.label === 'end') bestSnap = oEdge.val - currentSize;
                         else bestSnap = oEdge.val;
 
-                        // Detect alignment type for visual styling (Solid for Edges, Dashed for Center)
                         const isCenterVariant = cEdge.label === 'center' || oEdge.label === 'center';
-
                         guide = {
                             type: axis === 'x' ? 'vertical' : 'horizontal',
                             position: oEdge.val,
@@ -236,7 +229,65 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             });
         });
 
-        return { snappedVal: bestSnap, guide };
+        // 3. Symmetry Check (Blue "Wings")
+        // Checks if we are creating a balanced aisle relative to another table
+        otherTables.forEach(other => {
+            const otherPos = axis === 'x' ? other.ui_x : other.ui_y;
+            const otherSize = axis === 'x' ? other.width : other.height;
+            const otherCenter = otherPos + otherSize / 2;
+
+            // Determine where the "Mirror" of the other table is
+            const distFromCenter = otherCenter - roomCenter;
+            const mirrorCenter = roomCenter - distFromCenter;
+
+            // Target Position for CURRENT table to match symmetry
+            const snapTarget = mirrorCenter - (currentSize / 2);
+
+            const diff = Math.abs(currentPos - snapTarget);
+
+            if (diff < minDiff) {
+                minDiff = diff;
+                bestSnap = snapTarget;
+
+                // If symmetry snaps, it overrides single red guides
+                guide = null;
+                symmetryGuides = []; // Reset local
+
+                // Guide A: The Blue Dashed Room Axis
+                symmetryGuides.push({
+                    type: axis === 'x' ? 'vertical' : 'horizontal',
+                    position: roomCenter,
+                    variant: 'symmetry',
+                });
+
+                // Guide B: Left Wing (Table -> Center)
+                const startA = Math.min(otherCenter, roomCenter);
+                const endA = Math.max(otherCenter, roomCenter);
+                symmetryGuides.push({
+                    type: axis === 'x' ? 'horizontal' : 'vertical', // Connectors are perpendicular
+                    position: otherPos + otherSize / 2,
+                    variant: 'gap',
+                    start: startA,
+                    end: endA
+                });
+
+                // Guide C: Right Wing (Current -> Center)
+                const currentCenterCalculated = snapTarget + currentSize / 2;
+                const startB = Math.min(currentCenterCalculated, roomCenter);
+                const endB = Math.max(currentCenterCalculated, roomCenter);
+                symmetryGuides.push({
+                    type: axis === 'x' ? 'horizontal' : 'vertical',
+                    position: (axis === 'x' ? dragStart?.elemY || 0 : dragStart?.elemX || 0) + (currentSize / 2),
+                    variant: 'gap',
+                    start: startB,
+                    end: endB
+                });
+            }
+        });
+
+        // Return a list of guides (either the single red one, or the blue cluster)
+        const finalGuides = guide ? [guide] : symmetryGuides;
+        return { snappedVal: bestSnap, guides: finalGuides };
     };
 
 
@@ -263,7 +314,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             setIsPanning(true);
         }
     };
-
     const handleMouseMove = (e: React.MouseEvent) => {
 
         if (isPanning) {
@@ -271,9 +321,8 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             const dy = e.clientY - panStartRef.current.y;
             setPanOffset(prev => ({ x: prev.x + dx, y: prev.y + dy }));
             panStartRef.current = { x: e.clientX, y: e.clientY };
-            return; // Don't allow table drag simultaneously
+            return;
         }
-
 
         if (selectedIdx === null || dragStart === null) return;
 
@@ -289,59 +338,41 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
             const newGuides: GuideLine[] = [];
 
             if (resizeMode) {
-                // RESIZE with simple snapping + Dimension Matching (Requested)
                 const rawW = dragStart.elemW + dx;
                 const rawH = dragStart.elemH + dy;
-
                 let finalW = Math.max(40, rawW);
                 let finalH = Math.max(40, rawH);
 
-                // --- Dimension Snapping (Make sizes equal) ---
                 others.forEach(o => {
-                    // Check Width Match
-                    if (Math.abs(o.width - finalW) < SNAP_THRESHOLD) {
-                        finalW = o.width;
-                    }
-                    // Check Height Match
-                    if (Math.abs(o.height - finalH) < SNAP_THRESHOLD) {
-                        finalH = o.height;
-                    }
+                    if (Math.abs(o.width - finalW) < SNAP_THRESHOLD) finalW = o.width;
+                    if (Math.abs(o.height - finalH) < SNAP_THRESHOLD) finalH = o.height;
                 });
-
                 copy[selectedIdx] = { ...t, width: finalW, height: finalH };
-                // (Optional: Draw guide logic for sizing could go here, omitting for simplicity/cleanliness)
 
             } else {
-                // MOVE with Smart Alignment
+                // MOVE Logic
                 const rawX = dragStart.elemX + dx;
                 const rawY = dragStart.elemY + dy;
 
-                const snapX = getSnappedPosition(rawX, t.width, others, 'x', roomDimensions.width);
-                const snapY = getSnappedPosition(rawY, t.height, others, 'y', roomDimensions.height);
+                const snapX = getSnappedPosition(rawX, t.width, others, 'x', LAB_CANONICAL_WIDTH);
+                const snapY = getSnappedPosition(rawY, t.height, others, 'y', LAB_CANONICAL_HEIGHT);
 
-
-
-                // --- Boundary Check ---
                 const container = canvasRef.current;
-                if (!container) return copy; // Safety guard
+                if (!container) return copy;
 
-                // Calculate the visible boundaries in map-coordinates.
-                // This accounts for how the oversized map is panned/scaled within its container.
                 const minX = -panOffset.x / scale;
                 const minY = -panOffset.y / scale;
-
-                // Find the max visible map coordinate and subtract the table's dimension to get the max allowed 'left'/'top' position.
                 const maxX = ((container.clientWidth - panOffset.x) / scale) - t.width;
                 const maxY = ((container.clientHeight - panOffset.y) / scale) - t.height;
 
-                // Clamp the snapped position within these dynamic, viewport-aware boundaries.
                 const safeX = Math.max(minX, Math.min(snapX.snappedVal, maxX));
                 const safeY = Math.max(minY, Math.min(snapY.snappedVal, maxY));
 
                 copy[selectedIdx] = { ...t, ui_x: safeX, ui_y: safeY };
 
-                if (snapX.guide) newGuides.push(snapX.guide);
-                if (snapY.guide) newGuides.push(snapY.guide);
+                // FIX: Push spread arrays (supporting symmetry wings)
+                newGuides.push(...snapX.guides);
+                newGuides.push(...snapY.guides);
             }
 
             setActiveGuides(newGuides);
@@ -427,8 +458,8 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                             This eliminates the nested-scaling bug.
                         */}
                         <div className="room-fixed-layer" style={{
-                            width: roomDimensions.width,
-                            height: roomDimensions.height,
+                            width: LAB_CANONICAL_WIDTH,
+                            height: LAB_CANONICAL_HEIGHT,
                             transform: `translate(${panOffset.x}px, ${panOffset.y}px) scale(${scale})`, // <-- Combined transform
                             transformOrigin: 'top left',
                             boxShadow: '0 5px 25px rgba(0, 0, 0, 0.2)', // <-- Shadow moved here
@@ -436,21 +467,44 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                             borderRadius: '8px' // <-- ADDED: Solves corner rendering artifact
                         }}>
 
-
                             {/* 1. RENDER GUIDES */}
-                            {activeGuides.map((g, i) => (
-                                <div
-                                    key={i}
-                                    className={`smart-guide ${g.type} guide-${g.variant}`}
-                                    style={{
-                                        // Full room span logic
-                                        left: g.type === 'vertical' ? g.position : 0,
-                                        top: g.type === 'horizontal' ? g.position : 0,
-                                        width: g.type === 'vertical' ? '1px' : '100%',
-                                        height: g.type === 'horizontal' ? '1px' : '100%',
-                                    }}
-                                />
-                            ))}
+                            {activeGuides.map((g, i) => {
+                                const style: React.CSSProperties = {};
+
+                                if (g.type === 'vertical') {
+                                    style.left = g.position;
+                                    style.width = '1px';
+                                    if (g.start !== undefined && g.end !== undefined) {
+                                        // Finite line (Blue Gap)
+                                        style.top = g.start;
+                                        style.height = g.end - g.start;
+                                    } else {
+                                        // Infinite line (Room Axis)
+                                        style.top = 0;
+                                        style.height = '100%';
+                                    }
+                                } else {
+                                    style.top = g.position;
+                                    style.height = '1px';
+                                    if (g.start !== undefined && g.end !== undefined) {
+                                        // Finite line
+                                        style.left = g.start;
+                                        style.width = g.end - g.start;
+                                    } else {
+                                        // Infinite line
+                                        style.left = 0;
+                                        style.width = '100%';
+                                    }
+                                }
+
+                                return (
+                                    <div
+                                        key={i}
+                                        className={`smart-guide ${g.type} guide-${g.variant}`}
+                                        style={style}
+                                    />
+                                );
+                            })}
 
                             {/* 2. RENDER TABLES */}
                             {tables.map((table, idx) => (
