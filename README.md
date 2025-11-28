@@ -151,10 +151,8 @@ SECRET_KEY=a-very-strong-and-secret-key
 Finally, run the backend server with hot-reloading:
 ```bash
 # Start the Uvicorn server
-# Doesn't work, I have been just running fastapi dev main.py when I am in the backend folder
-# uvicorn main:app --reload
 #backend/
-fastapi dev main.py
+uvicorn main:app --reload
 ```
 The API will be available at `http://localhost:8000`.
 
@@ -179,12 +177,11 @@ npm start
 
 Once the application is running (using either the Docker or local setup), you can access the proctor dashboard.
 
-# 1.  Navigate to **http://localhost:3000/login** in your web browser.
+# 1.  Navigate to **http://localhost:3000/** in your web browser.
 1.  Navigate to **http://localhost:3000/** in your web browser.
 # 2.  Log in with the default proctor credentials:
-#     *   **Email**: `proctor@test.com`
-#     *   **Password**: `password`
-2.  Login has not been implemented yet, right now it is directly in the instructor side.
+#     *   **Email**: `prof@gwu.edu`
+#     *   **Password**: `(already filled in)`
 3.  Upon successful login, you will be redirected to the main lab dashboard where you can monitor student activity and manage files.
 
 ---
