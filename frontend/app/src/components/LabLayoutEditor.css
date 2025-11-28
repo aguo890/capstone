@@ -21,6 +21,8 @@
     width: 90vw;
     height: 85vh;
 
+    /* the reason why when i minize the display it doesnt change is because the height is already set at 85% for the layout editor container */
+
     /* Removed aspect-ratio as it conflicts with explicit width/height */
 
     border-radius: 8px;

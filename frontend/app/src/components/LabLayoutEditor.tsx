@@ -510,6 +510,8 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
     return (
         <div className="modal-overlay" onMouseMove={handleMouseMove} onMouseUp={handleMouseUp}>
             <div className="layout-editor-container">
+                {/* the reason why when i minize the display it doesnt change is because the height is already set at 85% for the layout editor container */}
+                {/* at the same time, the properties panel doesnt adjust to match the map-fixed-layout, it will adjust to the layout-editor container */}
                 <div className="editor-header">
                     <h3>Room Planner (Expiremental)</h3>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
