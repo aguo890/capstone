@@ -1,5 +1,5 @@
 // frontend/app/src/pages/LabSectionPage.tsx
-
+// i want to add functionality to the adding course sections, i am pretty sure the best design is not uploading a csv for course sections, i want to upload a csv to make a roster or something.
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -24,8 +24,8 @@ interface SectionResponse {
     instructor_id: number;
     sections: Section[];
 }
-
 export const LabSectionPage = () => {
+
     const { user } = useAuth();
     const navigate = useNavigate();
     const fileInputRef = React.useRef<HTMLInputElement>(null);
