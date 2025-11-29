@@ -127,7 +127,7 @@ def login(request: LogInRequest):
 
 
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
-async def get_instructor_sections(instructor_id: int):
+async def get_instructor_sections(instructor_id: str):
     """
     Fetches all sections assigned to a specific instructor.
     Uses the shared database logic to ensure static counts are accurate.
@@ -299,19 +299,14 @@ async def upload_student_files(
     Handles student assignment submissions.
     Links the file to the user_id corresponding to the email.
     """
-    # 1. Lookup User ID based on Email
-    conn = database.get_db_connection()
-    user_id = None
-    if conn:
-        cur = conn.cursor(dictionary=True)
-        cur.execute("SELECT id FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        conn.close()
-        if row:
-            user_id = row["id"]
+    # 1. Lookup User ID based on Email (Using Database Helper)
+    user_id = database.get_student_gwid_by_email(email)
 
     if not user_id:
-        raise HTTPException(status_code=400, detail="Student email not found.")
+        raise HTTPException(
+            status_code=400,
+            detail="Student email not found (or user is not a student).",
+        )
 
     # 2. Save Files
     try:

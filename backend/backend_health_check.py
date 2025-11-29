@@ -1,108 +1,530 @@
 import requests
-import mysql.connector
-import os
-from dotenv import load_dotenv
+import json
+import sys
+import time
 
-# Load environment variables
-load_dotenv()
-
-# Configuration
-API_URL = "http://localhost:8000"
-DB_CONFIG = {
-    "host": os.getenv("SQL_HOST", "localhost"),
-    "user": os.getenv("SQL_USER", "root"),
-    "password": os.getenv("SQL_PASS", ""),
-    "database": os.getenv("SQL_DB", "testing_facility_database"),
-}
+# --- CONFIGURATION ---
+API_URL = "http://127.0.0.1:8000"
+INSTRUCTOR_LOGIN = {"email": "prof@gwu.edu", "password": "hardtoguesspassword"}
+TEST_GWID_FORMAT = "G"  # We expect GWIDs to start with 'G'
 
 
-def print_pass(msg):
-    print(f"✅ PASS: {msg}")
+# ANSI Colors for Debug Output
+class Colors:
+    HEADER = "\033[95m"
+    OKBLUE = "\033[94m"
+    OKGREEN = "\033[92m"
+    WARNING = "\033[93m"
+    FAIL = "\033[91m"
+    ENDC = "\033[0m"
 
 
-def print_fail(msg):
-    print(f"❌ FAIL: {msg}")
+def log_section(title):
+    print(f"\n{Colors.HEADER}=== {title} ==={Colors.ENDC}")
 
 
-def check_server_ping():
+def log_pass(msg):
+    print(f"{Colors.OKGREEN}✓ PASS:{Colors.ENDC} {msg}")
+
+
+def log_fail(msg, detail=None):
+    print(f"{Colors.FAIL}✗ FAIL:{Colors.ENDC} {msg}")
+    if detail:
+        print(f"  {Colors.WARNING}» DEBUG:{Colors.ENDC} {detail}")
+
+
+def validate_string_id(value, field_name):
+    if not isinstance(value, str):
+        return False, f"Expected String for {field_name}, got {type(value)}"
+    if not value.startswith(TEST_GWID_FORMAT):
+        return (
+            False,
+            f"{field_name} '{value}' does not look like a GWID (Should start with '{TEST_GWID_FORMAT}')",
+        )
+    return True, ""
+
+
+# --- TESTS ---
+
+
+def test_1_health_check():
+    """Verifies server is reachable."""
+    log_section("TEST 1: Server Connectivity")
     try:
-        response = requests.get(f"{API_URL}/")
-        if response.status_code == 200:
-            print_pass("Server is reachable (Root Endpoint).")
+        r = requests.get(f"{API_URL}/")
+        if r.status_code == 200:
+            log_pass("Root endpoint reachable.")
             return True
         else:
-            print_fail(f"Server returned {response.status_code}")
+            log_fail(f"Status {r.status_code}", r.text)
             return False
     except Exception as e:
-        print_fail(f"Could not connect to server: {e}")
+        log_fail("Connection refused.", str(e))
         return False
 
 
-def check_database_schema():
+def test_2_login_types():
+    """Verifies that User Login returns the CORRECT Phase 10 Schema."""
+    log_section("TEST 2: Authentication Schema")
     try:
-        conn = mysql.connector.connect(**DB_CONFIG)
-        cursor = conn.cursor()
+        r = requests.post(f"{API_URL}/api/login", json=INSTRUCTOR_LOGIN)
 
-        # Check if 'shared_files' table exists
-        cursor.execute("SHOW TABLES LIKE 'shared_files'")
-        if not cursor.fetchone():
-            print_fail("Table 'shared_files' does not exist.")
+        if r.status_code != 200:
+            log_fail(f"Login Failed ({r.status_code})", r.text)
             return False
 
-        # Check if 'user_id' column exists in 'shared_files'
-        cursor.execute("DESCRIBE shared_files")
-        columns = [row[0] for row in cursor.fetchall()]
+        data = r.json()
 
-        if "user_id" in columns:
-            print_pass("Database schema is correct (shared_files has user_id).")
-            conn.close()
-            return True
+        # SCHEMA CHECK
+        # We expect: { "id": "G99999991", "email": "...", "user_type": "instructor", ... }
+
+        # 1. Check ID Type (MUST BE STRING NOW)
+        if isinstance(data["id"], str):
+            log_pass(f"User ID is String ({data['id']}) - Phase 10 Compliant.")
         else:
-            print_fail(
-                "Column 'user_id' missing in 'shared_files'. Run database initialization."
+            log_fail(
+                f"User ID is {type(data['id'])}.",
+                "Frontend will crash. Update schemas.py or database.py.",
             )
-            conn.close()
             return False
 
-    except mysql.connector.Error as err:
-        print_fail(f"Database connection error: {err}")
-        return False
-
-
-def check_student_upload_endpoint():
-    """
-    Checks if the specific student upload endpoint is registered.
-    """
-    try:
-        # We try to hit the GET endpoint for listing student files
-        response = requests.get(f"{API_URL}/api/files/student")
-        if response.status_code == 200:
-            data = response.json()
-            print_pass(
-                f"Student Files Endpoint is active. (Records found: {len(data)})"
-            )
-            return True
+        # 2. Check Role
+        if data["user_type"] in ["instructor", "student", "admin"]:
+            log_pass(f"User Type Valid: {data['user_type']}")
         else:
-            print_fail(f"Student Files Endpoint returned {response.status_code}")
-            return False
+            log_fail("User Type Invalid", data["user_type"])
+
+        return data["id"]  # Return GWID for next test
+
     except Exception as e:
-        print_fail(f"Error checking endpoint: {e}")
+        log_fail("Login Request Exception", str(e))
         return False
 
 
-if __name__ == "__main__":
-    print("--- JEGA Backend Health Check ---")
+def test_3_section_roster(instructor_gwid):
+    """Verifies strict typing for Section IDs and Instructor IDs."""
+    log_section(f"TEST 3: Section Lists (Instructor: {instructor_gwid})")
 
-    server_ok = check_server_ping()
-    db_ok = check_database_schema()
+    # 1. Test Endpoint
+    try:
+        url = f"{API_URL}/api/sections/{instructor_gwid}"
+        print(f"  Fetching: {url}")
+        r = requests.get(url)
 
-    if server_ok and db_ok:
-        endpoint_ok = check_student_upload_endpoint()
-        if endpoint_ok:
-            print("\n🚀 SYSTEM STATUS: GREEN. Ready for Frontend Integration.")
+        if r.status_code == 422:
+            log_fail(
+                "Validation Error (422)",
+                "Likely sending String GWID but backend expects Integer ID in main.py",
+            )
+            return None
+        if r.status_code != 200:
+            log_fail(f"HTTP Error {r.status_code}", r.text)
+            return None
+
+        data = r.json()
+        sections = data.get("sections", [])
+
+        if not sections:
+            print("  (No sections found to validate)")
+            return None
+
+        # 2. Validate Row Structure
+        first_section = sections[0]
+        valid_section_id = first_section.get("section_id")
+
+        # Check if Instructor ID in the section object is a string match
+        if str(first_section["instructor_id"]) == instructor_gwid:
+            log_pass("Section link matches Instructor GWID.")
+        else:
+            log_fail(
+                f"Mismatch: Section has {first_section['instructor_id']}, expected {instructor_gwid}"
+            )
+
+        return valid_section_id
+
+    except Exception as e:
+        log_fail("Section Request Exception", str(e))
+        return None
+
+
+def test_4_device_map():
+    """Deep check of the Main Dashboard Data (Critical Path)."""
+    log_section("TEST 4: Lab Overview & Devices")
+
+    try:
+        # Request Section 1 Devices
+        r = requests.get(f"{API_URL}/get_devices?section_id=1")
+
+        if r.status_code != 200:
+            log_fail(f"Endpoint Error {r.status_code}", r.text)
+            return False
+
+        data = r.json()
+        devices = data.get("devices", [])
+
+        if len(devices) == 0:
+            log_fail("Device List Empty", "Did you run the Seeder? (check database.py)")
+            return False
+
+        # Verify exact capacity (should be 40 per Seeder)
+        if len(devices) == 40:
+            log_pass(f"Retrieved correct lab capacity: {len(devices)} Devices.")
         else:
             print(
-                "\n⚠️ SYSTEM STATUS: YELLOW. Core OK, but endpoints behaving unexpectedly."
+                f"  {Colors.WARNING}» WARNING:{Colors.ENDC} Lab capacity is {len(devices)}, expected 40."
             )
-    else:
-        print("\n🛑 SYSTEM STATUS: RED. Fix Database or Server startup.")
+
+        # DEEP INSPECTION OF ROW 0
+        d0 = devices[0]
+
+        # 1. Device ID (Should represent Physical ID 1-40) -> INT
+        if isinstance(d0["id"], int):
+            log_pass("Device.id is Integer (Correct for Map logic).")
+        else:
+            log_fail("Device.id type error", f"Expected int, got {type(d0['id'])}")
+
+        # 2. Mac Address
+        if "mac_address" in d0:
+            log_pass("Device has mac_address.")
+        else:
+            log_fail("Missing mac_address field")
+
+        # 3. Student Linkage (Check Types when Student is present)
+        # We search for ANY online device in the list to validate the user schema
+        online_dev = next((d for d in devices if d["is_online"]), None)
+
+        if online_dev:
+            print(f"  > Validating Online User in Slot {online_dev['id']}...")
+
+            # Check student_gwid
+            ok, msg = validate_string_id(online_dev.get("student_gwid"), "student_gwid")
+            if ok:
+                log_pass("Online User has valid String GWID.")
+            else:
+                log_fail("Online User ID invalid", msg)
+                return False
+
+            # Check if student_email is string
+            if isinstance(online_dev.get("student_email"), str):
+                log_pass("Online User has Email.")
+            else:
+                log_fail("Online User missing Email.")
+        else:
+            print(
+                "  (Skipping Student Schema check - No students currently logged in. Run Simulation to test this.)"
+            )
+
+        return True
+
+    except Exception as e:
+        log_fail("Device Map Exception", str(e))
+        return False
+
+
+def test_5_roster_consistency(section_id):
+    """
+    NEW TEST: Compares Section Metadata (student_count) vs Actual Roster List.
+    This ensures DB Joins and Foreign Keys are consistent.
+    """
+    log_section(f"TEST 5: Roster Enrollment Consistency (Section {section_id})")
+
+    if not section_id:
+        print("  (Skipping: No section ID provided)")
+        return False
+
+    try:
+        # 1. Get Expected Count from Summary Endpoint
+        r_sum = requests.get(f"{API_URL}/api/sections/G99999991")  # Prof ID
+        data_sum = r_sum.json()
+        target_section = next(
+            (s for s in data_sum.get("sections", []) if s["section_id"] == section_id),
+            None,
+        )
+
+        if not target_section:
+            log_fail("Section missing from Instructor summary.")
+            return False
+
+        expected_count = target_section.get("student_count", 0)
+        print(f"  > Expecting {expected_count} students per summary.")
+
+        # 2. Get Actual List from Roster Endpoint
+        r_list = requests.get(f"{API_URL}/api/sections/{section_id}/roster")
+        actual_roster = r_list.json()
+        actual_count = len(actual_roster)
+        print(f"  > Retrieved {actual_count} students from roster list.")
+
+        # 3. Compare
+        if expected_count == actual_count:
+            log_pass("Counts match. Database Reference Integrity is Intact.")
+        else:
+            log_fail(
+                f"Count Mismatch! Metadata says {expected_count}, but List has {actual_count}."
+            )
+
+        # 4. Deep Check Roster Types (GWID Verification)
+        if actual_roster:
+            sample_student = actual_roster[0]
+            ok, msg = validate_string_id(
+                sample_student.get("id"), "Roster student 'id'"
+            )  # Front end alias
+            if ok:
+                log_pass("Roster uses String ID for Frontend compatibility.")
+            else:
+                log_fail("Roster ID Invalid", msg)
+
+        return True
+
+    except Exception as e:
+        log_fail("Roster Consistency Exception", str(e))
+        return False
+
+
+def test_6_system_health():
+    """Verifies Simulation and Layout Engines are responding."""
+    log_section("TEST 6: System & Simulation Health")
+
+    # A. Check Layout Config
+    try:
+        r_layout = requests.get(f"{API_URL}/api/layout")
+        layout = r_layout.json().get("layout", [])
+        if isinstance(layout, list):
+            log_pass(f"Layout engine responding (Tables: {len(layout)}).")
+        else:
+            log_fail("Layout response is not a list.")
+    except:
+        log_fail("Layout Engine down.")
+
+    # B. Simulation (Write Access)
+    try:
+        r_sim = requests.post(f"{API_URL}/api/simulate/event?section_id=1")
+        if r_sim.status_code == 200:
+            log_pass(f"Simulation Event Triggered: {r_sim.json().get('message', 'OK')}")
+        else:
+            log_fail(f"Simulation Failed ({r_sim.status_code})")
+    except:
+        log_fail("Simulation Endpoint Unreachable.")
+
+
+def test_7_file_io():
+    """Verifies Dual-Path File System (Instructor Shared vs Student Submission)."""
+    log_section("TEST 7: File I/O & Dual-Path Storage")
+
+    # A. INSTRUCTOR UPLOAD (General Storage)
+    inst_filename = f"health_check_prof_{int(time.time())}.txt"
+    files = {"files": (inst_filename, "Class Syllabus Content", "text/plain")}
+
+    try:
+        print(f"  > Uploading Instructor File: {inst_filename}")
+        r_inst = requests.post(f"{API_URL}/api/upload", files=files)
+
+        if r_inst.status_code == 201:
+            log_pass("Instructor Upload Success (stored in ./instructor_files).")
+        else:
+            log_fail(f"Instructor Upload Failed ({r_inst.status_code})", r_inst.text)
+            return False
+
+        # Verify Listing
+        r_list = requests.get(f"{API_URL}/api/files")
+        file_list = r_list.json()
+        found = any(f["original_filename"] == inst_filename for f in file_list)
+        if found:
+            log_pass("File verified in Instructor Index.")
+        else:
+            log_fail("File missing from Instructor Index.")
+
+    except Exception as e:
+        log_fail("Instructor I/O Exception", str(e))
+
+    # B. STUDENT UPLOAD (User ID Linkage)
+    stud_filename = f"health_check_homework_{int(time.time())}.txt"
+    files_stud = {"files": (stud_filename, "Homework Content", "text/plain")}
+    # Use Alice (seeded student) for authentication linkage
+    data_stud = {"email": "alice.anderson@gwu.edu"}
+
+    try:
+        print(f"  > Uploading Student File: {stud_filename}")
+        r_stud = requests.post(
+            f"{API_URL}/api/upload/student", files=files_stud, data=data_stud
+        )
+
+        if r_stud.status_code == 200:
+            log_pass("Student Upload Success (Linked to Alice's GWID).")
+        else:
+            log_fail(f"Student Upload Failed ({r_stud.status_code})", r_stud.text)
+            return False
+
+        # Verify Student View
+        r_view = requests.get(f"{API_URL}/api/files/student")
+        submissions = r_view.json()
+
+        # Look for the file linked to Alice
+        found_sub = any(
+            s["original_filename"] == stud_filename and s["first_name"] == "Alice"
+            for s in submissions
+        )
+        if found_sub:
+            log_pass(
+                "File verified in Student Submissions View (with joined User Data)."
+            )
+        else:
+            log_fail("Submission missing or not linked to Student Identity.")
+
+    except Exception as e:
+        log_fail("Student I/O Exception", str(e))
+
+    return True
+
+
+def test_8_download_access():
+    """
+    Verifies Law #3: The 'Unified Download Endpoint' must serve bytes
+    regardless of whether the file is in /instructor_files or /student_submissions.
+    """
+    log_section("TEST 8: Unified Download Integrity")
+
+    # 1. Get a target filename (Using the Instructor file we just uploaded in Test 7)
+    try:
+        r_list = requests.get(f"{API_URL}/api/files")
+        files = r_list.json()
+        if not files:
+            log_fail("No files found to test download.", "Run Test 7 first.")
+            return False
+
+        target_file = files[0]["stored_filename"]  # The UUID filename on disk
+        original_name = files[0]["original_filename"]
+    except Exception as e:
+        log_fail("Could not retrieve file list for download test.", str(e))
+        return False
+
+    # 2. Attempt Download
+    download_url = f"{API_URL}/api/download/{target_file}"
+    print(f"  Fetching: {download_url}")
+
+    try:
+        r_down = requests.get(download_url)
+        if r_down.status_code == 200:
+            # Check if we got bytes
+            content_size = len(r_down.content)
+            if content_size > 0:
+                log_pass(
+                    f"Download successful! ({content_size} bytes received for {original_name})"
+                )
+            else:
+                log_fail("Download returned 200 OK but body was empty.")
+        else:
+            log_fail(f"Download Endpoint Failed ({r_down.status_code})", r_down.text)
+            return False
+
+    except Exception as e:
+        log_fail("Download Request Exception", str(e))
+        return False
+
+    return True
+
+
+def test_9_classroom_mechanics():
+    """
+    Verifies Law #2: Simulation Engine capabilities for Bulk Login (Surge)
+    and Room Flushing (Dismiss Class).
+    """
+    log_section("TEST 9: Classroom Mechanics (Surge & Flush)")
+
+    section_id = 1
+
+    # A. Login Surge (Fill the Room)
+    print("  > Triggering 'Login Surge' (Adding 5 students)...")
+    try:
+        r_surge = requests.post(
+            f"{API_URL}/api/simulate/bulk?action=login_surge&count=5&section_id={section_id}"
+        )
+        if r_surge.status_code == 200:
+            msg = r_surge.json().get("message", "")
+            print(f"    Server: {msg}")
+        else:
+            log_fail("Surge Request Failed", r_surge.text)
+            return False
+
+        # Verify Count > 0
+        r_check = requests.get(f"{API_URL}/get_devices?section_id={section_id}")
+        devices = r_check.json().get("devices", [])
+        online_count = sum(1 for d in devices if d["is_online"])
+
+        if online_count >= 5:
+            log_pass(f"Surge verified. Online Count: {online_count}")
+        else:
+            log_fail(f"Surge failed. Expected >=5, got {online_count}")
+            return False
+
+    except Exception as e:
+        log_fail("Simulation Surge Exception", str(e))
+        return False
+
+    # B. Clear Room (Class Dismissed)
+    print("  > Triggering 'Clear All' (Dismiss Class)...")
+    try:
+        time.sleep(1)  # Short grace period
+        r_clear = requests.post(
+            f"{API_URL}/api/simulate/bulk?action=clear_all&section_id={section_id}"
+        )
+
+        if r_clear.status_code == 200:
+            # Verify Count == 0
+            r_check2 = requests.get(f"{API_URL}/get_devices?section_id={section_id}")
+            devices2 = r_check2.json().get("devices", [])
+            online_count_2 = sum(1 for d in devices2 if d["is_online"])
+
+            if online_count_2 == 0:
+                log_pass("Room Flush Verified (0 Students online). Law #2 Compliant.")
+            else:
+                log_fail(f"Room Flush Failed. Still {online_count_2} students online.")
+                return False
+        else:
+            log_fail("Clear Request Failed", r_clear.text)
+            return False
+
+    except Exception as e:
+        log_fail("Simulation Clear Exception", str(e))
+        return False
+
+    return True
+
+
+# --- RUNNER ---
+
+if __name__ == "__main__":
+    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 10.1){Colors.ENDC}")
+    print(
+        "Verifying String IDs, JSON Structures, Enrollment Counts, and Compatibility.\n"
+    )
+
+    if not test_1_health_check():
+        sys.exit(1)
+
+    user_gwid = test_2_login_types()
+    if not user_gwid:
+        sys.exit(1)
+
+    section_id = test_3_section_roster(user_gwid)
+
+    test_4_device_map()
+
+    if section_id:
+        test_5_roster_consistency(section_id)
+
+    test_6_system_health()
+    test_7_file_io()
+
+    if section_id:
+        test_5_roster_consistency(section_id)
+
+    test_6_system_health()
+
+    if test_7_file_io():  # Only test download if upload succeeded
+        test_8_download_access()
+
+    test_9_classroom_mechanics()
+
+    print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")
+
+    print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")

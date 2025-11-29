@@ -87,11 +87,10 @@ def initialize_database():
             )
         """
         )
-
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS users(
-                id INT AUTO_INCREMENT PRIMARY KEY, 
+                gwid VARCHAR(20) PRIMARY KEY, 
                 email VARCHAR(100) NOT NULL UNIQUE, 
                 password VARCHAR(100) NOT NULL,
                 first_name VARCHAR(50) NOT NULL, 
@@ -107,8 +106,19 @@ def initialize_database():
                 section_id INT AUTO_INCREMENT PRIMARY KEY,
                 course_name VARCHAR(255) NOT NULL,
                 section_number VARCHAR(50) NOT NULL,
-                instructor_id INT NOT NULL,
-                FOREIGN KEY (instructor_id) REFERENCES users(id) ON DELETE CASCADE
+                instructor_id VARCHAR(20) NOT NULL,
+                FOREIGN KEY (instructor_id) REFERENCES users(gwid) ON DELETE CASCADE
+            )
+        """
+        )
+
+        # RE-ADDED MISSING TABLE
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS devices (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(50) NOT NULL,
+                mac_address VARCHAR(50) NOT NULL UNIQUE
             )
         """
         )
@@ -117,55 +127,43 @@ def initialize_database():
             """
             CREATE TABLE IF NOT EXISTS enrollments (
                 enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
+                user_id VARCHAR(20) NOT NULL,
                 section_id INT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE CASCADE,
                 FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE CASCADE
             )
         """
         )
-
-        cursor.execute(
-            """
-            CREATE TABLE IF NOT EXISTS devices (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                name VARCHAR(50) NOT NULL UNIQUE,
-                mac_address VARCHAR(20) NOT NULL UNIQUE
-            )
-        """
-        )
-
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS active_connections (
-                id INT AUTO_INCREMENT PRIMARY   KEY,
-                user_id INT NOT NULL,
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                user_id VARCHAR(20) NOT NULL,
                 section_id INT NOT NULL,
-                device_id VARCHAR(100), 
-                ip_address VARCHAR(50) DEFAULT '127.0.0.1',
-                start_time DATETIME DEFAULT CURRENT_TIMESTAMP,
-                is_active BOOLEAN DEFAULT TRUE,
-                FOREIGN KEY (user_id) REFERENCES users(id),
-                FOREIGN KEY (section_id) REFERENCES sections(section_id)
+                device_id VARCHAR(50) NOT NULL,
+                is_active TINYINT DEFAULT 1,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(gwid),
+                FOREIGN KEY (section_id) REFERENCES sections(section_id),
+                FOREIGN KEY (device_id) REFERENCES devices(mac_address)
             )
         """
         )
-
+        # REFACTOR: Explicitly track Original Name vs System UUID Name
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS shared_files (
                 id INT AUTO_INCREMENT PRIMARY KEY, 
-                user_id INT, -- Link to Student
+                user_id VARCHAR(20) DEFAULT NULL,
                 original_filename VARCHAR(255) NOT NULL,
-                stored_filename VARCHAR(255) NOT NULL UNIQUE, 
-                file_type VARCHAR(100),
-                file_size INT, 
-                upload_timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+                stored_filename VARCHAR(255) NOT NULL,
+                file_type VARCHAR(100) DEFAULT 'application/octet-stream',
+                file_size BIGINT DEFAULT 0,
+                upload_timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE SET NULL
             )
         """
         )
-
         cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
 
         # --- 2. SEED DATA ---
@@ -175,15 +173,29 @@ def initialize_database():
 
             # A. Instructors
             cursor.execute(
-                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
-                ("prof@gwu.edu", "hardtoguesspassword", "Alan", "Turing", "instructor"),
+                "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    "G99999991",
+                    "prof@gwu.edu",
+                    "hardtoguesspassword",
+                    "Alan",
+                    "Turing",
+                    "instructor",
+                ),
             )
-            prof_id = cursor.lastrowid
+            prof_id = "G99999991"
             cursor.execute(
-                "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s)",
-                ("ta@gwu.edu", "hardtoguesspassword", "Grace", "Hopper", "instructor"),
+                "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    "G99999992",
+                    "ta@gwu.edu",
+                    "hardtoguesspassword",
+                    "Grace",
+                    "Hopper",
+                    "instructor",
+                ),
             )
-            ta_id = cursor.lastrowid
+            ta_id = "G99999992"
 
             # B. Sections
             sections_data = [
@@ -235,35 +247,51 @@ def initialize_database():
                 ("Zach", "Zimmerman"),
             ]
 
+            enroll_pairs = []
+
             for i, (first, last) in enumerate(student_names):
                 email = f"{first.lower()}.{last.lower()}@gwu.edu"
+                gwid_gen = f"G{12340000 + i}"  # G followed by 8 integers
                 cursor.execute(
-                    "INSERT INTO users (email, password, first_name, last_name, role) VALUES (%s, 'hardtoguesspassword', %s, %s, 'student')",
-                    (email, first, last),
+                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, 'hardtoguesspassword', %s, %s, 'student')",
+                    (gwid_gen, email, first, last),
                 )
-                uid = cursor.lastrowid
 
                 # Enrollment logic
-                enroll_pairs = []
                 if i <= 19:
-                    enroll_pairs.append((uid, 1))  # Intro (20 Students)
+                    enroll_pairs.append((gwid_gen, 1))  # Intro (20 Students)
                 if i <= 10:
-                    enroll_pairs.append((uid, 2))  # OS (11 Students)
+                    enroll_pairs.append((gwid_gen, 2))  # OS (11 Students)
                 if i >= 8:
-                    enroll_pairs.append((uid, 3))  # Capstone (18 Students)
+                    enroll_pairs.append((gwid_gen, 3))  # Capstone (18 Students)
 
-                if enroll_pairs:
-                    cursor.executemany(
-                        "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
-                        enroll_pairs,
-                    )
+            if enroll_pairs:
+                cursor.executemany(
+                    "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
+                    enroll_pairs,
+                )
 
-            # E. Layout Configuration (Seed a default Classroom map)
-        cursor.execute("SELECT COUNT(*) FROM layout_tables")
+        # --- NEW: Independent Device Seeder (Fix for partial data state) ---
+        cursor.execute("SELECT COUNT(*) FROM devices")
+
         if cursor.fetchone()[0] == 0:
-            print("Seeding Floor Plan (Empty Defaults)...")
+            print("Seeding Missing Devices...")
+            device_list = [
+                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
+            ]
+            cursor.executemany(
+                "INSERT INTO devices (name, mac_address) VALUES (%s, %s)", device_list
+            )
+            conn.commit()
+            print("Devices seeded successfully.")
 
-            # Simple grid layout seed - DEFAULT EMPTY
+        # E. Layout Configuration (Seed a default Classroom map)
+        cursor.execute("SELECT COUNT(*) FROM layout_tables")
+
+        if cursor.fetchone()[0] == 0:
+            print("Seeding Floor Plan (Default Layout)...")
+
+            # Default: Empty Layout (Blank Slate) per request
             layout_data = []
 
             if layout_data:
@@ -293,7 +321,7 @@ def initialize_database():
 # In backend/database.py
 
 
-def get_instructor_sections(instructor_id: int):
+def get_instructor_sections(instructor_id):
     # ... (keep existing function exactly as is, do not change it)
     conn = get_db_connection()
     sections_list = []
@@ -307,7 +335,7 @@ def get_instructor_sections(instructor_id: int):
                 s.section_number, 
                 s.instructor_id,
                 (SELECT COUNT(*) FROM enrollments e_count 
-                 JOIN users u ON e_count.user_id = u.id 
+                 JOIN users u ON e_count.user_id = u.gwid 
                  WHERE e_count.section_id = s.section_id AND u.role = 'student') as student_count
             FROM sections s
             LEFT JOIN enrollments e ON s.section_id = e.section_id
@@ -330,10 +358,11 @@ def get_section_roster(section_id: int):
 
     cursor = conn.cursor(dictionary=True)
     try:
+        # Alias GWID as id for compatibility with frontend components expecting 'id'
         query = """
-            SELECT u.id, u.first_name, u.last_name, u.email
+            SELECT u.gwid as id, u.gwid, u.first_name, u.last_name, u.email
             FROM users u
-            JOIN enrollments e ON u.id = e.user_id
+            JOIN enrollments e ON u.gwid = e.user_id
             WHERE e.section_id = %s AND u.role = 'student'
             ORDER BY u.last_name ASC
         """
@@ -355,7 +384,8 @@ def enroll_student_by_email(section_id: int, student_email: str):
     try:
         # 1. Verify User Exists
         cursor.execute(
-            "SELECT id FROM users WHERE email = %s AND role='student'", (student_email,)
+            "SELECT gwid FROM users WHERE email = %s AND role='student'",
+            (student_email,),
         )
         user_row = cursor.fetchone()
 
@@ -397,19 +427,21 @@ def get_online_students():
     cursor = conn.cursor(dictionary=True)
     try:
         # Fixed query with Hardcoded URLs to prevent frontend crashes
+        # Fixed query with Hardcoded URLs to prevent frontend crashes
+        # Logic: Parse integer from GWID 'G1234...' -> 1234... for modulo calculation
         query = """
             SELECT 
-                u.id, 
+                u.gwid as id, 
                 CONCAT(u.first_name, ' ', u.last_name) as name,
-                CONCAT('LAB-0', (u.id % 20) + 1) as computer_name,
+                CONCAT('LAB-0', (CAST(SUBSTR(u.gwid, 2) AS UNSIGNED) % 20) + 1) as computer_name,
                 'Low' as risk_level,
                 'https://canvas.gwu.edu/courses/123' as current_browsed_url,
                 'https://via.placeholder.com/400x250.png?text=Student+Screen' as last_screenshot_url,
                 ac.is_active as is_online
             FROM active_connections ac
-            JOIN users u ON ac.user_id = u.id
+            JOIN users u ON ac.user_id = u.gwid
             WHERE ac.is_active = 1
-            GROUP BY u.id
+            GROUP BY u.gwid
         """
         cursor.execute(query)
         return cursor.fetchall()
@@ -441,6 +473,8 @@ def get_all_devices_with_status(section_id=None):
                 d.id,                         
                 d.name,                       
                 d.mac_address, 
+                u.gwid as student_gwid,
+                u.gwid as student_id,
                 u.email as student_email,
                 u.first_name,
                 u.last_name, 
@@ -450,7 +484,7 @@ def get_all_devices_with_status(section_id=None):
                 ON d.mac_address = ac.device_id 
                 AND ac.is_active = 1
                 AND (%s IS NULL OR ac.section_id = %s)
-            LEFT JOIN users u ON ac.user_id = u.id
+            LEFT JOIN users u ON ac.user_id = u.gwid
             ORDER BY d.id ASC
         """
 
@@ -467,17 +501,19 @@ def get_all_devices_with_status(section_id=None):
 # --- (Below functions retained for Auth and Files) ---
 
 
-def user_authentication(email: str, password: str):
+def user_authentication(identifier: str, password: str):
     conn = get_db_connection()
     if not conn:
         return None
     try:
         cursor = conn.cursor(dictionary=True)
-        # DESIGN FIX: Use standard 'id' for Primary Key, keep 'user_type' for Logic.
-        cursor.execute(
-            "SELECT id, email, first_name, last_name, role as user_type FROM users WHERE email = %s AND password = %s",
-            (email, password),
-        )
+        # Returns gwid aliased as 'id' to ensure frontend Context doesn't break
+        query = """
+            SELECT gwid as id, email, gwid, first_name, last_name, role as user_type 
+            FROM users 
+            WHERE (email = %s OR gwid = %s) AND password = %s
+        """
+        cursor.execute(query, (identifier, identifier, password))
         return cursor.fetchone()
     finally:
         conn.close()
@@ -526,20 +562,52 @@ def get_student_submissions_view():
     conn = get_db_connection()
     if not conn:
         return []
-    cursor = conn.cursor(dictionary=True)
-    # Added sf.stored_filename
-    query = """
-        SELECT u.id as user_id, u.first_name, u.last_name, u.email, 
-               sf.id as file_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp
-        FROM users u
-        LEFT JOIN shared_files sf ON u.id = sf.user_id
-        WHERE u.role = 'student' AND sf.id IS NOT NULL
-        ORDER BY sf.upload_timestamp DESC
+
+    try:
+        cursor = conn.cursor(dictionary=True)
+        # Added sf.stored_filename
+        # REFACTOR: Fixed missing quotes and ensured join uses gwid (u.gwid)
+        query = """
+            SELECT u.gwid as user_id, u.gwid, u.first_name, u.last_name, u.email, 
+                   sf.id as file_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp
+            FROM users u
+            LEFT JOIN shared_files sf ON u.gwid = sf.user_id
+            WHERE u.role = 'student' AND sf.id IS NOT NULL
+            ORDER BY sf.upload_timestamp DESC
+        """
+        cursor.execute(query)
+        return cursor.fetchall()
+    except Exception as e:
+        print(f"Error fetching submissions: {e}")
+        return []
+    finally:
+        # Ensure connection is ALWAYS closed, even on error.
+        conn.close()
+
+
+def get_student_gwid_by_email(email: str):
     """
-    cursor.execute(query)
-    res = cursor.fetchall()
-    conn.close()
-    return res
+    Validates a student email and returns their GWID.
+    Returns None if not found or not a student.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return None
+
+    try:
+        cursor = conn.cursor(dictionary=True)
+        # Fix: Select 'gwid' not 'id', enforce Role = 'student'
+        cursor.execute(
+            "SELECT gwid FROM users WHERE email = %s AND role = 'student'", (email,)
+        )
+        row = cursor.fetchone()
+        return row["gwid"] if row else None
+    except Exception as e:
+        print(f"Error fetching student GWID: {e}")
+        return None
+    finally:
+        if conn:
+            conn.close()
 
 
 def delete_file_record_and_get_filename(file_id):
@@ -648,11 +716,12 @@ def simulate_live_activity(section_id=1):
         empty_devices = cursor.fetchall()
 
         # Find Offline Students
+        # REFACTOR: Select gwid (aliased as id) instead of deleted 'id' column
         cursor.execute(
             """
-            SELECT id, first_name FROM users 
+            SELECT gwid as id, first_name FROM users 
             WHERE role = 'student' 
-            AND id NOT IN (
+            AND gwid NOT IN (
                 SELECT user_id FROM active_connections WHERE is_active = 1
             )
         """
@@ -664,7 +733,7 @@ def simulate_live_activity(section_id=1):
             """
             SELECT ac.id as connection_id, u.first_name, d.name as device_name
             FROM active_connections ac
-            JOIN users u ON ac.user_id = u.id
+            JOIN users u ON ac.user_id = u.gwid
             JOIN devices d ON ac.device_id = d.mac_address
             WHERE ac.is_active = 1
         """
@@ -772,18 +841,18 @@ def simulate_bulk_activity(action_type="random", count=5, section_id=1):
             # 3. Find offline students belonging specifically to THIS ROSTER
             cursor.execute(
                 """
-                SELECT u.id 
+                SELECT u.gwid 
                 FROM users u
-                JOIN enrollments e ON u.id = e.user_id
+                JOIN enrollments e ON u.gwid = e.user_id
                 WHERE u.role='student' 
                 AND e.section_id = %s
-                AND u.id NOT IN (SELECT user_id FROM active_connections WHERE is_active = 1)
+                AND u.gwid NOT IN (SELECT user_id FROM active_connections WHERE is_active = 1)
                 ORDER BY RAND()
                 LIMIT %s
             """,
                 (section_id, len(empty_devs)),
             )
-            offline_users = [row["id"] for row in cursor.fetchall()]
+            offline_users = [row["gwid"] for row in cursor.fetchall()]
 
             # 4. Pair them up INTO the current section
             pairs = []

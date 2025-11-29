@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 // Define the shape of the user object from your /api/login endpoint
 type User = {
-    id: number; // DESIGN FIX: Standardized to 'id' to match other models
+    id: string; // DESIGN FIX: Updated to 'string' (GWID) for Phase 10.1
     email: string;
     first_name: string;
     last_name: string;
@@ -76,7 +76,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const logout = () => {
         setUser(null);
-        localStorage.removeItem('user');
+        localStorage.removeItem('jega_user');
         // On logout, always redirect to the login page.
         navigate('/');
     };

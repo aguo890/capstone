@@ -18,12 +18,12 @@ class Section(BaseModel):
     section_id: int
     course_name: str
     section_number: str
-    instructor_id: int
+    instructor_id: str
     student_count: int = 0
 
 
 class SectionListResponse(BaseModel):
-    instructor_id: int
+    instructor_id: str
     sections: List[Section]
 
 

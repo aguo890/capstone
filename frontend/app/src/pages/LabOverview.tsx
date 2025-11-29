@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react'; // Add useRef
 import { useParams } from 'react-router-dom';
+// RE-ADD 'Device' here to use the shared definition
 import { StudentCard, Device } from './StudentCard';
 import { LabLayoutEditor } from '../components/LabLayoutEditor';
 import { DeviceDetailsModal } from '../components/DeviceDetailsModal';
-import { LabLayoutViewer } from '../components/LabLayoutViewer'; // 1. Import new component
+import { LabLayoutViewer } from '../components/LabLayoutViewer';
 import './LabOverview.css';
 
+// (Deleted local Device interface to prevent conflict)
 
 interface ApiResponse {
     devices: Device[];
 }
-
 // 1. CLEANUP: Only keep one definition (The detailed one)
 interface LayoutTable {
     id: number;
