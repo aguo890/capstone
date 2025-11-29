@@ -39,6 +39,16 @@ const SNAP_THRESHOLD = 10;
 const LAB_CANONICAL_WIDTH = 2200;
 const LAB_CANONICAL_HEIGHT = 1104;
 
+const DEFAULT_TEMPLATES: SavedTemplate[] = [
+    {
+        name: "Example Template (Tompkins 405)",
+        layout: [
+            { id: 1, label: "Left", start: 1, end: 20, ui_x: 294, ui_y: 52, width: 554, height: 1000, rotation: 0, grid_rows: 10, grid_cols: 2 },
+            { id: 2, label: "Right", start: 21, end: 40, ui_x: 1352, ui_y: 52, width: 554, height: 1000, rotation: 0, grid_rows: 10, grid_cols: 2 }
+        ]
+    }
+];
+
 export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCancel }) => {
     const initialTables: TableDraft[] = Array.isArray(currentLayout)
         ? JSON.parse(JSON.stringify(currentLayout))
@@ -55,9 +65,17 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
 
     useEffect(() => {
         const stored = localStorage.getItem('je_layout_templates');
+        let localTemplates: SavedTemplate[] = [];
+
         if (stored) {
-            try { setSavedTemplates(JSON.parse(stored)); } catch (e) { console.error(e); }
+            try { localTemplates = JSON.parse(stored); } catch (e) { console.error(e); }
         }
+
+        // Filter out any local templates that clash with default names to avoid duplicates in the UI
+        const filteredLocal = localTemplates.filter(l => !DEFAULT_TEMPLATES.some(d => d.name === l.name));
+
+        // Defaults always appear first
+        setSavedTemplates([...DEFAULT_TEMPLATES, ...filteredLocal]);
     }, []);
 
     const saveTemplate = () => {
