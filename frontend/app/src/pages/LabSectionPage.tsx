@@ -9,30 +9,37 @@ interface Section {
     section_id: number;
     course_name: string;
     section_number: string;
-    instructor_id: number;
+    instructor_id: string;
     student_count: number;
 }
 
 interface Student {
-    id: number;
+    id: number; // GWID cast to number usually NaN, prefer string, but careful of other file deps. Left as is for now.
     first_name: string;
     last_name: string;
     email: string;
 }
 
 interface SectionResponse {
-    instructor_id: number;
+    instructor_id: string;
     sections: Section[];
 }
 export const LabSectionPage = () => {
 
     const { user } = useAuth();
     const navigate = useNavigate();
-    const fileInputRef = React.useRef<HTMLInputElement>(null);
+    const csvInputRef = React.useRef<HTMLInputElement>(null);
 
     const [sections, setSections] = useState<Section[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+
+    // --- Create Section Modal State ---
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [newCourseName, setNewCourseName] = useState("");
+    const [newSectionNumber, setNewSectionNumber] = useState("");
+    const [createMsg, setCreateMsg] = useState("");
+    // ----------------------------------
 
     // --- Roster Modal State ---
     const [rosterSectionId, setRosterSectionId] = useState<number | null>(null);
@@ -75,7 +82,44 @@ export const LabSectionPage = () => {
         fetchSections();
     }, [user]);
 
-    const handleCreateSectionClick = () => fileInputRef.current?.click();
+    const handleCreateSectionClick = () => {
+        setIsCreateModalOpen(true);
+        setCreateMsg("");
+        setNewCourseName("");
+        setNewSectionNumber("");
+    };
+
+    const submitNewSection = async () => {
+        if (!user || !newCourseName || !newSectionNumber) {
+            setCreateMsg("Please fill out all fields.");
+            return;
+        }
+
+        try {
+            setCreateMsg("Creating...");
+            const response = await axios.post("http://localhost:8000/api/sections", {
+                course_name: newCourseName,
+                section_number: newSectionNumber,
+                instructor_id: user.id
+            });
+
+            if (response.data.success) {
+                const newSection: Section = {
+                    section_id: response.data.section_id,
+                    course_name: newCourseName,
+                    section_number: newSectionNumber,
+                    instructor_id: user.id,
+                    student_count: 0
+                };
+
+                setSections([...sections, newSection]);
+                setIsCreateModalOpen(false);
+            }
+        } catch (err) {
+            console.error(err);
+            setCreateMsg("Failed to create section.");
+        }
+    };
 
     const handleSwitchSection = (section: Section) => {
         localStorage.setItem('activeSectionId', section.section_id.toString());
@@ -122,12 +166,36 @@ export const LabSectionPage = () => {
             });
             setEnrollMsg("Student added!");
             setNewStudentEmail("");
-            // Refresh list
+            // Refresh roster list
             handleOpenRoster(rosterSectionId);
-            // Refresh section counts on main page (optional but good UI)
-            window.dispatchEvent(new Event("storage"));
+
+            // FIX: Immediately update the UI count without reloading the page
+            setSections(prev => prev.map(s =>
+                s.section_id === rosterSectionId
+                    ? { ...s, student_count: s.student_count + 1 }
+                    : s
+            ));
+
         } catch (err: any) {
             setEnrollMsg(err.response?.data?.detail || "Failed to enroll.");
+        }
+    };
+
+    const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!e.target.files || e.target.files.length === 0 || !rosterSectionId) return;
+        const file = e.target.files[0];
+        const formData = new FormData();
+        formData.append("file", file);
+
+        setEnrollMsg("Uploading and processing...");
+        try {
+            const res = await axios.post(`http://localhost:8000/api/sections/${rosterSectionId}/enroll/csv`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            setEnrollMsg(res.data.message || "Import complete.");
+            handleOpenRoster(rosterSectionId); // Refresh list
+        } catch (err: any) {
+            setEnrollMsg(err.response?.data?.detail || "Failed to upload CSV.");
         }
     };
     // -----------------------
@@ -210,20 +278,55 @@ export const LabSectionPage = () => {
 
                         <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
                             <div className="create-section-content">
-                                <div className="upload-icon"><i className="fa-solid fa-cloud-arrow-up"></i></div>
+                                <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
                                 <h4>Create New Section</h4>
-                                <p className="upload-prompt">Click to upload a CSV</p>
-                                <p className="csv-format-info">course_code,course_name,section_number</p>
-                                <input
-                                    type="file"
-                                    ref={fileInputRef}
-                                    accept=".csv, application/vnd.ms-excel, text/csv"
-                                    style={{ display: 'none' }}
-                                />
+                                <p className="upload-prompt">Click to add class</p>
                             </div>
                         </div>
                     </div>
                 </div>
+
+                {/* --- CREATE SECTION MODAL --- */}
+                {isCreateModalOpen && (
+                    <div className="roster-modal-overlay">
+                        <div className="roster-modal-content" style={{ maxWidth: '400px' }}>
+                            <div className="roster-header">
+                                <h2>Create New Section</h2>
+                                <button onClick={() => setIsCreateModalOpen(false)} className="close-roster-btn">✕</button>
+                            </div>
+                            <div className="roster-body">
+                                <div className="enrollment-form" style={{ flexDirection: 'column', gap: '15px' }}>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Course Code</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. CSCI 1111"
+                                            className="enrollment-input"
+                                            style={{ width: '100%' }}
+                                            value={newSectionNumber}
+                                            onChange={e => setNewSectionNumber(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Course Name</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Intro to Java"
+                                            className="enrollment-input"
+                                            style={{ width: '100%' }}
+                                            value={newCourseName}
+                                            onChange={e => setNewCourseName(e.target.value)}
+                                        />
+                                    </div>
+                                    <button onClick={submitNewSection} className="add-student-btn" style={{ width: '100%', marginTop: '10px' }}>
+                                        Create Class
+                                    </button>
+                                </div>
+                                {createMsg && <p className={`roster-message ${createMsg.includes('Failed') ? 'error' : 'success'}`}>{createMsg}</p>}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* --- ROSTER MODAL START --- */}
                 {rosterSectionId && (
@@ -247,6 +350,28 @@ export const LabSectionPage = () => {
                                     <button onClick={handleEnrollStudent} className="add-student-btn">
                                         Add
                                     </button>
+                                </div>
+
+                                {/* CSV Import Section */}
+                                <div style={{ textAlign: 'center', marginTop: '10px', fontSize: '0.9em', borderTop: '1px solid #eee', paddingTop: '10px' }}>
+                                    <p style={{ marginBottom: '5px' }}>Or import class roster (CSV)</p>
+                                    <button
+                                        className="enter-section-btn"
+                                        style={{ fontSize: '0.85em', padding: '5px 10px', backgroundColor: '#666' }}
+                                        onClick={() => csvInputRef.current?.click()}
+                                    >
+                                        <i className="fa-solid fa-file-csv"></i> Upload CSV
+                                    </button>
+                                    <input
+                                        type="file"
+                                        ref={csvInputRef}
+                                        accept=".csv"
+                                        style={{ display: 'none' }}
+                                        onChange={handleCsvUpload}
+                                    />
+                                    <p style={{ fontSize: '0.75em', color: '#888', marginTop: '4px' }}>
+                                        Headers: gwid, first_name, last_name, email
+                                    </p>
                                 </div>
 
                                 {enrollMsg && (

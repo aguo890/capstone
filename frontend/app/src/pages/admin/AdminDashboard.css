@@ -1,0 +1,155 @@
+:root {
+    --admin-bg: #f8fafc;
+    --card-bg: #ffffff;
+    --text-primary: #1e293b;
+    --text-secondary: #64748b;
+
+    /* Status Colors */
+    --accent-blue: #3b82f6;
+    --accent-green: #22c55e;
+    --accent-purple: #a855f7;
+    --accent-orange: #f59e0b;
+}
+
+.admin-dashboard {
+    padding: 2rem;
+    background-color: var(--admin-bg);
+    min-height: 100vh;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Header */
+.admin-header {
+    margin-bottom: 2.5rem;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 1rem;
+}
+
+.admin-header h1 {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.admin-header p {
+    color: var(--text-secondary);
+    margin-top: 0.5rem;
+    font-size: 1rem;
+}
+
+/* Metric Cards Grid */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 3rem;
+}
+
+/* Individual Card Styling */
+.stat-card {
+    background: var(--card-bg);
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    display: flex;
+    flex-direction: column;
+    border-left: 5px solid transparent;
+    /* Defined by specific classes below */
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+    color: #94a3b8;
+    margin-bottom: 0.5rem;
+}
+
+.stat-value {
+    font-size: 2.5rem;
+    font-weight: 800;
+    line-height: 1.1;
+    margin-bottom: 0.25rem;
+}
+
+.stat-hint {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+/* Border Variants */
+.border-blue {
+    border-left-color: var(--accent-blue);
+}
+
+.text-blue {
+    color: var(--accent-blue);
+}
+
+.border-green {
+    border-left-color: var(--accent-green);
+}
+
+.text-green {
+    color: var(--accent-green);
+}
+
+.border-purple {
+    border-left-color: var(--accent-purple);
+}
+
+.text-purple {
+    color: var(--accent-purple);
+}
+
+.border-orange {
+    border-left-color: var(--accent-orange);
+}
+
+.text-orange {
+    color: var(--accent-orange);
+}
+
+/* Admin Section (Bottom) */
+.admin-section-container {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    border: 1px solid #e2e8f0;
+}
+
+.admin-section-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 1.5rem;
+}
+
+.role-pills {
+    display: flex;
+    gap: 1rem;
+}
+
+.role-pill {
+    background: #f1f5f9;
+    padding: 0.75rem 1.5rem;
+    border-radius: 50px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    border: 1px solid #e2e8f0;
+}
+
+.role-pill b {
+    color: var(--text-primary);
+    margin-left: 0.5rem;
+    font-size: 1.1em;
+}

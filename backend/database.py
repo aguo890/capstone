@@ -170,6 +170,34 @@ def initialize_database():
         cursor.execute("SELECT COUNT(*) FROM users")
         if cursor.fetchone()[0] == 0:
             print("Seeding Physical Lab Data...")
+            # --- PHASE 11 PATCH: Ensure Admin Exists ---
+        cursor.execute("SELECT COUNT(*) FROM users WHERE role='admin'")
+        if cursor.fetchone()[0] == 0:
+            print("Seeding Missing Admin Account (Phase 11)...")
+            cursor.execute(
+                "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    "G99999999",
+                    "admin@gwu.edu",
+                    "hardtoguesspassword",
+                    "System",
+                    "Admin",
+                    "admin",
+                ),
+            )
+            conn.commit()
+
+        # --- PHASE 11.1 PATCH: Ensure Admin Has a Sandbox Class ---
+        cursor.execute(
+            "SELECT COUNT(*) FROM sections WHERE instructor_id = 'G99999999'"
+        )
+        if cursor.fetchone()[0] == 0:
+            print("Seeding Admin Sandbox Section...")
+            cursor.execute(
+                "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
+                ("System Diagnostics", "ADMIN-001", "G99999999"),
+            )
+            conn.commit()
 
             # A. Instructors
             cursor.execute(
@@ -270,6 +298,24 @@ def initialize_database():
                     "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
                     enroll_pairs,
                 )
+
+        # --- PHASE 11 PATCH: Ensure Admin Exists ---
+        # This runs even if the DB is already seeded with students.
+        cursor.execute("SELECT COUNT(*) FROM users WHERE role='admin'")
+        if cursor.fetchone()[0] == 0:
+            print("Seeding Missing Admin Account (Phase 11)...")
+            cursor.execute(
+                "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    "G99999999",
+                    "admin@gwu.edu",
+                    "hardtoguesspassword",
+                    "System",
+                    "Admin",
+                    "admin",
+                ),
+            )
+            conn.commit()
 
         # --- NEW: Independent Device Seeder (Fix for partial data state) ---
         cursor.execute("SELECT COUNT(*) FROM devices")
@@ -411,6 +457,32 @@ def enroll_student_by_email(section_id: int, student_email: str):
         return {"success": True, "message": "Student successfully enrolled."}
 
     except Exception as e:
+        return {"success": False, "message": str(e)}
+    finally:
+        conn.close()
+
+
+def create_new_section(course_name, section_number, instructor_id):
+    """
+    Creates a new section in the database and returns the generated section_id.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return {"success": False, "message": "DB Connection Failed"}
+
+    cursor = conn.cursor()
+    try:
+        query = "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)"
+        cursor.execute(query, (course_name, section_number, instructor_id))
+        section_id = cursor.lastrowid
+        conn.commit()
+
+        return {
+            "success": True,
+            "section_id": section_id,
+            "message": "Section created successfully.",
+        }
+    except Error as e:
         return {"success": False, "message": str(e)}
     finally:
         conn.close()
@@ -654,6 +726,73 @@ def clear_all_shared_files_records():
         return count
     except:
         return 0
+    finally:
+        conn.close()
+
+
+def import_roster_data(section_id: int, student_list: list):
+    """
+    Batch processes a list of students:
+    1. If Email doesn't exist -> Create User (GWID = G + random, Password=default).
+    2. If Email exists -> Get GWID.
+    3. Enrolls GWID in section if not already present.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return {"success": False, "message": "DB Error"}
+
+    cursor = conn.cursor()
+    added_count = 0
+    try:
+        for stud in student_list:
+            email = stud["email"]
+            first = stud["first_name"]
+            last = stud["last_name"]
+            input_gwid = stud["gwid"]
+
+            # 1. Check if User Exists (by Email OR GWID) to avoid duplicates
+            cursor.execute(
+                "SELECT gwid FROM users WHERE email = %s OR gwid = %s",
+                (email, input_gwid),
+            )
+            existing = cursor.fetchone()
+
+            gwid = None
+            if existing:
+                # User exists in DB, use THEIR existing ID (even if input was slightly off, we trust DB)
+                gwid = existing[0]
+            else:
+                # User is new: Insert with the SPECIFIC GWID provided
+                gwid = input_gwid
+                try:
+                    cursor.execute(
+                        "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, 'change_me', %s, %s, 'student')",
+                        (gwid, email, first, last),
+                    )
+                except Error as user_err:
+                    print(f"Skipping user {email} due to insert error: {user_err}")
+                    continue
+
+            # 2. Check Enrollment
+            cursor.execute(
+                "SELECT enrollment_id FROM enrollments WHERE user_id = %s AND section_id = %s",
+                (gwid, section_id),
+            )
+            if not cursor.fetchone():
+                cursor.execute(
+                    "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
+                    (gwid, section_id),
+                )
+                added_count += 1
+
+        conn.commit()
+        return {
+            "success": True,
+            "message": f"Processed list. Added {added_count} new enrollments.",
+        }
+    except Error as e:
+        conn.rollback()
+        return {"success": False, "message": str(e)}
     finally:
         conn.close()
 
@@ -985,3 +1124,47 @@ def update_lab_layout(layout_tables):
     finally:
         cursor.close()
         conn.close()
+
+
+def get_system_health_stats():
+    """
+    ADMIN VIEW: efficient single-query aggregation of system health.
+    Counts Users by Role, Active Sections, Online Sessions, and Storage usage.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return None
+
+    stats = {}
+    try:
+        cursor = conn.cursor(dictionary=True)
+
+        # 1. User & Session Counts
+        query_counts = """
+            SELECT
+                (SELECT COUNT(*) FROM users WHERE role='student') as count_students,
+                (SELECT COUNT(*) FROM users WHERE role='instructor') as count_instructors,
+                (SELECT COUNT(*) FROM users WHERE role='admin') as count_admins,
+                (SELECT COUNT(*) FROM sections) as active_sections,
+                (SELECT COUNT(*) FROM active_connections WHERE is_active=1) as online_sessions,
+                (SELECT COUNT(*) FROM devices) as total_devices
+        """
+        cursor.execute(query_counts)
+        stats = cursor.fetchone()
+
+        # 2. Storage Usage (Sum of bytes)
+        cursor.execute("SELECT SUM(file_size) as total_bytes FROM shared_files")
+        result_storage = cursor.fetchone()
+        stats["storage_bytes"] = (
+            result_storage["total_bytes"] if result_storage["total_bytes"] else 0
+        )
+
+        return stats
+
+    except Error as e:
+        print(f"Admin Stats Error: {e}")
+        return None
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
