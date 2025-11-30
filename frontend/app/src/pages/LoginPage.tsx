@@ -132,11 +132,11 @@ export const LoginPage = () => {
                             <p>Student & Instructor Login</p>
                             <form onSubmit={handleLoginStep1} className="login-form">
                                 <div className="input-group">
-                                    <label htmlFor="email">Email</label>
+                                    <label htmlFor="email">Email or GWID</label>
                                     <input
-                                        type="email"
+                                        type="text"
                                         id="email"
-                                        placeholder="UserId@gwu.edu"
+                                        placeholder="GWID (G...) or Email"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         required

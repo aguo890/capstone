@@ -16,11 +16,9 @@
 
 .layout-editor-container {
     background: white;
-
     width: 90vw;
     height: 85vh;
     aspect-ratio: 2200 / 1104;
-
     border-radius: 8px;
     display: flex;
     flex-direction: column;

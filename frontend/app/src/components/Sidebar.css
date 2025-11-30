@@ -50,7 +50,7 @@
     position: absolute;
     right: 10px;
     top: 50%;
-    transform: translateY(-50%);
+    /* transform: translateY(-50%); */
     transition: color 0.2s;
     font-size: 0.9rem;
     z-index: 10;

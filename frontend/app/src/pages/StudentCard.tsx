@@ -5,11 +5,12 @@ import './StudentCard.css';
 
 export interface Device {
     id: number;
-    name: string;             // Matches backend "LAB-01"
-    mac_address: string;      // Matches backend "mac_address"
-    student_email: string | null;
-    first_name: string | null;
-    last_name: string | null;
+    name: string;
+    mac_address: string;
+    student_gwid?: string;    // ADDED: Phase 10 Data Field
+    student_email?: string | null;
+    first_name?: string | null;
+    last_name?: string | null;
     is_online: boolean;
 }
 
@@ -40,10 +41,12 @@ export const StudentCard: React.FC<StudentCardProps> = ({ device, isOnline }) =>
                 {/* 1. Show Student Name */}
                 <span className="student-name">{displayName}</span>
 
-                {/* 2. Show Computer Name (LAB-01) and Mac Address */}
+                {/* 2. Show Computer Name and (GWID if Online / MAC if Offline) */}
                 <span className="student-gwid" style={{ fontSize: '0.75rem', color: '#718096' }}>
                     {device.name} <br />
-                    <span style={{ fontSize: '0.65rem', opacity: 0.7 }}>{device.mac_address}</span>
+                    <span style={{ fontSize: '0.65rem', opacity: 0.7 }}>
+                        {isOnline && device.student_gwid ? device.student_gwid : device.mac_address}
+                    </span>
                 </span>
             </div>
 

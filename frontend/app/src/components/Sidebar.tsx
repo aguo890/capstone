@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext'; // Import Context hook
 import gwLogo from '../assets/gw_white.png';
 import '../homepage.css'; // Required for color variables if not imported globally in App.tsx
 import './Sidebar.css';   // New dedicated styles
 
 export const Sidebar = () => {
+    const { user, logout } = useAuth(); // Grab user details from Context
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -34,9 +36,10 @@ export const Sidebar = () => {
     }, [location.pathname]);
 
     const handleSignOut = () => {
-        localStorage.clear();     // Clears Active ID settings
-        sessionStorage.clear();   // Clears Animation History <-- ADD THIS
-        navigate('/');
+        localStorage.removeItem('activeSectionId'); // Specific cleanup
+        localStorage.removeItem('activeCourseName');
+        sessionStorage.clear();
+        logout(); // Use Context Logout (Handles Redirection)
     };
 
     // Helper: Returns standard active class
@@ -101,6 +104,16 @@ export const Sidebar = () => {
             </div>
 
             <ul className="nav-links">
+                {/* ADMIN EXCLUSIVE LINK */}
+                {user?.user_type === 'admin' && (
+                    <li>
+                        <NavLink to="/admin-dashboard" className={getNavLinkClass} title="Admin Dashboard">
+                            <i className="fa-solid fa-gauge-high"></i>
+                            {!isCollapsed && <span>System Admin</span>}
+                        </NavLink>
+                    </li>
+                )}
+
                 {/* Parent Level */}
                 <li>
                     <NavLink to="/course-sections" className={getNavLinkClass} title="Course Sections">

@@ -18,6 +18,7 @@ import { LabSectionPage } from './pages/LabSectionPage';
 import { FileSharingPage } from './pages/FileSharingPage';
 import { StudentActivityPage } from './pages/StudentActivityPage';
 import { SubmittedFilesPage } from './pages/SubmittedFilesPage';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
 
 function App() {
   return (
@@ -25,12 +26,7 @@ function App() {
       {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
 
-      {/* PROTECTED ROUTES: Instructor Dashboard */}
-      {/* 
-          1. We wrap the DashboardLayout inside ProtectedRoute.
-          2. We define specific allowedRoles (instructor, admin).
-          3. If the check passes, ProtectedRoute renders DashboardLayout, which renders the child routes.
-      */}
+      {/* PROTECTED ROUTES: Instructor & Admin Dashboard */}
       <Route
         element={
           <ProtectedRoute allowedRoles={['instructor', 'admin']}>
@@ -38,6 +34,10 @@ function App() {
           </ProtectedRoute>
         }
       >
+        {/* Admin Only Route */}
+        <Route path="/admin-dashboard" element={<AdminDashboard />} />
+
+        {/* Shared Routes (Admins inherit Instructor access) */}
         <Route path="/course-sections" element={<LabSectionPage />} />
         <Route path="/lab-overview/:sectionId" element={<LabOverview />} />
         <Route path="/file-sharing" element={<FileSharingPage />} />

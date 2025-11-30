@@ -6,6 +6,8 @@ load_dotenv()  # This line reads the .env file and loads the variables
 import os
 import uuid
 import shutil
+import csv
+import codecs
 from fastapi import (
     FastAPI,
     UploadFile,
@@ -33,6 +35,13 @@ from schemas import (
     LayoutTableUpdate,
     DeviceUplinkRequest,
 )
+
+
+# --- LOCALLY DEFINED MODELS ---
+class CreateSectionRequest(BaseModel):
+    course_name: str
+    section_number: str
+    instructor_id: str
 
 
 UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
@@ -126,8 +135,23 @@ def login(request: LogInRequest):
     return user
 
 
+@app.post("/api/sections")
+def create_section(request: CreateSectionRequest):
+    """
+    Creates a new academic section.
+    """
+    result = database.create_new_section(
+        request.course_name, request.section_number, request.instructor_id
+    )
+
+    if not result["success"]:
+        raise HTTPException(status_code=500, detail=result["message"])
+
+    return result
+
+
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
-async def get_instructor_sections(instructor_id: int):
+async def get_instructor_sections(instructor_id: str):
     """
     Fetches all sections assigned to a specific instructor.
     Uses the shared database logic to ensure static counts are accurate.
@@ -168,6 +192,56 @@ def enroll_student(section_id: int, request: EnrollRequest):
         raise HTTPException(status_code=400, detail=result["message"])
 
     return result
+
+
+@app.post("/api/sections/{section_id}/enroll/csv")
+async def enroll_students_csv(section_id: int, file: UploadFile = File(...)):
+    """
+    Parses a CSV (headers: first_name, last_name, email).
+    Creates accounts for new students (password: 'change_me') and enrolls them.
+    """
+    try:
+        # 1. Read and decode CSV
+        csv_input = csv.DictReader(codecs.iterdecode(file.file, "utf-8"))
+
+        # 2. Extract Data (sanitize headers)
+        students_to_add = []
+        for row in csv_input:
+            # Handle potentially messy headers (BOMs, spaces) by normalizing keys
+            clean_row = {k.strip().lower(): v.strip() for k, v in row.items() if k}
+
+            # Map standard keys
+            gwid = clean_row.get(
+                "gwid", clean_row.get("id", clean_row.get("student_id", ""))
+            )
+            f_name = clean_row.get("first_name", clean_row.get("firstname", ""))
+            l_name = clean_row.get("last_name", clean_row.get("lastname", ""))
+            email = clean_row.get("email", "")
+
+            # Strict validation: We need Email AND GWID now
+            if email and gwid:
+                students_to_add.append(
+                    {
+                        "gwid": gwid.upper(),  # Normalize
+                        "first_name": f_name or "Unknown",
+                        "last_name": l_name or "Unknown",
+                        "email": email,
+                    }
+                )
+
+        # 3. Process in Database
+        if not students_to_add:
+            raise HTTPException(
+                status_code=400,
+                detail="CSV file appears empty or missing 'email' or 'gwid' column.",
+            )
+
+        result = database.import_roster_data(section_id, students_to_add)
+        return result
+
+    except Exception as e:
+        print(f"CSV Import Error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to process CSV file.")
 
 
 # --- File Sharing API Endpoints ---
@@ -299,19 +373,14 @@ async def upload_student_files(
     Handles student assignment submissions.
     Links the file to the user_id corresponding to the email.
     """
-    # 1. Lookup User ID based on Email
-    conn = database.get_db_connection()
-    user_id = None
-    if conn:
-        cur = conn.cursor(dictionary=True)
-        cur.execute("SELECT id FROM users WHERE email = %s", (email,))
-        row = cur.fetchone()
-        conn.close()
-        if row:
-            user_id = row["id"]
+    # 1. Lookup User ID based on Email (Using Database Helper)
+    user_id = database.get_student_gwid_by_email(email)
 
     if not user_id:
-        raise HTTPException(status_code=400, detail="Student email not found.")
+        raise HTTPException(
+            status_code=400,
+            detail="Student email not found (or user is not a student).",
+        )
 
     # 2. Save Files
     try:
@@ -604,6 +673,17 @@ async def device_uplink(payload: DeviceUplinkRequest):
     # db.insert_device_uplink(data)
 
     return {"status": "success", "message": "Device uplink received", "data": data}
+
+
+@app.get("/api/admin/stats")
+def get_admin_dashboard_stats():
+    """
+    Returns system-wide metrics for the Admin Dashboard.
+    """
+    stats = database.get_system_health_stats()
+    if stats is None:
+        raise HTTPException(status_code=500, detail="Failed to fetch system stats.")
+    return stats
 
 
 # Root endpoint
