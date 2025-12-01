@@ -5,7 +5,7 @@ import gwLogo from '../assets/gw_white.png';
 import './Sidebar.css'; // We can reuse the same CSS
 
 export const AdminSidebar = () => {
-    const { user, logout } = useAuth();
+    const { logout } = useAuth();
     const [isCollapsed, setIsCollapsed] = useState(false);
     const userName = localStorage.getItem('userName') || 'Administrator';
 

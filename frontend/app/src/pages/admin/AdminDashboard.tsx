@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import { SystemHealthStats } from '../../types'; // Strict typing import
+import { SystemHealthStats, User, UserUpdatePayload } from '../../types'; // Centralized types
+import { UserManagement } from '../../components/admin/UserManagement'; // Import the new component
 import './AdminDashboard.css';
 
 export const AdminDashboard: React.FC = () => {
@@ -15,10 +16,15 @@ export const AdminDashboard: React.FC = () => {
     const [isPurging, setIsPurging] = useState<boolean>(false);
 
     // Data Explorer State
-    const [viewMode, setViewMode] = useState<'stats' | 'data'>('stats');
+    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users'>('stats');
     const [selectedTable, setSelectedTable] = useState<string>('users');
     const [tableData, setTableData] = useState<Record<string, any>[]>([]);
     const [tableLoading, setTableLoading] = useState<boolean>(false);
+
+    // User Management State
+    const [users, setUsers] = useState<User[]>([]);
+    const [usersLoading, setUsersLoading] = useState<boolean>(false);
+    const [usersError, setUsersError] = useState<string | null>(null);
 
     // Format Bytes to Readable String (MB/GB)
     const formatStorage = (bytes: number) => {
@@ -91,17 +97,75 @@ export const AdminDashboard: React.FC = () => {
         }
     };
 
+    // --- User Management API Handlers ---
+
+    const fetchUsers = useCallback(async () => {
+        setUsersLoading(true);
+        setUsersError(null);
+        try {
+            const response = await axios.get<User[]>('http://localhost:8000/api/admin/users/');
+            setUsers(response.data);
+        } catch (err) {
+            console.error("Fetch Users Error:", err);
+            setUsersError("Failed to load user data. Please try again.");
+        } finally {
+            setUsersLoading(false);
+        }
+    }, []);
+
+    const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
+        try {
+            await axios.post('http://localhost:8000/api/admin/users/', userData);
+            await fetchUsers(); // Refresh list on success
+            setActionStatus({ message: `User ${userData.gwid} created successfully.`, type: 'success' });
+            return true; // Indicate success to the child component
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
+            console.error("Create User Error:", err);
+            setActionStatus({ message: `Create failed: ${errorMessage}`, type: 'error' });
+            return false; // Indicate failure
+        }
+    };
+
+    const handleUpdateUser = async (gwid: string, userData: UserUpdatePayload) => {
+        try {
+            await axios.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
+            await fetchUsers(); // Refresh list on success
+            setActionStatus({ message: `User ${gwid} updated successfully.`, type: 'success' });
+            return true; // Indicate success
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
+            console.error("Update User Error:", err);
+            setActionStatus({ message: `Update failed: ${errorMessage}`, type: 'error' });
+            return false; // Indicate failure
+        }
+    };
+
+    const handleDeleteUser = async (gwid: string) => {
+        if (!window.confirm(`Are you sure you want to delete user ${gwid}? This action cannot be undone.`)) {
+            return;
+        }
+        try {
+            await axios.delete(`http://localhost:8000/api/admin/users/${gwid}`);
+            await fetchUsers(); // Refresh list on success
+            setActionStatus({ message: `User ${gwid} deleted successfully.`, type: 'success' });
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
+            console.error("Delete User Error:", err);
+            setActionStatus({ message: `Delete failed: ${errorMessage}`, type: 'error' });
+        }
+    };
+
     useEffect(() => {
         fetchStats();
     }, []);
 
-    // Effect: Fetch Table Data when ViewMode or SelectedTable changes
+    // Effect: Fetch data for the active view (Data Explorer or User Management)
     useEffect(() => {
         if (viewMode === 'data') {
             const fetchTable = async () => {
                 setTableLoading(true);
                 try {
-                    // This endpoint needs to be created in backend/main.py
                     const response = await axios.get(`http://localhost:8000/api/admin/data/${selectedTable}`);
                     setTableData(response.data);
                 } catch (err) {
@@ -112,8 +176,10 @@ export const AdminDashboard: React.FC = () => {
                 }
             };
             fetchTable();
+        } else if (viewMode === 'users') {
+            fetchUsers();
         }
-    }, [viewMode, selectedTable]);
+    }, [viewMode, selectedTable, fetchUsers]);
 
     if (loading) return <div className="admin-dashboard">Loading Admin Analytics...</div>;
     if (error) return <div className="admin-dashboard text-orange">{error}</div>;
@@ -138,6 +204,12 @@ export const AdminDashboard: React.FC = () => {
                             onClick={() => setViewMode('data')}
                         >
                             Data Explorer
+                        </button>
+                        <button
+                            className={`tab-btn ${viewMode === 'users' ? 'active' : ''}`}
+                            onClick={() => setViewMode('users')}
+                        >
+                            User Management
                         </button>
                     </div>
                 </div>
@@ -237,6 +309,18 @@ export const AdminDashboard: React.FC = () => {
                         </div>
                     </div>
                 </>
+            ) : viewMode === 'users' ? (
+                /* USER MANAGEMENT VIEW */
+                <UserManagement
+                    users={users}
+                    isLoading={usersLoading}
+                    error={usersError}
+                    onCreateUser={handleCreateUser}
+                    onUpdateUser={handleUpdateUser}
+                    onDeleteUser={handleDeleteUser}
+                    actionStatus={actionStatus}
+                    clearActionStatus={() => setActionStatus(null)}
+                />
             ) : (
                 /* DATA EXPLORER VIEW */
                 <div className="data-explorer-container">

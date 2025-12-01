@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext'; // Import the Auth hook
 import gwLogo from '../assets/gw_white.png';
 import '../homepage.css'; // Required for color variables if not imported globally in App.tsx

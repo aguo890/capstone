@@ -108,13 +108,6 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
         return () => window.removeEventListener('click', clickCheck);
     }, [showTemplateMenu]);
 
-    const loadTemplate = (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const targetName = e.target.value;
-        if (!targetName) return;
-        const target = savedTemplates.find(t => t.name === targetName);
-        if (target) applyTemplateLayout(target);
-    };
-
     const deleteTemplate = (name: string, e: React.MouseEvent) => {
         e.stopPropagation();
         if (window.confirm(`Permanently delete template "${name}"?`)) {

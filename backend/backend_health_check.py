@@ -784,13 +784,113 @@ def test_13_permissions_in_login_response():
     return True
 
 
+def test_14_user_management_crud():
+    """
+    Verifies Law #9: Admin Powers. Tests the full lifecycle of a user account:
+    Create, Read, Update, and Delete via the admin API.
+    """
+    log_section("TEST 14: Admin User Management (CRUD Lifecycle)")
+    s = requests.Session()
+    new_user_gwid = None
+    # Use a timestamp to ensure the test user email is always unique
+    unique_email = f"test.user.{int(time.time())}@test.com"
+
+    try:
+        # 1. SETUP: Authenticate as Admin
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200 or r_login.json().get("user_type") != "admin":
+            log_fail("Admin login failed, cannot proceed with CRUD test.", r_login.text)
+            return False
+        log_pass("Admin session authenticated.")
+
+        # 2. CREATE (POST /api/admin/users/)
+        create_payload = {
+            "first_name": "Test",
+            "last_name": "User",
+            "email": unique_email,
+            "role": "student",
+            "password": "temporary_password",
+        }
+        r_create = s.post(f"{API_URL}/api/admin/users/", json=create_payload)
+        if r_create.status_code != 200:
+            log_fail(f"CREATE user failed ({r_create.status_code})", r_create.text)
+            return False
+
+        new_user_gwid = r_create.json().get("gwid")
+        if not new_user_gwid:
+            log_fail("CREATE response did not include a GWID.", r_create.json())
+            return False
+        log_pass(f"CREATE successful. New user GWID: {new_user_gwid}")
+
+        # 3. READ (GET /api/admin/users/) - Verify creation
+        r_read = s.get(f"{API_URL}/api/admin/users/")
+        all_users = r_read.json()
+        found_user = next((u for u in all_users if u["gwid"] == new_user_gwid), None)
+        if not found_user:
+            log_fail("READ verification failed. Newly created user not found in list.")
+            return False
+        log_pass("READ verification successful. User is in the global list.")
+
+        # 4. UPDATE (PUT /api/admin/users/{gwid})
+        update_payload = {
+            "first_name": "UpdatedFirstName",
+            "last_name": "User",
+            "email": unique_email,
+            "role": "student",
+        }
+        r_update = s.put(
+            f"{API_URL}/api/admin/users/{new_user_gwid}", json=update_payload
+        )
+        if r_update.status_code != 200:
+            log_fail(f"UPDATE user failed ({r_update.status_code})", r_update.text)
+            return False
+        log_pass("UPDATE successful.")
+
+        # 5. VERIFY UPDATE
+        r_verify = s.get(f"{API_URL}/api/admin/users/")
+        all_users_updated = r_verify.json()
+        updated_user = next(
+            (u for u in all_users_updated if u["gwid"] == new_user_gwid), None
+        )
+        if updated_user and updated_user["first_name"] == "UpdatedFirstName":
+            log_pass("UPDATE verification successful. Name has changed.")
+        else:
+            log_fail(
+                "UPDATE verification failed. User data did not change.", updated_user
+            )
+            return False
+
+        # 6. DELETE (DELETE /api/admin/users/{gwid})
+        r_delete = s.delete(f"{API_URL}/api/admin/users/{new_user_gwid}")
+        if r_delete.status_code != 200:
+            log_fail(f"DELETE user failed ({r_delete.status_code})", r_delete.text)
+            return False
+        log_pass("DELETE successful.")
+
+        # 7. VERIFY DELETE
+        r_final_check = s.get(f"{API_URL}/api/admin/users/")
+        all_users_final = r_final_check.json()
+        deleted_user = next(
+            (u for u in all_users_final if u["gwid"] == new_user_gwid), None
+        )
+        if not deleted_user:
+            log_pass("DELETE verification successful. User is no longer in the list.")
+        else:
+            log_fail("DELETE verification failed. User still exists in the database.")
+            return False
+
+        return True
+
+    except Exception as e:
+        log_fail("An exception occurred during the CRUD test.", str(e))
+        return False
+
+
 # --- RUNNER ---
 
 if __name__ == "__main__":
-    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 14){Colors.ENDC}")
-    print(
-        "Verifying String IDs, JSON Structures, Enrollment Counts, and Compatibility.\n"
-    )
+    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 18){Colors.ENDC}")
+    print("Verifying Core APIs, Data Integrity, and Admin User Management.\n")
 
     if not test_1_health_check():
         sys.exit(1)
@@ -820,5 +920,7 @@ if __name__ == "__main__":
     test_12_ta_access_control()
 
     test_13_permissions_in_login_response()
+
+    test_14_user_management_crud()
 
     print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")

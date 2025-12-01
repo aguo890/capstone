@@ -1,0 +1,160 @@
+/* frontend/app/src/components/admin/UserManagement.css */
+
+/* Main container inherits styles from the data explorer */
+.user-management-container {
+    background: var(--card-bg);
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1);
+    border: 1px solid #e2e8f0;
+}
+
+/* Header for the component */
+.um-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+/* Use the existing title style */
+.um-header .admin-section-title {
+    margin: 0;
+}
+
+/* Use a button style consistent with the theme's primary actions */
+.add-user-btn {
+    background-color: var(--accent-blue);
+    color: white;
+    font-weight: 600;
+    padding: 0.6rem 1.2rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.add-user-btn:hover {
+    background-color: #2563eb;
+    /* Darker blue */
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.user-management-container>p {
+    color: var(--text-secondary);
+    margin-top: -1rem;
+    /* Pull it closer to the header */
+    margin-bottom: 1.5rem;
+}
+
+/* Table styling now mimics the .data-table from AdminDashboard.css */
+.table-wrapper {
+    overflow-x: auto;
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.user-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+}
+
+.user-table th {
+    background-color: #f1f5f9;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid #e2e8f0;
+}
+
+.user-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    white-space: nowrap;
+}
+
+.user-table tbody tr:hover {
+    background-color: #eff6ff;
+    /* Light blue from data-table */
+}
+
+.user-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* NEW: Theme-consistent role pills */
+.role-pill {
+    padding: 0.25rem 0.75rem;
+    border-radius: 50px;
+    font-size: 0.8em;
+    font-weight: 600;
+    text-transform: capitalize;
+    display: inline-block;
+}
+
+.role-admin {
+    background-color: #fffbeb;
+    /* Light Yellow */
+    color: #b45309;
+}
+
+.role-instructor {
+    background-color: #dbeafe;
+    /* Light Blue */
+    color: #1d4ed8;
+}
+
+.role-student {
+    background-color: #dcfce7;
+    /* Light Green */
+    color: #15803d;
+}
+
+/* NEW: Theme-consistent action buttons */
+.actions-cell {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.action-btn {
+    border: 1px solid transparent;
+    padding: 0.4rem 0.8rem;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    font-size: 0.85rem;
+}
+
+.action-btn.edit {
+    background-color: #f1f5f9;
+    color: var(--text-secondary);
+    border-color: #e2e8f0;
+}
+
+.action-btn.edit:hover {
+    background-color: #e2e8f0;
+    color: var(--text-primary);
+}
+
+.action-btn.delete {
+    background-color: #fee2e2;
+    color: #b91c1c;
+}
+
+.action-btn.delete:hover {
+    background-color: #ef4444;
+    /* Match danger button from dashboard */
+    color: white;
+}
