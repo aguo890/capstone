@@ -189,6 +189,9 @@ export const AdminDashboard: React.FC = () => {
                                 Instructors <b>{stats?.count_instructors}</b>
                             </div>
                             <div className="role-pill">
+                                Teaching Assistants <b>{stats?.count_tas}</b>
+                            </div>
+                            <div className="role-pill">
                                 System Admins <b>{stats?.count_admins}</b>
                             </div>
                         </div>

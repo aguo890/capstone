@@ -7,6 +7,7 @@ import time
 API_URL = "http://127.0.0.1:8000"
 INSTRUCTOR_LOGIN = {"email": "prof@gwu.edu", "password": "hardtoguesspassword"}
 ADMIN_LOGIN = {"email": "admin@gwu.edu", "password": "hardtoguesspassword"}
+TA_LOGIN = {"email": "ta@gwu.edu", "password": "hardtoguesspassword"}
 TEST_GWID_FORMAT = "G"  # We expect GWIDs to start with 'G'
 
 
@@ -655,6 +656,134 @@ def test_11_admin_file_purge():
     return True
 
 
+def test_12_ta_access_control():
+    """
+    Verifies Law #6: A user with primary role 'student' can access instructor
+    resources if they have a contextual 'ta' role for a specific section.
+    """
+    log_section("TEST 12: Contextual Role Access (TA)")
+    s = requests.Session()
+
+    # 1. Login as the TA (Grace Hopper)
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=TA_LOGIN)
+        if r_login.status_code != 200:
+            log_fail("TA login failed", r_login.text)
+            return False
+
+        data = r_login.json()
+
+        # 2. Verify Login Response Schema
+        if data.get("user_type") != "student":
+            log_fail(
+                f"TA primary role should be 'student', but got '{data.get('user_type')}'"
+            )
+            return False
+
+        if data.get("is_ta") is not True:
+            log_fail(
+                f"Login response missing 'is_ta: true' flag. Got: {data.get('is_ta')}"
+            )
+            return False
+
+        log_pass(
+            "TA login successful, primary role is 'student' with 'is_ta: true' flag."
+        )
+        ta_gwid = data.get("id")
+
+    except Exception as e:
+        log_fail("TA Login Exception", str(e))
+        return False
+
+    # 3. Verify Section Access
+    try:
+        r_sections = s.get(f"{API_URL}/api/sections/{ta_gwid}")
+        if r_sections.status_code != 200:
+            log_fail("Failed to fetch sections for TA", r_sections.text)
+            return False
+
+        sections = r_sections.json().get("sections", [])
+
+        # 4. Assert Correct Permissions
+        if len(sections) != 1:
+            log_fail(
+                f"TA should only have access to 1 section, but got {len(sections)}"
+            )
+            return False
+
+        if sections[0].get("course_name") == "Operating Systems":
+            log_pass("TA correctly has access to 'Operating Systems' section.")
+        else:
+            log_fail("TA has access to the wrong section.", sections[0])
+            return False
+
+    except Exception as e:
+        log_fail("TA Section Fetch Exception", str(e))
+        return False
+
+    return True
+
+
+def test_13_permissions_in_login_response():
+    """
+    Verifies Law #7: Login response must contain a 'permissions' array
+    that correctly distinguishes between an instructor and a TA.
+    """
+    log_section("TEST 13: Permissions-Based Access Control")
+
+    # 1. Test Primary Instructor
+    try:
+        r_prof = requests.post(f"{API_URL}/api/login", json=INSTRUCTOR_LOGIN)
+        if r_prof.status_code != 200:
+            log_fail("Instructor login failed for permissions check.", r_prof.text)
+            return False
+
+        prof_data = r_prof.json()
+        prof_perms = prof_data.get("permissions")
+
+        if not isinstance(prof_perms, list):
+            log_fail("Instructor response is missing 'permissions' array.")
+            return False
+
+        if "course:create" in prof_perms:
+            log_pass("Instructor correctly has 'course:create' permission.")
+        else:
+            log_fail("Instructor is MISSING 'course:create' permission.", prof_perms)
+            return False
+
+    except Exception as e:
+        log_fail("Instructor permissions check exception.", str(e))
+        return False
+
+    # 2. Test Teaching Assistant (TA)
+    try:
+        r_ta = requests.post(f"{API_URL}/api/login", json=TA_LOGIN)
+        if r_ta.status_code != 200:
+            log_fail("TA login failed for permissions check.", r_ta.text)
+            return False
+
+        ta_data = r_ta.json()
+        ta_perms = ta_data.get("permissions")
+
+        if not isinstance(ta_perms, list):
+            log_fail("TA response is missing 'permissions' array.")
+            return False
+
+        if "course:create" not in ta_perms:
+            log_pass("TA correctly DOES NOT have 'course:create' permission.")
+        else:
+            log_fail(
+                "TA has 'course:create' permission. This is a security flaw.", ta_perms
+            )
+            return False
+
+    except Exception as e:
+        log_fail("TA permissions check exception.", str(e))
+        return False
+
+    return True
+
+
 # --- RUNNER ---
 
 if __name__ == "__main__":
@@ -687,5 +816,9 @@ if __name__ == "__main__":
     test_10_admin_analytics()
 
     test_11_admin_file_purge()
+
+    test_12_ta_access_control()
+
+    test_13_permissions_in_login_response()
 
     print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")

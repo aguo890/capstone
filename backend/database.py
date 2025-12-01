@@ -132,6 +132,7 @@ def initialize_database():
                 enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
                 user_id VARCHAR(20) NOT NULL,
                 section_id INT NOT NULL,
+                role ENUM('student', 'ta') NOT NULL DEFAULT 'student',
                 FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE CASCADE,
                 FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE CASCADE
             )
@@ -223,7 +224,7 @@ def initialize_database():
                     security.hash_password("hardtoguesspassword"),
                     "Grace",
                     "Hopper",
-                    "instructor",
+                    "student",
                 ),
             )
             ta_id = "G99999992"
@@ -355,9 +356,10 @@ def initialize_database():
                     layout_data,
                 )
 
-            # MANUAL ENROLLMENT: Add TA to the Prof's OS Section (Section 2)
+            # MANUAL ENROLLMENT: Add Grace Hopper as a TA to OS (Section 3)
             cursor.execute(
-                "INSERT INTO enrollments (user_id, section_id) VALUES (%s, 2)", (ta_id,)
+                "INSERT INTO enrollments (user_id, section_id, role) VALUES (%s, %s, %s)",
+                (ta_id, 3, "ta"),
             )
 
             conn.commit()
@@ -376,30 +378,34 @@ def initialize_database():
 # In backend/database.py
 
 
-def get_instructor_sections(instructor_id):
-    # ... (keep existing function exactly as is, do not change it)
+def get_instructor_sections(user_id):
+    """
+    Returns sections where the user is either the primary instructor
+    OR is enrolled with a 'ta' role.
+    """
     conn = get_db_connection()
     sections_list = []
-    if conn:
+    if not conn:
+        return sections_list
+    try:
         cursor = conn.cursor(dictionary=True)
-        # REFACTOR: Allows access if you OWN the section OR are ENROLLED in it (like a TA)
         query = """
-            SELECT 
+            SELECT DISTINCT
                 s.section_id, 
                 s.course_name, 
                 s.section_number, 
                 s.instructor_id,
                 (SELECT COUNT(*) FROM enrollments e_count 
-                 JOIN users u ON e_count.user_id = u.gwid 
-                 WHERE e_count.section_id = s.section_id AND u.role = 'student') as student_count
+                 WHERE e_count.section_id = s.section_id AND e_count.role = 'student') as student_count
             FROM sections s
             LEFT JOIN enrollments e ON s.section_id = e.section_id
-            WHERE s.instructor_id = %s OR e.user_id = %s
-            GROUP BY s.section_id, s.course_name, s.section_number, s.instructor_id
+            WHERE s.instructor_id = %s OR (e.user_id = %s AND e.role = 'ta')
         """
-        cursor.execute(query, (instructor_id, instructor_id))
+        cursor.execute(query, (user_id, user_id))
         sections_list = cursor.fetchall()
-        conn.close()
+    finally:
+        if conn:
+            conn.close()
     return sections_list
 
 
@@ -418,7 +424,7 @@ def get_section_roster(section_id: int):
             SELECT u.gwid as id, u.gwid, u.first_name, u.last_name, u.email
             FROM users u
             JOIN enrollments e ON u.gwid = e.user_id
-            WHERE e.section_id = %s AND u.role = 'student'
+            WHERE e.section_id = %s AND e.role = 'student'
             ORDER BY u.last_name ASC
         """
         cursor.execute(query, (section_id,))
@@ -609,6 +615,23 @@ def get_user_for_auth(email: str):
         return cursor.fetchone()
     finally:
         conn.close()
+
+
+def check_if_user_is_ta(user_id: str):
+    """
+    Checks if a user has at least one TA enrollment. Returns True/False.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return False
+    try:
+        cursor = conn.cursor()
+        query = "SELECT 1 FROM enrollments WHERE user_id = %s AND role = 'ta' LIMIT 1"
+        cursor.execute(query, (user_id,))
+        return cursor.fetchone() is not None
+    finally:
+        if conn:
+            conn.close()
 
 
 def get_all_shared_files():
@@ -1172,6 +1195,7 @@ def get_system_health_stats():
                 (SELECT COUNT(*) FROM users WHERE role='student') as count_students,
                 (SELECT COUNT(*) FROM users WHERE role='instructor') as count_instructors,
                 (SELECT COUNT(*) FROM users WHERE role='admin') as count_admins,
+                (SELECT COUNT(DISTINCT user_id) FROM enrollments WHERE role='ta') as count_tas,
                 (SELECT COUNT(*) FROM sections) as active_sections,
                 (SELECT COUNT(*) FROM active_connections WHERE is_active=1) as online_sessions,
                 (SELECT COUNT(*) FROM devices) as total_devices,

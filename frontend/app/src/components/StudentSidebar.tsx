@@ -69,6 +69,16 @@ export const StudentSidebar = () => {
                     </li>
                 )}
 
+                {/* CONDITIONAL: Show TA dashboard link for TAs */}
+                {user?.is_ta && (
+                    <li className="ta-switch-link">
+                        <NavLink to="/course-sections" className="nav-link" title="Go to TA Dashboard">
+                            <i className="fa-solid fa-chalkboard-user"></i>
+                            {!isCollapsed && <span>TA Dashboard</span>}
+                        </NavLink>
+                    </li>
+                )}
+
                 {/* Main Dashboard Link */}
                 <li>
                     <NavLink to="/student/dashboard" className={getNavLinkClass} title="Dashboard">

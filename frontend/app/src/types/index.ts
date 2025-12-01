@@ -15,6 +15,7 @@ export interface SystemHealthStats {
     count_students: number;
     count_instructors: number;
     count_admins: number;
+    count_tas: number;
     active_sections: number;
     online_sessions: number;
     total_devices: number;

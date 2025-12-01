@@ -114,6 +114,16 @@ export const InstructorSidebar = () => {
                     </li>
                 )}
 
+                {/* CONDITIONAL: Show return to student view link for TAs */}
+                {user?.user_type === 'student' && user.is_ta && (
+                    <li className="ta-switch-link">
+                        <NavLink to="/student-dashboard" className="nav-link" title="Return to Student Dashboard">
+                            <i className="fa-solid fa-user-graduate"></i>
+                            {!isCollapsed && <span>Student View</span>}
+                        </NavLink>
+                    </li>
+                )}
+
                 {/* Parent Level */}
                 <li>
                     <NavLink to="/course-sections" className={getNavLinkClass} title="Course Sections">

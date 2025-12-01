@@ -276,13 +276,15 @@ export const LabSectionPage = () => {
                             </div>
                         ))}
 
-                        <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
-                            <div className="create-section-content">
-                                <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
-                                <h4>Create New Section</h4>
-                                <p className="upload-prompt">Click to add class</p>
+                        {user && user.permissions.includes('course:create') && (
+                            <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
+                                <div className="create-section-content">
+                                    <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
+                                    <h4>Create New Section</h4>
+                                    <p className="upload-prompt">Click to add class</p>
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 </div>
 

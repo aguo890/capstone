@@ -136,6 +136,32 @@ def login(request: LogInRequest):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     # backend/main.py
+    # Check for TA privileges
+    is_ta = database.check_if_user_is_ta(user["id"])
+
+    # --- NEW: Permissions-Based Logic ---
+    # Generate the permissions array based on the user's roles.
+    permissions = []
+    user_role = user["user_type"]
+
+    if user_role == "admin":
+        permissions = [
+            "course:create",
+            "course:view",
+            "roster:manage",
+            "system:administer",
+        ]
+    elif user_role == "instructor":
+        permissions = ["course:create", "course:view", "roster:manage"]
+    elif user_role == "student":
+        if is_ta:
+            # Contextual TA Role grants instructor-like view/manage permissions
+            permissions = ["course:view", "roster:manage"]
+        else:
+            # Baseline student permissions
+            permissions = ["student:submit", "student:view_files"]
+    # --- END NEW LOGIC ---
+
     # IMPORTANT: Do not return the hashed password to the frontend.
     # Create a new dictionary to explicitly exclude it for security.
     user_data_to_return = {
@@ -144,9 +170,11 @@ def login(request: LogInRequest):
         "first_name": user["first_name"],
         "last_name": user["last_name"],
         "user_type": user["user_type"],
+        "is_ta": is_ta,
+        "permissions": permissions,  # Add the new permissions array
     }
     print(
-        f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']}."
+        f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']} (TA: {is_ta})."
     )
     return user_data_to_return
 

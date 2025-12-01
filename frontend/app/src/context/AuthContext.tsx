@@ -9,6 +9,8 @@ type User = {
     first_name: string;
     last_name: string;
     user_type: 'instructor' | 'student' | 'admin';
+    is_ta: boolean;
+    permissions: string[]; // <-- NEW: Add permissions array
 } | null;
 
 // Define the context's value shape
@@ -64,11 +66,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             // *** CRITICAL FIX: The redirect logic is corrected here ***
             if (authenticatedUser.user_type === 'admin') {
                 navigate('/admin-dashboard');
-            } else if (authenticatedUser.user_type === 'instructor') {
-                // Instructors should go to their default dashboard, not the login page.
+            } else if (authenticatedUser.user_type === 'instructor' || (authenticatedUser.user_type === 'student' && authenticatedUser.is_ta)) {
+                // A primary instructor OR a student-TA should go to the instructor dashboard.
                 navigate('/course-sections');
             } else {
-                // Students will eventually have their own dashboard.
+                // This now correctly handles only non-TA students
                 navigate('/student-dashboard');
             }
         } else {

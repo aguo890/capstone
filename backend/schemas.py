@@ -60,3 +60,4 @@ class SystemHealthStats(BaseModel):
     storage_bytes: int
     count_instructors: int
     count_admins: int
+    count_tas: int
