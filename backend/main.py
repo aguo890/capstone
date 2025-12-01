@@ -686,6 +686,35 @@ def get_admin_dashboard_stats():
     return stats
 
 
+@app.get("/api/admin/data/{table_name}")
+def get_admin_table_data(table_name: str):
+    """
+    Fetches raw data for the Admin 'Data Explorer' view.
+    Strictly whitelists tables to prevent SQL Injection.
+    """
+    # Security: Only allow specific table names
+    ALLOWED_TABLES = [
+        "users",
+        "sections",
+        "devices",
+        "enrollments",
+        "active_connections",
+        "shared_files",
+        "layout_tables",
+    ]
+
+    if table_name not in ALLOWED_TABLES:
+        raise HTTPException(status_code=400, detail="Invalid table requested.")
+
+    # Note: We need to add 'get_dynamic_table_data' to database.py next
+    data = database.get_dynamic_table_data(table_name)
+
+    if data is None:
+        return []
+
+    return data
+
+
 # Root endpoint
 @app.get("/")
 def read_root():

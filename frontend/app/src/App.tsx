@@ -36,7 +36,7 @@ function App() {
       >
         {/* Admin Only Route */}
         <Route path="/admin-dashboard" element={<AdminDashboard />} />
-
+        {/* we need to seperate admin access from instructor acccess like we did to studet and instructor. */}
         {/* Shared Routes (Admins inherit Instructor access) */}
         <Route path="/course-sections" element={<LabSectionPage />} />
         <Route path="/lab-overview/:sectionId" element={<LabOverview />} />

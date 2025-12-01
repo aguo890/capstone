@@ -1126,6 +1126,84 @@ def update_lab_layout(layout_tables):
         conn.close()
 
 
+# --- ADMIN DASHBOARD & ANALYTICS ---
+
+
+def get_system_health_stats():
+    """
+    Aggregates high-level metrics for the Admin Dashboard.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return None
+
+    stats = {
+        "count_students": 0,
+        "count_instructors": 0,
+        "count_admins": 0,
+        "online_sessions": 0,
+        "total_devices": 0,
+        "active_sections": 0,
+        "storage_bytes": 0,
+    }
+
+    try:
+        cursor = conn.cursor()
+
+        # 1. User Counts by Role
+        cursor.execute("SELECT role, COUNT(*) FROM users GROUP BY role")
+        for role, count in cursor.fetchall():
+            if role == "student":
+                stats["count_students"] = count
+            elif role == "instructor":
+                stats["count_instructors"] = count
+            elif role == "admin":
+                stats["count_admins"] = count
+
+        # 2. Active Sessions
+        cursor.execute("SELECT COUNT(*) FROM active_connections WHERE is_active=1")
+        stats["online_sessions"] = cursor.fetchone()[0]
+
+        # 3. Infrastructure
+        cursor.execute("SELECT COUNT(*) FROM devices")
+        stats["total_devices"] = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM sections")
+        stats["active_sections"] = cursor.fetchone()[0]
+
+        # 4. Storage Usage
+        cursor.execute("SELECT SUM(file_size) FROM shared_files")
+        result = cursor.fetchone()[0]
+        stats["storage_bytes"] = result if result else 0
+
+        return stats
+    finally:
+        conn.close()
+
+
+def get_dynamic_table_data(table_name: str):
+    """
+    Fetches all rows from a requested table.
+    SECURITY: The 'table_name' must be whitelisted in main.py before reaching here.
+    """
+    conn = get_db_connection()
+    if not conn:
+        return []
+
+    cursor = conn.cursor(dictionary=True)
+    try:
+        # We use an f-string here because table names cannot be parameterized in SQL.
+        # This is safe ONLY because main.py validates 'table_name' against a strict whitelist.
+        query = f"SELECT * FROM {table_name} LIMIT 100"
+        cursor.execute(query)
+        return cursor.fetchall()
+    except Error as e:
+        print(f"Dynamic Table Error ({table_name}): {e}")
+        return []
+    finally:
+        conn.close()
+
+
 def get_system_health_stats():
     """
     ADMIN VIEW: efficient single-query aggregation of system health.

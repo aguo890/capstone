@@ -237,7 +237,7 @@
     padding: 0.6rem;
     font-size: 0.85rem;
     border-radius: 4px;
-    margin-bottom: 1rem;
+    margin-bottom: 4px !important;
     border: 1px solid #ffd0d0;
 }
 
