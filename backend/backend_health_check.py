@@ -547,10 +547,118 @@ def test_10_admin_analytics():
         return False
 
 
+def test_11_admin_file_purge():
+    """
+    Verifies the destructive 'Purge All Files' admin action.
+    Uploads files, calls the purge endpoint, and verifies both indexes are empty.
+    """
+    log_section("TEST 11: Admin File Purge Action")
+    s = requests.Session()
+
+    # 1. Authenticate as Admin
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200 or r_login.json().get("user_type") != "admin":
+            log_fail("Admin login failed for setup.", r_login.text)
+            return False
+        log_pass("Admin session started for test setup.")
+    except Exception as e:
+        log_fail("Admin login exception during setup.", str(e))
+        return False
+
+    # 2. Setup: Upload one of each file type to ensure data exists
+    # Instructor file
+    inst_filename = f"purge_test_inst_{int(time.time())}.txt"
+    files_inst = {
+        "files": (inst_filename, "Instructor file to be purged", "text/plain")
+    }
+    try:
+        r_inst = s.post(f"{API_URL}/api/upload", files=files_inst)
+        if r_inst.status_code != 201:
+            log_fail("Setup failed: Could not upload instructor file.")
+            return False
+    except Exception as e:
+        log_fail("Setup exception (instructor upload)", str(e))
+        return False
+
+    # Student file
+    stud_filename = f"purge_test_stud_{int(time.time())}.txt"
+    files_stud = {"files": (stud_filename, "Student file to be purged", "text/plain")}
+    data_stud = {"email": "alice.anderson@gwu.edu"}
+    try:
+        r_stud = s.post(
+            f"{API_URL}/api/upload/student", files=files_stud, data=data_stud
+        )
+        if r_stud.status_code != 200:
+            log_fail("Setup failed: Could not upload student file.")
+            return False
+    except Exception as e:
+        log_fail("Setup exception (student upload)", str(e))
+        return False
+
+    log_pass("Setup complete: Test files uploaded.")
+
+    # 3. Action: Call the purge endpoint
+    try:
+        r_purge = s.post(f"{API_URL}/api/admin/actions/purge_all_files")
+        if r_purge.status_code != 200:
+            log_fail(
+                f"Purge endpoint failed with status {r_purge.status_code}", r_purge.text
+            )
+            return False
+
+        purge_data = r_purge.json()
+        # Check the new, detailed response structure
+        if (
+            purge_data.get("db_records_deleted", {}).get("instructor", 0) > 0
+            and purge_data.get("db_records_deleted", {}).get("student", 0) > 0
+        ):
+            log_pass(f"Purge API call successful. Response: {purge_data}")
+        else:
+            log_fail(
+                "Purge API responded OK, but reported 0 DB records deleted.", purge_data
+            )
+            return False
+
+    except Exception as e:
+        log_fail("Purge request exception.", str(e))
+        return False
+
+    # 4. Verification: Check if file lists are now empty
+    try:
+        # Check instructor files
+        r_list_inst = s.get(f"{API_URL}/api/files")
+        if len(r_list_inst.json()) == 0:
+            log_pass("Instructor file index is empty after purge.")
+        else:
+            log_fail(
+                "Instructor file index is NOT empty after purge.",
+                f"Found {len(r_list_inst.json())} files.",
+            )
+            return False
+
+        # Check student files
+        r_list_stud = s.get(f"{API_URL}/api/files/student")
+        if len(r_list_stud.json()) == 0:
+            log_pass("Student submission index is empty after purge.")
+        else:
+            log_fail(
+                "Student submission index is NOT empty after purge.",
+                f"Found {len(r_list_stud.json())} submissions.",
+            )
+            return False
+
+    except Exception as e:
+        log_fail("Verification GET request exception.", str(e))
+        return False
+
+    return True
+
+
 # --- RUNNER ---
 
 if __name__ == "__main__":
-    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 10.1){Colors.ENDC}")
+    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 14){Colors.ENDC}")
     print(
         "Verifying String IDs, JSON Structures, Enrollment Counts, and Compatibility.\n"
     )
@@ -577,5 +685,7 @@ if __name__ == "__main__":
     test_9_classroom_mechanics()
 
     test_10_admin_analytics()
+
+    test_11_admin_file_purge()
 
     print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")

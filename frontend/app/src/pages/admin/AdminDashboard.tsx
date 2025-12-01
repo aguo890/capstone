@@ -11,7 +11,8 @@ export const AdminDashboard: React.FC = () => {
 
     // Admin Actions State
     const [actionStatus, setActionStatus] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-    const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
+    const [isFlushing, setIsFlushing] = useState<boolean>(false);
+    const [isPurging, setIsPurging] = useState<boolean>(false);
 
     // Data Explorer State
     const [viewMode, setViewMode] = useState<'stats' | 'data'>('stats');
@@ -41,14 +42,13 @@ export const AdminDashboard: React.FC = () => {
             setLoading(false);
         }
     };
-
     const handleForceFlush = async () => {
         // Use a window.confirm to prevent accidental clicks on a destructive action
         if (!window.confirm("Are you sure you want to clear ALL active lab sessions? This will immediately log out every user.")) {
             return;
         }
 
-        setIsActionLoading(true);
+        setIsFlushing(true);
         setActionStatus(null);
         try {
             const response = await axios.post('http://localhost:8000/api/admin/actions/flush_room');
@@ -60,7 +60,34 @@ export const AdminDashboard: React.FC = () => {
             setActionStatus({ message: errorMessage, type: 'error' });
             console.error("Force Flush Error:", err);
         } finally {
-            setIsActionLoading(false);
+            setIsFlushing(false);
+        }
+    };
+
+    const handlePurgeAllFiles = async () => {
+        // A more severe, double confirmation for this highly destructive action
+        if (!window.confirm("ARE YOU ABSOLUTELY SURE? This will permanently delete ALL instructor-shared files and ALL student submissions. This action cannot be undone.")) {
+            return;
+        }
+        if (!window.confirm("Final confirmation. There is no going back. Proceed with deleting all files?")) {
+            return;
+        }
+
+        setIsPurging(true);
+        setActionStatus(null);
+        try {
+            const response = await axios.post('http://localhost:8000/api/admin/actions/purge_all_files');
+            const { db_records_deleted } = response.data;
+            const totalDeleted = (db_records_deleted?.instructor || 0) + (db_records_deleted?.student || 0);
+            setActionStatus({ message: `Purge complete. ${totalDeleted} file records deleted.`, type: 'success' });
+            // Refresh stats to show storage usage is now zero
+            await fetchStats();
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || "An unexpected error occurred during file purge.";
+            setActionStatus({ message: errorMessage, type: 'error' });
+            console.error("Purge All Files Error:", err);
+        } finally {
+            setIsPurging(false);
         }
     };
 
@@ -179,15 +206,30 @@ export const AdminDashboard: React.FC = () => {
                                 <button
                                     className="action-btn-danger"
                                     onClick={handleForceFlush}
-                                    disabled={isActionLoading}
+                                    disabled={isFlushing || isPurging}
                                 >
-                                    {isActionLoading ? 'Flushing...' : 'Flush Active Sessions'}
+                                    {isFlushing ? 'Flushing...' : 'Flush Active Sessions'}
                                 </button>
                                 {actionStatus && (
                                     <span className={`action-status ${actionStatus.type}`}>
                                         {actionStatus.message}
                                     </span>
                                 )}
+                            </div>
+                        </div>
+                        <div className="action-card">
+                            <div className="action-info">
+                                <h3>Purge All User Files</h3>
+                                <p>Permanently deletes ALL instructor-shared files and ALL student submissions from the server. This is a hard reset for the file system, ideal for preparing for a new semester.</p>
+                            </div>
+                            <div className="action-controls">
+                                <button
+                                    className="action-btn-danger"
+                                    onClick={handlePurgeAllFiles}
+                                    disabled={isFlushing || isPurging}
+                                >
+                                    {isPurging ? 'Purging...' : 'Purge All Files'}
+                                </button>
                             </div>
                         </div>
                     </div>

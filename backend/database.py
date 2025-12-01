@@ -1237,3 +1237,47 @@ def force_room_flush():
         if conn and conn.is_connected():
             cursor.close()
             conn.close()
+
+
+def purge_instructor_files():
+    """
+    ADMIN ACTION: Deletes all instructor file records and returns the count of deleted rows.
+    """
+    conn = get_db_connection()
+    if not conn:
+        raise Exception("Database connection failed")
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM shared_files WHERE user_id IS NULL")
+        count = cursor.rowcount
+        conn.commit()
+        return count
+    except Error as e:
+        conn.rollback()
+        raise e
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
+
+
+def purge_student_submissions():
+    """
+    ADMIN ACTION: Deletes all student submission records and returns the count of deleted rows.
+    """
+    conn = get_db_connection()
+    if not conn:
+        raise Exception("Database connection failed")
+    try:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM shared_files WHERE user_id IS NOT NULL")
+        count = cursor.rowcount
+        conn.commit()
+        return count
+    except Error as e:
+        conn.rollback()
+        raise e
+    finally:
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()

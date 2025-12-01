@@ -749,6 +749,57 @@ def force_flush_lab_room():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.post("/api/admin/actions/purge_all_files")
+def purge_all_files():
+    """
+    ADMIN ACTION: Wipes all instructor and student files from the database and filesystem.
+    This is a highly destructive operation for system resets.
+    """
+    try:
+        # Step 1: Purge records from the database first.
+        db_inst_deleted_count = database.purge_instructor_files()
+        db_stud_deleted_count = database.purge_student_submissions()
+
+        # Step 2: Wipe the contents of the instructor files directory.
+        fs_inst_deleted_count = 0
+        for filename in os.listdir(UPLOAD_DIRECTORY):
+            file_path = os.path.join(UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    fs_inst_deleted_count += 1
+            except Exception as e:
+                print(f"Failed to delete instructor file {file_path}. Reason: {e}")
+
+        # Step 3: Wipe the contents of the student submissions directory.
+        fs_stud_deleted_count = 0
+        for filename in os.listdir(STUD_UPLOAD_DIRECTORY):
+            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    fs_stud_deleted_count += 1
+            except Exception as e:
+                print(f"Failed to delete student file {file_path}. Reason: {e}")
+
+        return {
+            "status": "success",
+            "db_records_deleted": {
+                "instructor": db_inst_deleted_count,
+                "student": db_stud_deleted_count,
+            },
+            "fs_files_deleted": {
+                "instructor": fs_inst_deleted_count,
+                "student": fs_stud_deleted_count,
+            },
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"An error occurred during file purge: {str(e)}"
+        )
+
+
 # Root endpoint
 @app.get("/")
 def read_root():
