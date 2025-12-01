@@ -1,3 +1,4 @@
+# backend/database.py
 import mysql.connector
 from mysql.connector import Error
 from datetime import datetime
@@ -5,6 +6,7 @@ import os
 import mimetypes
 from typing import Set, Optional
 import random  # <--- Make sure to add this at the top of the file
+import security  # <-- IMPORT THE NEW MODULE
 
 # --- Environment Configuration ---
 DB_CONFIG = {
@@ -87,12 +89,13 @@ def initialize_database():
             )
         """
         )
+
         cursor.execute(
             """
             CREATE TABLE IF NOT EXISTS users(
                 gwid VARCHAR(20) PRIMARY KEY, 
                 email VARCHAR(100) NOT NULL UNIQUE, 
-                password VARCHAR(100) NOT NULL,
+                password VARCHAR(255) NOT NULL,
                 first_name VARCHAR(50) NOT NULL, 
                 last_name VARCHAR(50) NOT NULL,
                 role ENUM('student', 'instructor', 'admin') NOT NULL
@@ -179,7 +182,7 @@ def initialize_database():
                 (
                     "G99999999",
                     "admin@gwu.edu",
-                    "hardtoguesspassword",
+                    security.hash_password("hardtoguesspassword"),
                     "System",
                     "Admin",
                     "admin",
@@ -205,7 +208,7 @@ def initialize_database():
                 (
                     "G99999991",
                     "prof@gwu.edu",
-                    "hardtoguesspassword",
+                    security.hash_password("hardtoguesspassword"),
                     "Alan",
                     "Turing",
                     "instructor",
@@ -217,7 +220,7 @@ def initialize_database():
                 (
                     "G99999992",
                     "ta@gwu.edu",
-                    "hardtoguesspassword",
+                    security.hash_password("hardtoguesspassword"),
                     "Grace",
                     "Hopper",
                     "instructor",
@@ -281,8 +284,14 @@ def initialize_database():
                 email = f"{first.lower()}.{last.lower()}@gwu.edu"
                 gwid_gen = f"G{12340000 + i}"  # G followed by 8 integers
                 cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, 'hardtoguesspassword', %s, %s, 'student')",
-                    (gwid_gen, email, first, last),
+                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, 'student')",
+                    (
+                        gwid_gen,
+                        email,
+                        security.hash_password("hardtoguesspassword"),
+                        first,
+                        last,
+                    ),
                 )
 
                 # Enrollment logic
@@ -573,19 +582,29 @@ def get_all_devices_with_status(section_id=None):
 # --- (Below functions retained for Auth and Files) ---
 
 
-def user_authentication(identifier: str, password: str):
+def get_user_for_auth(email: str):
+    """
+    Fetches user data required for authentication, including the hashed password.
+    This function DOES NOT verify the password.
+    """
     conn = get_db_connection()
     if not conn:
         return None
     try:
         cursor = conn.cursor(dictionary=True)
-        # Returns gwid aliased as 'id' to ensure frontend Context doesn't break
+        # Select all fields needed by main.py for both verification and response
         query = """
-            SELECT gwid as id, email, gwid, first_name, last_name, role as user_type 
+            SELECT 
+                gwid as user_id, 
+                email, 
+                password, 
+                first_name, 
+                last_name, 
+                role as user_type 
             FROM users 
-            WHERE (email = %s OR gwid = %s) AND password = %s
+            WHERE email = %s
         """
-        cursor.execute(query, (identifier, identifier, password))
+        cursor.execute(query, (email,))
         return cursor.fetchone()
     finally:
         conn.close()
@@ -766,8 +785,14 @@ def import_roster_data(section_id: int, student_list: list):
                 gwid = input_gwid
                 try:
                     cursor.execute(
-                        "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, 'change_me', %s, %s, 'student')",
-                        (gwid, email, first, last),
+                        "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, 'student')",
+                        (
+                            gwid,
+                            email,
+                            security.hash_password("change_me"),
+                            first,
+                            last,
+                        ),
                     )
                 except Error as user_err:
                     print(f"Skipping user {email} due to insert error: {user_err}")

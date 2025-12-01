@@ -28,6 +28,7 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 import database
 from typing import Optional, List
+import security  # <-- IMPORT THE NEW MODULE
 from schemas import (
     LogInRequest,
     EnrollRequest,
@@ -115,25 +116,39 @@ ALLOWED_EXTENSIONS = None
 #
 # Add this new endpoint function inside backend/main.py.
 # A good place is before the file sharing endpoints.
-#
+
+
 @app.post("/api/login")
 def login(request: LogInRequest):
     """
-    Validates user credentials against the database.
+    Validates user credentials against the database using password hashing.
     """
     print(f"Login attempt for user: {request.email}")
 
-    # Use the local "database" module to call the function
-    user = database.user_authentication(request.email, request.password)
+    # Step 1: Fetch the user by email. This function will only return the user
+    # data, including the HASHED password, if the user exists.
+    # We will need to create this function in `database.py` next.
+    user = database.get_user_for_auth(request.email)
 
-    # If the database function returns None, authentication failed
-    if user is None:
+    # Step 2: Verify the password.
+    # If no user is found OR the password hash doesn't match, it's a failure.
+    if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    # IMPORTANT: Do not return the hashed password to the frontend.
+    # Create a new dictionary to explicitly exclude it for security.
+    user_data_to_return = {
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "first_name": user["first_name"],
+        "last_name": user["last_name"],
+        "user_type": user["user_type"],
+    }
+
     print(
-        f"Authentication successful for {user['email']} with role {user['user_type']}."
+        f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']}."
     )
-    return user
+    return user_data_to_return
 
 
 @app.post("/api/sections")
