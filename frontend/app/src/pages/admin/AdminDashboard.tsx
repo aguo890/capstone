@@ -2,13 +2,19 @@ import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { SystemHealthStats, User, UserUpdatePayload } from '../../types'; // Centralized types
 import { UserManagement } from '../../components/admin/UserManagement'; // Import the new component
+import { AdminCharts } from '../../components/admin/AdminCharts'; // Import Charts
 import './AdminDashboard.css';
+
+// Configuration: Adjust this to change the visual progress bar scale
+const STORAGE_QUOTA_GB = 50;   // 50 GB quota
+const STORAGE_QUOTA_BYTES = STORAGE_QUOTA_GB * 1024 * 1024 * 1024;
 
 export const AdminDashboard: React.FC = () => {
     // Analytics State
     const [stats, setStats] = useState<SystemHealthStats | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
+    const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
     // Admin Actions State
     const [actionStatus, setActionStatus] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -25,6 +31,17 @@ export const AdminDashboard: React.FC = () => {
     const [users, setUsers] = useState<User[]>([]);
     const [usersLoading, setUsersLoading] = useState<boolean>(false);
     const [usersError, setUsersError] = useState<string | null>(null);
+    const [activeGwids, setActiveGwids] = useState<Set<string>>(new Set());
+
+    // Auto-Dismiss Toast Notification after 4 seconds
+    useEffect(() => {
+        if (actionStatus) {
+            const timer = setTimeout(() => {
+                setActionStatus(null);
+            }, 4000);
+            return () => clearTimeout(timer);
+        }
+    }, [actionStatus]);
 
     // Format Bytes to Readable String (MB/GB)
     const formatStorage = (bytes: number) => {
@@ -40,6 +57,7 @@ export const AdminDashboard: React.FC = () => {
         try {
             const response = await axios.get('http://localhost:8000/api/admin/stats');
             setStats(response.data);
+            setLastUpdated(new Date()); // Update timestamp on success
             setError(null);
         } catch (err) {
             console.error("Admin Stats Error:", err);
@@ -103,8 +121,25 @@ export const AdminDashboard: React.FC = () => {
         setUsersLoading(true);
         setUsersError(null);
         try {
-            const response = await axios.get<User[]>('http://localhost:8000/api/admin/users/');
-            setUsers(response.data);
+            // Parallel Fetch: Get Users AND Active Connections to determine who is online
+            const [usersResponse, activeResponse] = await Promise.all([
+                axios.get<User[]>('http://localhost:8000/api/admin/users/'),
+                axios.get<any[]>('http://localhost:8000/api/admin/data/active_connections')
+            ]);
+
+            setUsers(usersResponse.data);
+
+            // Process active connections into a Set of GWIDs for O(1) lookup
+            const onlineSet = new Set<string>();
+            if (Array.isArray(activeResponse.data)) {
+                activeResponse.data.forEach((conn: any) => {
+                    // Handle potential column naming differences (gwid vs user_gwid)
+                    if (conn.user_gwid) onlineSet.add(conn.user_gwid);
+                    else if (conn.gwid) onlineSet.add(conn.gwid);
+                });
+            }
+            setActiveGwids(onlineSet);
+
         } catch (err) {
             console.error("Fetch Users Error:", err);
             setUsersError("Failed to load user data. Please try again.");
@@ -112,6 +147,36 @@ export const AdminDashboard: React.FC = () => {
             setUsersLoading(false);
         }
     }, []);
+
+    const handleExportCSV = () => {
+        if (users.length === 0) {
+            setActionStatus({ message: "No users to export.", type: 'error' });
+            return;
+        }
+
+        const headers = ["GWID", "First Name", "Last Name", "Email", "Role"];
+        const rows = users.map(u => [
+            u.gwid,
+            u.first_name,
+            u.last_name,
+            u.email,
+            u.user_type
+        ]);
+
+        const csvContent = [
+            headers.join(","),
+            ...rows.map(row => row.join(","))
+        ].join("\n");
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `jega_users_export_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
 
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
@@ -186,11 +251,38 @@ export const AdminDashboard: React.FC = () => {
 
     return (
         <div className="admin-dashboard">
+            {/* GLOBAL TOAST NOTIFICATION */}
+            {actionStatus && (
+                <div className="toast-wrapper">
+                    <div className={`toast-notification ${actionStatus.type}`}>
+                        <div className="toast-content">
+                            <span className="toast-icon">
+                                {actionStatus.type === 'success' ? '✔' : '⚠'}
+                            </span>
+                            <span className="toast-message">{actionStatus.message}</span>
+                        </div>
+                        <button className="toast-close" onClick={() => setActionStatus(null)}>&times;</button>
+                    </div>
+                </div>
+            )}
+
             <header className="admin-header">
                 <div className="header-content">
                     <div>
                         <h1>System Administration</h1>
-                        <p>JEGA Facility - Health & Utilization Metrics</p>
+                        <p>
+                            JEGA Facility - Health & Utilization Metrics
+                            <span style={{ fontSize: '0.8rem', marginLeft: '15px', color: '#666' }}>
+                                (Updated: {lastUpdated.toLocaleTimeString()})
+                                <button
+                                    onClick={() => fetchStats()}
+                                    style={{ marginLeft: '10px', cursor: 'pointer', background: 'none', border: '1px solid #ccc', borderRadius: '4px', padding: '2px 8px' }}
+                                    title="Refresh Data"
+                                >
+                                    ↻
+                                </button>
+                            </span>
+                        </p>
                     </div>
                     <div className="admin-tabs">
                         <button
@@ -218,6 +310,9 @@ export const AdminDashboard: React.FC = () => {
             {viewMode === 'stats' ? (
                 /* ANALYTICS VIEW */
                 <>
+                    {/* Visual Analytics */}
+                    <AdminCharts stats={stats} />
+
                     {/* Top Level Metric Cards Grid */}
                     <div className="stats-grid">
 
@@ -249,7 +344,23 @@ export const AdminDashboard: React.FC = () => {
                             <span className="stat-value text-orange">
                                 {formatStorage(stats?.storage_bytes || 0)}
                             </span>
-                            <span className="stat-hint">Shared Files & Submissions</span>
+
+                            {/* Visual Storage Bar */}
+                            <div style={{ width: '100%', height: '8px', background: '#eee', borderRadius: '4px', marginTop: '10px', overflow: 'hidden' }}>
+                                <div
+                                    style={{
+                                        height: '100%',
+                                        background: '#ff9800',
+                                        // Use STORAGE_QUOTA_BYTES here
+                                        width: `${Math.min(((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES) * 100, 100)}%`,
+                                        transition: 'width 0.5s ease-in-out'
+                                    }}
+                                />
+                            </div>
+                            <span className="stat-hint" style={{ marginTop: '5px' }}>
+                                {/* Use STORAGE_QUOTA_BYTES for calc, and STORAGE_QUOTA_GB for display */}
+                                {((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES * 100).toFixed(1)}% of {STORAGE_QUOTA_GB}GB quota
+                            </span>
                         </div>
                     </div>
 
@@ -285,11 +396,7 @@ export const AdminDashboard: React.FC = () => {
                                 >
                                     {isFlushing ? 'Flushing...' : 'Flush Active Sessions'}
                                 </button>
-                                {actionStatus && (
-                                    <span className={`action-status ${actionStatus.type}`}>
-                                        {actionStatus.message}
-                                    </span>
-                                )}
+                                {/* Notification now handled by global toast */}
                             </div>
                         </div>
                         <div className="action-card">
@@ -311,16 +418,25 @@ export const AdminDashboard: React.FC = () => {
                 </>
             ) : viewMode === 'users' ? (
                 /* USER MANAGEMENT VIEW */
-                <UserManagement
-                    users={users}
-                    isLoading={usersLoading}
-                    error={usersError}
-                    onCreateUser={handleCreateUser}
-                    onUpdateUser={handleUpdateUser}
-                    onDeleteUser={handleDeleteUser}
-                    actionStatus={actionStatus}
-                    clearActionStatus={() => setActionStatus(null)}
-                />
+                <div className="user-management-wrapper">
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+                        <button className="action-btn" onClick={handleExportCSV}>
+                            ⬇ Export CSV
+                        </button>
+                    </div>
+                    <UserManagement
+                        users={users}
+                        isLoading={usersLoading}
+                        error={usersError}
+                        onCreateUser={handleCreateUser}
+                        onUpdateUser={handleUpdateUser}
+                        onDeleteUser={handleDeleteUser}
+                        actionStatus={actionStatus}
+                        clearActionStatus={() => setActionStatus(null)}
+                        // @ts-ignore - Prop will be added in next step
+                        activeGwids={activeGwids}
+                    />
+                </div>
             ) : (
                 /* DATA EXPLORER VIEW */
                 <div className="data-explorer-container">
