@@ -6,6 +6,7 @@ import time
 # --- CONFIGURATION ---
 API_URL = "http://127.0.0.1:8000"
 INSTRUCTOR_LOGIN = {"email": "prof@gwu.edu", "password": "hardtoguesspassword"}
+ADMIN_LOGIN = {"email": "admin@gwu.edu", "password": "hardtoguesspassword"}
 TEST_GWID_FORMAT = "G"  # We expect GWIDs to start with 'G'
 
 
@@ -490,6 +491,62 @@ def test_9_classroom_mechanics():
     return True
 
 
+def test_10_admin_analytics():
+    """Verifies Admin role authentication and protected API access."""
+    log_section("TEST 10: Admin Analytics & Stats")
+    s = requests.Session()  # Use a session to persist the admin login cookie
+
+    # 1. Authenticate as Admin
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200:
+            log_fail(f"Admin Login Failed ({r_login.status_code})", r_login.text)
+            return False
+
+        login_data = r_login.json()
+        if login_data.get("user_type") != "admin":
+            log_fail(
+                "Logged in, but role is not 'admin'.",
+                f"Role received: {login_data.get('user_type')}",
+            )
+            return False
+        log_pass("Admin login successful, role confirmed.")
+
+    except Exception as e:
+        log_fail("Admin Login Request Exception", str(e))
+        return False
+
+    # 2. Access Protected Admin Endpoint & Verify Schema
+    try:
+        r_stats = s.get(f"{API_URL}/api/admin/stats")
+        if r_stats.status_code != 200:
+            log_fail(
+                f"Admin stats endpoint failed ({r_stats.status_code})", r_stats.text
+            )
+            return False
+
+        stats = r_stats.json()
+        required_keys = ["count_students", "count_instructors", "storage_bytes"]
+        missing_keys = [key for key in required_keys if key not in stats]
+
+        if missing_keys:
+            log_fail(
+                "Stats response missing required keys.",
+                f"Missing: {', '.join(missing_keys)}",
+            )
+            return False
+
+        log_pass("Admin stats payload contains all required keys.")
+        print(
+            f"  > Students: {stats['count_students']}, Instructors: {stats['count_instructors']}, Storage: {stats['storage_bytes']} bytes"
+        )
+        return True
+
+    except Exception as e:
+        log_fail("Admin Stats Request Exception", str(e))
+        return False
+
+
 # --- RUNNER ---
 
 if __name__ == "__main__":
@@ -513,18 +570,12 @@ if __name__ == "__main__":
         test_5_roster_consistency(section_id)
 
     test_6_system_health()
-    test_7_file_io()
-
-    if section_id:
-        test_5_roster_consistency(section_id)
-
-    test_6_system_health()
 
     if test_7_file_io():  # Only test download if upload succeeded
         test_8_download_access()
 
     test_9_classroom_mechanics()
 
-    print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")
+    test_10_admin_analytics()
 
     print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")
