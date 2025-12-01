@@ -276,13 +276,15 @@ export const LabSectionPage = () => {
                             </div>
                         ))}
 
-                        <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
-                            <div className="create-section-content">
-                                <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
-                                <h4>Create New Section</h4>
-                                <p className="upload-prompt">Click to add class</p>
+                        {user && user.permissions.includes('course:create') && (
+                            <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
+                                <div className="create-section-content">
+                                    <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
+                                    <h4>Create New Section</h4>
+                                    <p className="upload-prompt">Click to add class</p>
+                                </div>
                             </div>
-                        </div>
+                        )}
                     </div>
                 </div>
 
@@ -353,7 +355,7 @@ export const LabSectionPage = () => {
                                 </div>
 
                                 {/* CSV Import Section */}
-                                <div style={{ textAlign: 'center', marginTop: '10px', fontSize: '0.9em', borderTop: '1px solid #eee', paddingTop: '10px' }}>
+                                <div style={{ textAlign: 'center', marginTop: '10px', marginBottom: '10px', fontSize: '0.9em', borderTop: '1px solid #eee', borderBottom: '1px solid #eee', paddingTop: '10px', paddingBottom: '10px' }}>
                                     <p style={{ marginBottom: '5px' }}>Or import class roster (CSV)</p>
                                     <button
                                         className="enter-section-btn"

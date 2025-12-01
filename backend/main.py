@@ -28,12 +28,17 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 import database
 from typing import Optional, List
+import security  # <-- IMPORT THE NEW MODULE
 from schemas import (
     LogInRequest,
     EnrollRequest,
     SectionListResponse,
     LayoutTableUpdate,
     DeviceUplinkRequest,
+    SystemHealthStats,
+    User,
+    UserCreate,  # <-- NEW
+    UserUpdate,  # <-- NEW
 )
 
 
@@ -114,34 +119,74 @@ ALLOWED_EXTENSIONS = None
 #
 # Add this new endpoint function inside backend/main.py.
 # A good place is before the file sharing endpoints.
-#
+
+
 @app.post("/api/login")
-def login(request: LogInRequest):
+def login(request: LogInRequest, db=Depends(database.get_db)):
     """
-    Validates user credentials against the database.
+    Validates user credentials against the database using password hashing.
     """
     print(f"Login attempt for user: {request.email}")
 
-    # Use the local "database" module to call the function
-    user = database.user_authentication(request.email, request.password)
+    # Step 1: Fetch the user by email. The same 'db' session is used for all
+    # database operations within this single request.
+    user = database.get_user_for_auth(db, request.email)
 
-    # If the database function returns None, authentication failed
-    if user is None:
+    # Step 2: Verify the password.
+    # If no user is found OR the password hash doesn't match, it's a failure.
+    if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    # Check for TA privileges using the same 'db' session.
+    is_ta = database.check_if_user_is_ta(db, user["id"])
+
+    # --- NEW: Permissions-Based Logic ---
+    # Generate the permissions array based on the user's roles.
+    permissions = []
+    user_role = user["user_type"]
+
+    if user_role == "admin":
+        permissions = [
+            "course:create",
+            "course:view",
+            "roster:manage",
+            "system:administer",
+        ]
+    elif user_role == "instructor":
+        permissions = ["course:create", "course:view", "roster:manage"]
+    elif user_role == "student":
+        if is_ta:
+            # Contextual TA Role grants instructor-like view/manage permissions
+            permissions = ["course:view", "roster:manage"]
+        else:
+            # Baseline student permissions
+            permissions = ["student:submit", "student:view_files"]
+    # --- END NEW LOGIC ---
+
+    # IMPORTANT: Do not return the hashed password to the frontend.
+    # Create a new dictionary to explicitly exclude it for security.
+    user_data_to_return = {
+        "id": user["id"],
+        "email": user["email"],
+        "first_name": user["first_name"],
+        "last_name": user["last_name"],
+        "user_type": user["user_type"],
+        "is_ta": is_ta,
+        "permissions": permissions,  # Add the new permissions array
+    }
     print(
-        f"Authentication successful for {user['email']} with role {user['user_type']}."
+        f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']} (TA: {is_ta})."
     )
-    return user
+    return user_data_to_return
 
 
 @app.post("/api/sections")
-def create_section(request: CreateSectionRequest):
+def create_section(request: CreateSectionRequest, db=Depends(database.get_db)):
     """
     Creates a new academic section.
     """
     result = database.create_new_section(
-        request.course_name, request.section_number, request.instructor_id
+        db, request.course_name, request.section_number, request.instructor_id
     )
 
     if not result["success"]:
@@ -151,15 +196,15 @@ def create_section(request: CreateSectionRequest):
 
 
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
-async def get_instructor_sections(instructor_id: str):
+async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db)):
     """
     Fetches all sections assigned to a specific instructor.
     Uses the shared database logic to ensure static counts are accurate.
     """
     try:
-        # Use the centralized function from database.py
-        # This ensures we count ENROLLMENTS, not active logins.
-        results = database.get_instructor_sections(instructor_id)
+        # The 'db' session is injected by FastAPI.
+        # Pass it to the refactored database function.
+        results = database.get_instructor_sections(db, instructor_id)
 
         return {
             "instructor_id": instructor_id,
@@ -174,19 +219,21 @@ async def get_instructor_sections(instructor_id: str):
 
 
 @app.get("/api/sections/{section_id}/roster")
-def get_roster(section_id: int):
+def get_roster(section_id: int, db=Depends(database.get_db)):
     """
     Returns list of students in a class.
     """
-    return database.get_section_roster(section_id)
+    return database.get_section_roster(db, section_id)
 
 
 @app.post("/api/sections/{section_id}/enroll")
-def enroll_student(section_id: int, request: EnrollRequest):
+def enroll_student(
+    section_id: int, request: EnrollRequest, db=Depends(database.get_db)
+):
     """
     Adds a student to a class by email.
     """
-    result = database.enroll_student_by_email(section_id, request.email)
+    result = database.enroll_student_by_email(db, section_id, request.email)
     if not result["success"]:
         # We return 400 for logic errors (not found/duplicate) so frontend can display message
         raise HTTPException(status_code=400, detail=result["message"])
@@ -195,7 +242,9 @@ def enroll_student(section_id: int, request: EnrollRequest):
 
 
 @app.post("/api/sections/{section_id}/enroll/csv")
-async def enroll_students_csv(section_id: int, file: UploadFile = File(...)):
+async def enroll_students_csv(
+    section_id: int, file: UploadFile = File(...), db=Depends(database.get_db)
+):
     """
     Parses a CSV (headers: first_name, last_name, email).
     Creates accounts for new students (password: 'change_me') and enrolls them.
@@ -236,7 +285,7 @@ async def enroll_students_csv(section_id: int, file: UploadFile = File(...)):
                 detail="CSV file appears empty or missing 'email' or 'gwid' column.",
             )
 
-        result = database.import_roster_data(section_id, students_to_add)
+        result = database.import_roster_data(db, section_id, students_to_add)
         return result
 
     except Exception as e:
@@ -251,6 +300,7 @@ async def enroll_students_csv(section_id: int, file: UploadFile = File(...)):
 async def upload_files(
     files: List[UploadFile] = File(...),
     content_length: Optional[int] = Header(None),
+    db=Depends(database.get_db),
 ):
     """
     Handles uploading multiple files. Includes size validation and full transactional rollback.
@@ -295,6 +345,7 @@ async def upload_files(
                 )
 
             new_file_id = database.add_file_record_and_get_id(
+                conn=db,
                 original_filename=file.filename,
                 stored_filename=stored_filename,
                 file_type=file.content_type,
@@ -332,7 +383,7 @@ async def upload_files(
         for record in saved_file_records:
             if os.path.exists(record["path"]):
                 os.remove(record["path"])
-            database.delete_file_record(record["id"])
+            database.delete_file_record(conn=db, file_id=record["id"])
 
         if isinstance(e, HTTPException):
             raise e
@@ -344,8 +395,8 @@ async def upload_files(
 
 
 @app.get("/api/files")
-def list_files():
-    files = database.get_all_shared_files()
+def list_files(db=Depends(database.get_db)):
+    files = database.get_all_shared_files(db)
     if files is None:
         raise HTTPException(
             status_code=500, detail="Could not fetch files from database."
@@ -357,24 +408,25 @@ def list_files():
 
 
 @app.get("/api/files/student")
-def list_student_files():
+def list_student_files(db=Depends(database.get_db)):
     """Returns all submission records; client filters by their email."""
     # This View handles both the Student Page (filtered on client)
     # and Instructor Page (shows all).
-    return database.get_student_submissions_view()
+    return database.get_student_submissions_view(db)
 
 
 @app.post("/api/upload/student")
 async def upload_student_files(
     files: List[UploadFile] = File(...),
     email: str = Form(...),
+    db=Depends(database.get_db),
 ):
     """
     Handles student assignment submissions.
     Links the file to the user_id corresponding to the email.
     """
     # 1. Lookup User ID based on Email (Using Database Helper)
-    user_id = database.get_student_gwid_by_email(email)
+    user_id = database.get_student_gwid_by_email(db, email)
 
     if not user_id:
         raise HTTPException(
@@ -397,6 +449,7 @@ async def upload_student_files(
 
             # Insert with USER ID linkage
             database.add_file_record_and_get_id(
+                conn=db,
                 original_filename=file.filename,
                 stored_filename=stored_filename,
                 file_type=file.content_type,
@@ -417,13 +470,13 @@ class ZipFileRequest(BaseModel):
 
 
 @app.post("/api/files/zip")
-def download_zip(request: ZipFileRequest):
+def download_zip(request: ZipFileRequest, db=Depends(database.get_db)):
     """
     Packs requested student files into a ZIP archive and streams it back.
     Renames files inside the ZIP to: 'FirstName_LastName_OriginalFilename' for easy grading.
     """
     # 1. Fetch Metadata to map UUIDs -> Real Names
-    all_subs = database.get_student_submissions_view()
+    all_subs = database.get_student_submissions_view(db)
 
     # Map stored_filename -> formatted name
     # Format: "John_Doe_homework.pdf"
@@ -466,7 +519,7 @@ def download_zip(request: ZipFileRequest):
 # FastAPI's router first encounters the path @app.delete("/api/files/{file_id}").
 #  It incorrectly interprets "all" as the value for the file_id path parameter.
 @app.delete("/api/files/all")
-def delete_all_files():
+def delete_all_files(db=Depends(database.get_db)):
     """
     Deletes ALL file records from the database and ALL corresponding files
     from the filesystem. A highly destructive operation.
@@ -475,7 +528,7 @@ def delete_all_files():
         # Step 1: Clear all records from the database.
         # This is done first so if the disk cleanup fails, the app state is still clean
         # and our startup sync can clean the disk later if needed.
-        database.clear_all_shared_files_records()
+        database.clear_all_shared_files_records(conn=db)
 
         # Step 2: Delete all files from the upload directory.
         cleared_files_count = 0
@@ -507,12 +560,14 @@ def delete_all_files():
 
 
 @app.delete("/api/files/{file_id}")
-def delete_file(file_id: int):
+def delete_file(file_id: int, db=Depends(database.get_db)):
     """
     Deletes a file's metadata from the database and the corresponding file from the filesystem.
     """
     # Step 1: Delete from database and get the unique filename
-    stored_filename = database.delete_file_record_and_get_filename(file_id)
+    stored_filename = database.delete_file_record_and_get_filename(
+        conn=db, file_id=file_id
+    )
 
     # Handle case where the file ID doesn't exist in the database
     if not stored_filename:
@@ -544,12 +599,12 @@ def delete_file(file_id: int):
 
 # --- Student Activity API Endpoint ---
 @app.get("/api/activity/students")
-def get_student_activity():
+def get_student_activity(db=Depends(database.get_db)):
     """
     Provides the data for the live student activity dashboard.
     Fetches only students who are currently marked as 'online'.
     """
-    online_students = database.get_online_students()
+    online_students = database.get_online_students(db)
 
     # Unlike the /get_devices endpoint, we don't need to rename the keys.
     # The frontend component has already been updated to expect the snake_case
@@ -583,12 +638,12 @@ async def download_file(filename: str):
 
 
 @app.get("/get_devices")
-def get_devices(section_id: Optional[int] = None):
+def get_devices(section_id: Optional[int] = None, db=Depends(database.get_db)):
     """
     Fetches devices/students.
     Maps database columns directly to the new frontend Interface.
     """
-    devices_from_db = database.get_all_devices_with_status(section_id)
+    devices_from_db = database.get_all_devices_with_status(db, section_id)
 
     formatted_devices = []
     for device in devices_from_db:
@@ -612,15 +667,15 @@ def get_devices(section_id: Optional[int] = None):
 
 
 @app.get("/api/layout")
-def get_room_layout():
+def get_room_layout(db=Depends(database.get_db)):
     """
     Returns the configured visual layout of the lab (Tables with Coords).
     """
-    return {"layout": database.get_lab_layout()}
+    return {"layout": database.get_lab_layout(db)}
 
 
 @app.post("/api/layout/update")
-def update_room_layout(payload: List[LayoutTableUpdate]):
+def update_room_layout(payload: List[LayoutTableUpdate], db=Depends(database.get_db)):
     """
     Manager Mode: Overwrites the physical room configuration.
     Now accepts a flat list of table objects with coordinates.
@@ -628,7 +683,7 @@ def update_room_layout(payload: List[LayoutTableUpdate]):
     # Convert Pydantic models to list of dicts for the DB helper
     data = [item.dict() for item in payload]
 
-    result = database.update_lab_layout(data)
+    result = database.update_lab_layout(db, data)
 
     if not result["success"]:
         raise HTTPException(status_code=500, detail=result["message"])
@@ -637,18 +692,21 @@ def update_room_layout(payload: List[LayoutTableUpdate]):
 
 
 @app.post("/api/simulate/event")
-def trigger_simulation(section_id: int = 1):
+def trigger_simulation(section_id: int = 1, db=Depends(database.get_db)):
     """
     Chaos Button: Randomly logs a student in or out.
     Useful for testing frontend live updates.
     """
-    result = database.simulate_live_activity(section_id)
+    result = database.simulate_live_activity(conn=db, section_id=section_id)
     return result
 
 
 @app.post("/api/simulate/bulk")
 def trigger_bulk_simulation(
-    action: str = "random", count: int = 5, section_id: int = 1
+    action: str = "random",
+    count: int = 5,
+    section_id: int = 1,
+    db=Depends(database.get_db),
 ):
     """
     Triggers mass events.
@@ -658,7 +716,9 @@ def trigger_bulk_simulation(
     - 'clear_all': Empties the lab (count ignored).
     - 'random': chaos mode.
     """
-    result = database.simulate_bulk_activity(action, count, section_id)
+    result = database.simulate_bulk_activity(
+        conn=db, action_type=action, count=count, section_id=section_id
+    )
     return result
 
 
@@ -675,15 +735,190 @@ async def device_uplink(payload: DeviceUplinkRequest):
     return {"status": "success", "message": "Device uplink received", "data": data}
 
 
-@app.get("/api/admin/stats")
-def get_admin_dashboard_stats():
+@app.get("/api/admin/stats", response_model=SystemHealthStats)
+def get_admin_dashboard_stats(db=Depends(database.get_db)):
     """
     Returns system-wide metrics for the Admin Dashboard.
     """
-    stats = database.get_system_health_stats()
+    stats = database.get_system_health_stats(conn=db)
     if stats is None:
         raise HTTPException(status_code=500, detail="Failed to fetch system stats.")
     return stats
+
+
+@app.get("/api/admin/data/{table_name}")
+def get_admin_table_data(table_name: str, db=Depends(database.get_db)):
+    """
+    Fetches raw data for the Admin 'Data Explorer' view.
+    Strictly whitelists tables to prevent SQL Injection.
+    """
+    # Security: Only allow specific table names
+    ALLOWED_TABLES = [
+        "users",
+        "sections",
+        "devices",
+        "enrollments",
+        "active_connections",
+        "shared_files",
+        "layout_tables",
+    ]
+
+    if table_name not in ALLOWED_TABLES:
+        raise HTTPException(status_code=400, detail="Invalid table requested.")
+
+    # Note: We need to add 'get_dynamic_table_data' to database.py next
+    data = database.get_dynamic_table_data(conn=db, table_name=table_name)
+
+    if data is None:
+        return []
+
+    return data
+
+
+# --- NEW: Admin User Management Router ---
+admin_user_router = APIRouter(
+    prefix="/api/admin/users",
+    tags=["Admin - User Management"],
+    # dependencies=[Depends(get_current_admin_user)] # TODO: Add security dependency
+)
+
+
+@admin_user_router.get("/")
+def get_all_users(db=Depends(database.get_db)):
+    """Fetches a list of all users in the system."""
+    users = database.get_all_users(conn=db)
+    return users
+
+
+@admin_user_router.post("/", status_code=201)
+def create_new_user(user: UserCreate, db=Depends(database.get_db)):
+    """Creates a new user account."""
+    # Basic validation (partially handled by Pydantic, but good for enums)
+    if user.user_type not in ["student", "instructor", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
+
+    result = database.create_user(
+        conn=db,
+        gwid=user.gwid,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        email=user.email,
+        user_type=user.user_type,
+        password=user.password,
+    )
+    if not result["success"]:
+        raise HTTPException(
+            status_code=409, detail=result["message"]
+        )  # 409 Conflict for duplicates
+    return result
+
+
+@admin_user_router.put("/{user_gwid}")
+def update_user(user_gwid: str, user_update: UserUpdate, db=Depends(database.get_db)):
+    """Updates an existing user's details."""
+    # Convert Pydantic model to a dictionary, excluding any fields that were not sent
+    update_data = user_update.dict(exclude_unset=True)
+
+    if "user_type" in update_data and update_data["user_type"] not in [
+        "student",
+        "instructor",
+        "admin",
+    ]:
+        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
+
+    result = database.update_user_details(
+        conn=db, gwid=user_gwid, update_data=update_data
+    )
+    if not result["success"]:
+        # Use 404 for not found, 409 for duplicate email conflict
+        status_code = 404 if "not found" in result["message"] else 409
+        raise HTTPException(status_code=status_code, detail=result["message"])
+    return result
+
+
+@admin_user_router.delete("/{user_gwid}")
+def delete_existing_user(user_gwid: str, db=Depends(database.get_db)):
+    """Deletes a user account."""
+    # Prevent admin from deleting themselves (simple safeguard)
+    # A real implementation would check the logged-in user's GWID from a token
+    if user_gwid == "G99999999":
+        raise HTTPException(
+            status_code=403, detail="Cannot delete the primary admin account."
+        )
+
+    result = database.delete_user(conn=db, gwid=user_gwid)
+    if not result["success"]:
+        raise HTTPException(status_code=404, detail=result["message"])
+    return result
+
+
+# --- ADMIN ACTION ENDPOINTS ---
+@app.post("/api/admin/actions/flush_room")
+def force_flush_lab_room(db=Depends(database.get_db)):
+    """
+    ADMIN ACTION: Immediately clears all entries from the active_connections table.
+    This is an emergency override to reset the lab state.
+    """
+    try:
+        # This function needs to be created in database.py
+        cleared_count = database.force_room_flush(conn=db)
+        return {
+            "status": "success",
+            "message": f"Successfully flushed the lab. {cleared_count} active connections cleared.",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/admin/actions/purge_all_files")
+def purge_all_files(db=Depends(database.get_db)):
+    """
+    ADMIN ACTION: Wipes all instructor and student files from the database and filesystem.
+    This is a highly destructive operation for system resets.
+    """
+    try:
+        # Step 1: Purge records from the database first.
+        db_inst_deleted_count = database.purge_instructor_files(conn=db)
+        db_stud_deleted_count = database.purge_student_submissions(conn=db)
+
+        # Step 2: Wipe the contents of the instructor files directory.
+        fs_inst_deleted_count = 0
+        for filename in os.listdir(UPLOAD_DIRECTORY):
+            file_path = os.path.join(UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    fs_inst_deleted_count += 1
+            except Exception as e:
+                print(f"Failed to delete instructor file {file_path}. Reason: {e}")
+
+        # Step 3: Wipe the contents of the student submissions directory.
+        fs_stud_deleted_count = 0
+        for filename in os.listdir(STUD_UPLOAD_DIRECTORY):
+            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, filename)
+            try:
+                if os.path.isfile(file_path) or os.path.islink(file_path):
+                    os.unlink(file_path)
+                    fs_stud_deleted_count += 1
+            except Exception as e:
+                print(f"Failed to delete student file {file_path}. Reason: {e}")
+
+        return {
+            "status": "success",
+            "db_records_deleted": {
+                "instructor": db_inst_deleted_count,
+                "student": db_stud_deleted_count,
+            },
+            "fs_files_deleted": {
+                "instructor": fs_inst_deleted_count,
+                "student": fs_stud_deleted_count,
+            },
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"An error occurred during file purge: {str(e)}"
+        )
 
 
 # Root endpoint
@@ -704,6 +939,10 @@ app.mount(
 
 # 2. Instructor Materials (/api/downloads/...)
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
+
+# 3. Include the new Admin User Management Router
+app.include_router(admin_user_router)
+
 # [Fix] Guard against double-execution when using 'uvicorn main:app --reload'
 if __name__ == "__main__":
     # This block only runs if you execute 'python main.py' directly.

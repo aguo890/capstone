@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext'; // Import Context hook
 import gwLogo from '../assets/gw_white.png';
 import '../homepage.css'; // Required for color variables if not imported globally in App.tsx
 import './Sidebar.css';   // New dedicated styles
 
-export const Sidebar = () => {
+export const InstructorSidebar = () => {
     const { user, logout } = useAuth(); // Grab user details from Context
-    const navigate = useNavigate();
     const location = useLocation();
 
     // 1. ADD: Collapsed State
@@ -104,12 +103,22 @@ export const Sidebar = () => {
             </div>
 
             <ul className="nav-links">
-                {/* ADMIN EXCLUSIVE LINK */}
+                {/* CONDITIONAL: Show return link only for admins */}
                 {user?.user_type === 'admin' && (
-                    <li>
-                        <NavLink to="/admin-dashboard" className={getNavLinkClass} title="Admin Dashboard">
-                            <i className="fa-solid fa-gauge-high"></i>
-                            {!isCollapsed && <span>System Admin</span>}
+                    <li className="admin-return-link">
+                        <NavLink to="/admin-dashboard" className="nav-link" title="Back to Admin Dashboard">
+                            <i className="fa-solid fa-shield-halved"></i>
+                            {!isCollapsed && <span>Back to Admin</span>}
+                        </NavLink>
+                    </li>
+                )}
+
+                {/* CONDITIONAL: Show return to student view link for TAs */}
+                {user?.user_type === 'student' && user.is_ta && (
+                    <li className="ta-switch-link">
+                        <NavLink to="/student-dashboard" className="nav-link" title="Return to Student Dashboard">
+                            <i className="fa-solid fa-user-graduate"></i>
+                            {!isCollapsed && <span>Student View</span>}
                         </NavLink>
                     </li>
                 )}

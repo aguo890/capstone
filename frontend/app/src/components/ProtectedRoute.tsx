@@ -32,9 +32,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles, ch
         return <Navigate to="/" replace />;
     }
 
-    // 3. Check Role Authorization
-    // If the user exists but their role isn't in the allowed list, redirect.
-    if (!allowedRoles.includes(user.user_type)) {
+    // 3. Check Role Authorization (with TA override)
+    const hasPrimaryRoleAccess = allowedRoles.includes(user.user_type);
+
+    // The TA rule: A user gets access to 'instructor' routes if their is_ta flag is true.
+    const isTaWithInstructorAccess = allowedRoles.includes('instructor') && user.is_ta === true;
+
+    // If they don't have access through their primary role OR as a TA, redirect.
+    if (!hasPrimaryRoleAccess && !isTaWithInstructorAccess) {
         // Option: You could redirect to a specific "Unauthorized" page here.
         // For now, we send them back to Login/Home.
         return <Navigate to="/" replace />;

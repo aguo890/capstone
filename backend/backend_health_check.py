@@ -6,6 +6,8 @@ import time
 # --- CONFIGURATION ---
 API_URL = "http://127.0.0.1:8000"
 INSTRUCTOR_LOGIN = {"email": "prof@gwu.edu", "password": "hardtoguesspassword"}
+ADMIN_LOGIN = {"email": "admin@gwu.edu", "password": "hardtoguesspassword"}
+TA_LOGIN = {"email": "ta@gwu.edu", "password": "hardtoguesspassword"}
 TEST_GWID_FORMAT = "G"  # We expect GWIDs to start with 'G'
 
 
@@ -430,7 +432,7 @@ def test_9_classroom_mechanics():
     """
     log_section("TEST 9: Classroom Mechanics (Surge & Flush)")
 
-    section_id = 1
+    section_id = 2
 
     # A. Login Surge (Fill the Room)
     print("  > Triggering 'Login Surge' (Adding 5 students)...")
@@ -490,13 +492,405 @@ def test_9_classroom_mechanics():
     return True
 
 
+def test_10_admin_analytics():
+    """Verifies Admin role authentication and protected API access."""
+    log_section("TEST 10: Admin Analytics & Stats")
+    s = requests.Session()  # Use a session to persist the admin login cookie
+
+    # 1. Authenticate as Admin
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200:
+            log_fail(f"Admin Login Failed ({r_login.status_code})", r_login.text)
+            return False
+
+        login_data = r_login.json()
+        if login_data.get("user_type") != "admin":
+            log_fail(
+                "Logged in, but role is not 'admin'.",
+                f"Role received: {login_data.get('user_type')}",
+            )
+            return False
+        log_pass("Admin login successful, role confirmed.")
+
+    except Exception as e:
+        log_fail("Admin Login Request Exception", str(e))
+        return False
+
+    # 2. Access Protected Admin Endpoint & Verify Schema
+    try:
+        r_stats = s.get(f"{API_URL}/api/admin/stats")
+        if r_stats.status_code != 200:
+            log_fail(
+                f"Admin stats endpoint failed ({r_stats.status_code})", r_stats.text
+            )
+            return False
+
+        stats = r_stats.json()
+        required_keys = ["count_students", "count_instructors", "storage_bytes"]
+        missing_keys = [key for key in required_keys if key not in stats]
+
+        if missing_keys:
+            log_fail(
+                "Stats response missing required keys.",
+                f"Missing: {', '.join(missing_keys)}",
+            )
+            return False
+
+        log_pass("Admin stats payload contains all required keys.")
+        print(
+            f"  > Students: {stats['count_students']}, Instructors: {stats['count_instructors']}, Storage: {stats['storage_bytes']} bytes"
+        )
+        return True
+
+    except Exception as e:
+        log_fail("Admin Stats Request Exception", str(e))
+        return False
+
+
+def test_11_admin_file_purge():
+    """
+    Verifies the destructive 'Purge All Files' admin action.
+    Uploads files, calls the purge endpoint, and verifies both indexes are empty.
+    """
+    log_section("TEST 11: Admin File Purge Action")
+    s = requests.Session()
+
+    # 1. Authenticate as Admin
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200 or r_login.json().get("user_type") != "admin":
+            log_fail("Admin login failed for setup.", r_login.text)
+            return False
+        log_pass("Admin session started for test setup.")
+    except Exception as e:
+        log_fail("Admin login exception during setup.", str(e))
+        return False
+
+    # 2. Setup: Upload one of each file type to ensure data exists
+    # Instructor file
+    inst_filename = f"purge_test_inst_{int(time.time())}.txt"
+    files_inst = {
+        "files": (inst_filename, "Instructor file to be purged", "text/plain")
+    }
+    try:
+        r_inst = s.post(f"{API_URL}/api/upload", files=files_inst)
+        if r_inst.status_code != 201:
+            log_fail("Setup failed: Could not upload instructor file.")
+            return False
+    except Exception as e:
+        log_fail("Setup exception (instructor upload)", str(e))
+        return False
+
+    # Student file
+    stud_filename = f"purge_test_stud_{int(time.time())}.txt"
+    files_stud = {"files": (stud_filename, "Student file to be purged", "text/plain")}
+    data_stud = {"email": "alice.anderson@gwu.edu"}
+    try:
+        r_stud = s.post(
+            f"{API_URL}/api/upload/student", files=files_stud, data=data_stud
+        )
+        if r_stud.status_code != 200:
+            log_fail("Setup failed: Could not upload student file.")
+            return False
+    except Exception as e:
+        log_fail("Setup exception (student upload)", str(e))
+        return False
+
+    log_pass("Setup complete: Test files uploaded.")
+
+    # 3. Action: Call the purge endpoint
+    try:
+        r_purge = s.post(f"{API_URL}/api/admin/actions/purge_all_files")
+        if r_purge.status_code != 200:
+            log_fail(
+                f"Purge endpoint failed with status {r_purge.status_code}", r_purge.text
+            )
+            return False
+
+        purge_data = r_purge.json()
+        # Check the new, detailed response structure
+        if (
+            purge_data.get("db_records_deleted", {}).get("instructor", 0) > 0
+            and purge_data.get("db_records_deleted", {}).get("student", 0) > 0
+        ):
+            log_pass(f"Purge API call successful. Response: {purge_data}")
+        else:
+            log_fail(
+                "Purge API responded OK, but reported 0 DB records deleted.", purge_data
+            )
+            return False
+
+    except Exception as e:
+        log_fail("Purge request exception.", str(e))
+        return False
+
+    # 4. Verification: Check if file lists are now empty
+    try:
+        # Check instructor files
+        r_list_inst = s.get(f"{API_URL}/api/files")
+        if len(r_list_inst.json()) == 0:
+            log_pass("Instructor file index is empty after purge.")
+        else:
+            log_fail(
+                "Instructor file index is NOT empty after purge.",
+                f"Found {len(r_list_inst.json())} files.",
+            )
+            return False
+
+        # Check student files
+        r_list_stud = s.get(f"{API_URL}/api/files/student")
+        if len(r_list_stud.json()) == 0:
+            log_pass("Student submission index is empty after purge.")
+        else:
+            log_fail(
+                "Student submission index is NOT empty after purge.",
+                f"Found {len(r_list_stud.json())} submissions.",
+            )
+            return False
+
+    except Exception as e:
+        log_fail("Verification GET request exception.", str(e))
+        return False
+
+    return True
+
+
+def test_12_ta_access_control():
+    """
+    Verifies Law #6: A user with primary role 'student' can access instructor
+    resources if they have a contextual 'ta' role for a specific section.
+    """
+    log_section("TEST 12: Contextual Role Access (TA)")
+    s = requests.Session()
+
+    # 1. Login as the TA (Grace Hopper)
+    try:
+        r_login = s.post(f"{API_URL}/api/login", json=TA_LOGIN)
+        if r_login.status_code != 200:
+            log_fail("TA login failed", r_login.text)
+            return False
+
+        data = r_login.json()
+
+        # 2. Verify Login Response Schema
+        if data.get("user_type") != "student":
+            log_fail(
+                f"TA primary role should be 'student', but got '{data.get('user_type')}'"
+            )
+            return False
+
+        if data.get("is_ta") is not True:
+            log_fail(
+                f"Login response missing 'is_ta: true' flag. Got: {data.get('is_ta')}"
+            )
+            return False
+
+        log_pass(
+            "TA login successful, primary role is 'student' with 'is_ta: true' flag."
+        )
+        ta_gwid = data.get("id")
+
+    except Exception as e:
+        log_fail("TA Login Exception", str(e))
+        return False
+
+    # 3. Verify Section Access
+    try:
+        r_sections = s.get(f"{API_URL}/api/sections/{ta_gwid}")
+        if r_sections.status_code != 200:
+            log_fail("Failed to fetch sections for TA", r_sections.text)
+            return False
+
+        sections = r_sections.json().get("sections", [])
+
+        # 4. Assert Correct Permissions
+        if len(sections) != 1:
+            log_fail(
+                f"TA should only have access to 1 section, but got {len(sections)}"
+            )
+            return False
+
+        if sections[0].get("course_name") == "Operating Systems":
+            log_pass("TA correctly has access to 'Operating Systems' section.")
+        else:
+            log_fail("TA has access to the wrong section.", sections[0])
+            return False
+
+    except Exception as e:
+        log_fail("TA Section Fetch Exception", str(e))
+        return False
+
+    return True
+
+
+def test_13_permissions_in_login_response():
+    """
+    Verifies Law #7: Login response must contain a 'permissions' array
+    that correctly distinguishes between an instructor and a TA.
+    """
+    log_section("TEST 13: Permissions-Based Access Control")
+
+    # 1. Test Primary Instructor
+    try:
+        r_prof = requests.post(f"{API_URL}/api/login", json=INSTRUCTOR_LOGIN)
+        if r_prof.status_code != 200:
+            log_fail("Instructor login failed for permissions check.", r_prof.text)
+            return False
+
+        prof_data = r_prof.json()
+        prof_perms = prof_data.get("permissions")
+
+        if not isinstance(prof_perms, list):
+            log_fail("Instructor response is missing 'permissions' array.")
+            return False
+
+        if "course:create" in prof_perms:
+            log_pass("Instructor correctly has 'course:create' permission.")
+        else:
+            log_fail("Instructor is MISSING 'course:create' permission.", prof_perms)
+            return False
+
+    except Exception as e:
+        log_fail("Instructor permissions check exception.", str(e))
+        return False
+
+    # 2. Test Teaching Assistant (TA)
+    try:
+        r_ta = requests.post(f"{API_URL}/api/login", json=TA_LOGIN)
+        if r_ta.status_code != 200:
+            log_fail("TA login failed for permissions check.", r_ta.text)
+            return False
+
+        ta_data = r_ta.json()
+        ta_perms = ta_data.get("permissions")
+
+        if not isinstance(ta_perms, list):
+            log_fail("TA response is missing 'permissions' array.")
+            return False
+
+        if "course:create" not in ta_perms:
+            log_pass("TA correctly DOES NOT have 'course:create' permission.")
+        else:
+            log_fail(
+                "TA has 'course:create' permission. This is a security flaw.", ta_perms
+            )
+            return False
+
+    except Exception as e:
+        log_fail("TA permissions check exception.", str(e))
+        return False
+
+    return True
+
+
+def test_14_user_management_crud():
+    """
+    Verifies Law #9: Admin Powers. Tests the full lifecycle of a user account:
+    Create, Read, Update, and Delete via the admin API.
+    """
+    log_section("TEST 14: Admin User Management (CRUD Lifecycle)")
+    s = requests.Session()
+    new_user_gwid = None
+    # Use a timestamp to ensure the test user email is always unique
+    unique_email = f"test.user.{int(time.time())}@test.com"
+
+    try:
+        # 1. SETUP: Authenticate as Admin
+        r_login = s.post(f"{API_URL}/api/login", json=ADMIN_LOGIN)
+        if r_login.status_code != 200 or r_login.json().get("user_type") != "admin":
+            log_fail("Admin login failed, cannot proceed with CRUD test.", r_login.text)
+            return False
+        log_pass("Admin session authenticated.")
+
+        # 2. CREATE (POST /api/admin/users/)
+        create_payload = {
+            "first_name": "Test",
+            "last_name": "User",
+            "email": unique_email,
+            "role": "student",
+            "password": "temporary_password",
+        }
+        r_create = s.post(f"{API_URL}/api/admin/users/", json=create_payload)
+        if r_create.status_code != 200:
+            log_fail(f"CREATE user failed ({r_create.status_code})", r_create.text)
+            return False
+
+        new_user_gwid = r_create.json().get("gwid")
+        if not new_user_gwid:
+            log_fail("CREATE response did not include a GWID.", r_create.json())
+            return False
+        log_pass(f"CREATE successful. New user GWID: {new_user_gwid}")
+
+        # 3. READ (GET /api/admin/users/) - Verify creation
+        r_read = s.get(f"{API_URL}/api/admin/users/")
+        all_users = r_read.json()
+        found_user = next((u for u in all_users if u["gwid"] == new_user_gwid), None)
+        if not found_user:
+            log_fail("READ verification failed. Newly created user not found in list.")
+            return False
+        log_pass("READ verification successful. User is in the global list.")
+
+        # 4. UPDATE (PUT /api/admin/users/{gwid})
+        update_payload = {
+            "first_name": "UpdatedFirstName",
+            "last_name": "User",
+            "email": unique_email,
+            "role": "student",
+        }
+        r_update = s.put(
+            f"{API_URL}/api/admin/users/{new_user_gwid}", json=update_payload
+        )
+        if r_update.status_code != 200:
+            log_fail(f"UPDATE user failed ({r_update.status_code})", r_update.text)
+            return False
+        log_pass("UPDATE successful.")
+
+        # 5. VERIFY UPDATE
+        r_verify = s.get(f"{API_URL}/api/admin/users/")
+        all_users_updated = r_verify.json()
+        updated_user = next(
+            (u for u in all_users_updated if u["gwid"] == new_user_gwid), None
+        )
+        if updated_user and updated_user["first_name"] == "UpdatedFirstName":
+            log_pass("UPDATE verification successful. Name has changed.")
+        else:
+            log_fail(
+                "UPDATE verification failed. User data did not change.", updated_user
+            )
+            return False
+
+        # 6. DELETE (DELETE /api/admin/users/{gwid})
+        r_delete = s.delete(f"{API_URL}/api/admin/users/{new_user_gwid}")
+        if r_delete.status_code != 200:
+            log_fail(f"DELETE user failed ({r_delete.status_code})", r_delete.text)
+            return False
+        log_pass("DELETE successful.")
+
+        # 7. VERIFY DELETE
+        r_final_check = s.get(f"{API_URL}/api/admin/users/")
+        all_users_final = r_final_check.json()
+        deleted_user = next(
+            (u for u in all_users_final if u["gwid"] == new_user_gwid), None
+        )
+        if not deleted_user:
+            log_pass("DELETE verification successful. User is no longer in the list.")
+        else:
+            log_fail("DELETE verification failed. User still exists in the database.")
+            return False
+
+        return True
+
+    except Exception as e:
+        log_fail("An exception occurred during the CRUD test.", str(e))
+        return False
+
+
 # --- RUNNER ---
 
 if __name__ == "__main__":
-    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 10.1){Colors.ENDC}")
-    print(
-        "Verifying String IDs, JSON Structures, Enrollment Counts, and Compatibility.\n"
-    )
+    print(f"\n{Colors.HEADER}JEGA BACKEND COMPLIANCE SUITE (PHASE 18){Colors.ENDC}")
+    print("Verifying Core APIs, Data Integrity, and Admin User Management.\n")
 
     if not test_1_health_check():
         sys.exit(1)
@@ -513,18 +907,20 @@ if __name__ == "__main__":
         test_5_roster_consistency(section_id)
 
     test_6_system_health()
-    test_7_file_io()
-
-    if section_id:
-        test_5_roster_consistency(section_id)
-
-    test_6_system_health()
 
     if test_7_file_io():  # Only test download if upload succeeded
         test_8_download_access()
 
     test_9_classroom_mechanics()
 
-    print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")
+    test_10_admin_analytics()
+
+    test_11_admin_file_purge()
+
+    test_12_ta_access_control()
+
+    test_13_permissions_in_login_response()
+
+    test_14_user_management_crud()
 
     print(f"\n{Colors.HEADER}Test Suite Complete.{Colors.ENDC}")

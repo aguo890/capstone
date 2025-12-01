@@ -49,3 +49,43 @@ class DeviceUplinkRequest(BaseModel):
     student_gwid: str = Field(..., example="G12345678")
     device: str = Field(..., example="MacBook Pro")
     login_time: datetime = Field(..., example="2025-11-26T14:32:00")
+
+
+# --- User Management Models ---
+class UserBase(BaseModel):
+    email: str
+    first_name: str
+    last_name: str
+    user_type: str
+
+
+class UserCreate(UserBase):
+    gwid: str = Field(..., pattern=r"^G\d{8}$")
+    password: str
+
+
+class UserUpdate(BaseModel):
+    email: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    user_type: Optional[str] = None
+    password: Optional[str] = None
+
+
+class User(UserBase):
+    gwid: str  # Renamed from 'id' for consistency with frontend
+
+    class Config:
+        orm_mode = True
+
+
+# --- Admin Dashboard Models ---
+class SystemHealthStats(BaseModel):
+    count_students: int
+    online_sessions: int
+    total_devices: int
+    active_sections: int
+    storage_bytes: int
+    count_instructors: int
+    count_admins: int
+    count_tas: int

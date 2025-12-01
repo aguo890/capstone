@@ -8,7 +8,8 @@ import { ClassFilesPage } from './pages/student/ClassFilesPage';
 import { StudentSubmissionPage } from './pages/student/StudentSubmissionPage';
 
 // Components
-import { DashboardLayout } from './components/DashboardLayout';
+import { AdminLayout } from './components/AdminLayout';
+import { InstructorLayout } from './components/InstructorLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 // Pages  
@@ -26,17 +27,25 @@ function App() {
       {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
 
+      {/* PROTECTED ROUTES: Admin ONLY */}
+      <Route
+        element={
+          <ProtectedRoute allowedRoles={['admin']}>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/admin-dashboard" element={<AdminDashboard />} />
+      </Route>
+
       {/* PROTECTED ROUTES: Instructor & Admin Dashboard */}
       <Route
         element={
           <ProtectedRoute allowedRoles={['instructor', 'admin']}>
-            <DashboardLayout />
+            <InstructorLayout />
           </ProtectedRoute>
         }
       >
-        {/* Admin Only Route */}
-        <Route path="/admin-dashboard" element={<AdminDashboard />} />
-
         {/* Shared Routes (Admins inherit Instructor access) */}
         <Route path="/course-sections" element={<LabSectionPage />} />
         <Route path="/lab-overview/:sectionId" element={<LabOverview />} />
@@ -48,7 +57,7 @@ function App() {
       {/* PROTECTED ROUTES: Student Dashboard (The Walled Garden) */}
       <Route
         element={
-          <ProtectedRoute allowedRoles={['student']}>
+          <ProtectedRoute allowedRoles={['student', 'admin']}>
             <StudentLayout />
           </ProtectedRoute>
         }
