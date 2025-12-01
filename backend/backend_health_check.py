@@ -430,7 +430,7 @@ def test_9_classroom_mechanics():
     """
     log_section("TEST 9: Classroom Mechanics (Surge & Flush)")
 
-    section_id = 1
+    section_id = 2
 
     # A. Login Surge (Fill the Room)
     print("  > Triggering 'Login Surge' (Adding 5 students)...")

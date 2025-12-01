@@ -582,6 +582,7 @@ def get_all_devices_with_status(section_id=None):
 # --- (Below functions retained for Auth and Files) ---
 
 
+# backend/database.py
 def get_user_for_auth(email: str):
     """
     Fetches user data required for authentication, including the hashed password.
@@ -595,7 +596,7 @@ def get_user_for_auth(email: str):
         # Select all fields needed by main.py for both verification and response
         query = """
             SELECT 
-                gwid as user_id, 
+                gwid as id, 
                 email, 
                 password, 
                 first_name, 
@@ -956,7 +957,8 @@ def simulate_live_activity(section_id=1):
         conn.close()
 
 
-def simulate_bulk_activity(action_type="random", count=5, section_id=1):
+# backend/database.py
+def simulate_bulk_activity(action_type="login_surge", count=5, section_id=2):
     """
     Performs bulk operations (Fixed Logic):
     - 'login_surge': Logs in 'count' students (Enforces Single Session + Clean Roster).

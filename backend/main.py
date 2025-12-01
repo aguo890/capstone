@@ -135,16 +135,16 @@ def login(request: LogInRequest):
     if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    # backend/main.py
     # IMPORTANT: Do not return the hashed password to the frontend.
     # Create a new dictionary to explicitly exclude it for security.
     user_data_to_return = {
-        "user_id": user["user_id"],
+        "id": user["id"],
         "email": user["email"],
         "first_name": user["first_name"],
         "last_name": user["last_name"],
         "user_type": user["user_type"],
     }
-
     print(
         f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']}."
     )
