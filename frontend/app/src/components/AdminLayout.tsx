@@ -1,16 +1,14 @@
-// frontend/app/src/components/DashboardLayout.tsx
 import React from 'react';
 import { Outlet } from 'react-router-dom';
-import { Sidebar } from './Sidebar';
-import '../homepage.css'; // This styles the .App and .main-content divs
+import { AdminSidebar } from './AdminSidebar';
+import '../homepage.css';
 
-export const DashboardLayout = () => {
+export const AdminLayout = () => {
     return (
         <div className="App">
-            <Sidebar />
+            <AdminSidebar />
             <main className="main-content">
                 <div className="content-wrapper">
-                    {/* Child routes will be rendered here */}
                     <Outlet />
                 </div>
             </main>

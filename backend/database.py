@@ -287,11 +287,11 @@ def initialize_database():
 
                 # Enrollment logic
                 if i <= 19:
-                    enroll_pairs.append((gwid_gen, 1))  # Intro (20 Students)
+                    enroll_pairs.append((gwid_gen, 2))  # Intro (20 Students)
                 if i <= 10:
-                    enroll_pairs.append((gwid_gen, 2))  # OS (11 Students)
+                    enroll_pairs.append((gwid_gen, 3))  # OS (11 Students)
                 if i >= 8:
-                    enroll_pairs.append((gwid_gen, 3))  # Capstone (18 Students)
+                    enroll_pairs.append((gwid_gen, 4))  # Capstone (18 Students)
 
             if enroll_pairs:
                 cursor.executemany(
@@ -1131,54 +1131,35 @@ def update_lab_layout(layout_tables):
 
 def get_system_health_stats():
     """
-    Aggregates high-level metrics for the Admin Dashboard.
+    ADMIN VIEW: Efficient single-query aggregation of system health.
+    Counts Users by Role, Active Sections, Online Sessions, and Storage usage.
     """
     conn = get_db_connection()
     if not conn:
         return None
 
-    stats = {
-        "count_students": 0,
-        "count_instructors": 0,
-        "count_admins": 0,
-        "online_sessions": 0,
-        "total_devices": 0,
-        "active_sections": 0,
-        "storage_bytes": 0,
-    }
-
     try:
-        cursor = conn.cursor()
-
-        # 1. User Counts by Role
-        cursor.execute("SELECT role, COUNT(*) FROM users GROUP BY role")
-        for role, count in cursor.fetchall():
-            if role == "student":
-                stats["count_students"] = count
-            elif role == "instructor":
-                stats["count_instructors"] = count
-            elif role == "admin":
-                stats["count_admins"] = count
-
-        # 2. Active Sessions
-        cursor.execute("SELECT COUNT(*) FROM active_connections WHERE is_active=1")
-        stats["online_sessions"] = cursor.fetchone()[0]
-
-        # 3. Infrastructure
-        cursor.execute("SELECT COUNT(*) FROM devices")
-        stats["total_devices"] = cursor.fetchone()[0]
-
-        cursor.execute("SELECT COUNT(*) FROM sections")
-        stats["active_sections"] = cursor.fetchone()[0]
-
-        # 4. Storage Usage
-        cursor.execute("SELECT SUM(file_size) FROM shared_files")
-        result = cursor.fetchone()[0]
-        stats["storage_bytes"] = result if result else 0
-
+        cursor = conn.cursor(dictionary=True)
+        query = """
+            SELECT
+                (SELECT COUNT(*) FROM users WHERE role='student') as count_students,
+                (SELECT COUNT(*) FROM users WHERE role='instructor') as count_instructors,
+                (SELECT COUNT(*) FROM users WHERE role='admin') as count_admins,
+                (SELECT COUNT(*) FROM sections) as active_sections,
+                (SELECT COUNT(*) FROM active_connections WHERE is_active=1) as online_sessions,
+                (SELECT COUNT(*) FROM devices) as total_devices,
+                (SELECT COALESCE(SUM(file_size), 0) FROM shared_files) as storage_bytes
+        """
+        cursor.execute(query)
+        stats = cursor.fetchone()
         return stats
+    except Error as e:
+        print(f"Admin Stats Error: {e}")
+        return None
     finally:
-        conn.close()
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
 
 
 def get_dynamic_table_data(table_name: str):
@@ -1201,47 +1182,30 @@ def get_dynamic_table_data(table_name: str):
         print(f"Dynamic Table Error ({table_name}): {e}")
         return []
     finally:
-        conn.close()
+        if conn and conn.is_connected():
+            cursor.close()
+            conn.close()
 
 
-def get_system_health_stats():
+def force_room_flush():
     """
-    ADMIN VIEW: efficient single-query aggregation of system health.
-    Counts Users by Role, Active Sections, Online Sessions, and Storage usage.
+    ADMIN ACTION: Deletes all records from the active_connections table.
+    Returns the number of rows deleted.
     """
     conn = get_db_connection()
     if not conn:
-        return None
+        raise Exception("Database connection failed")
 
-    stats = {}
     try:
-        cursor = conn.cursor(dictionary=True)
-
-        # 1. User & Session Counts
-        query_counts = """
-            SELECT
-                (SELECT COUNT(*) FROM users WHERE role='student') as count_students,
-                (SELECT COUNT(*) FROM users WHERE role='instructor') as count_instructors,
-                (SELECT COUNT(*) FROM users WHERE role='admin') as count_admins,
-                (SELECT COUNT(*) FROM sections) as active_sections,
-                (SELECT COUNT(*) FROM active_connections WHERE is_active=1) as online_sessions,
-                (SELECT COUNT(*) FROM devices) as total_devices
-        """
-        cursor.execute(query_counts)
-        stats = cursor.fetchone()
-
-        # 2. Storage Usage (Sum of bytes)
-        cursor.execute("SELECT SUM(file_size) as total_bytes FROM shared_files")
-        result_storage = cursor.fetchone()
-        stats["storage_bytes"] = (
-            result_storage["total_bytes"] if result_storage["total_bytes"] else 0
-        )
-
-        return stats
-
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM active_connections")
+        cleared_count = cursor.rowcount
+        conn.commit()
+        return cleared_count
     except Error as e:
-        print(f"Admin Stats Error: {e}")
-        return None
+        conn.rollback()
+        print(f"Force Flush Error: {e}")
+        raise e  # Re-raise the exception to be handled by the API endpoint
     finally:
         if conn and conn.is_connected():
             cursor.close()

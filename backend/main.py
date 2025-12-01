@@ -34,6 +34,7 @@ from schemas import (
     SectionListResponse,
     LayoutTableUpdate,
     DeviceUplinkRequest,
+    SystemHealthStats,
 )
 
 
@@ -675,7 +676,7 @@ async def device_uplink(payload: DeviceUplinkRequest):
     return {"status": "success", "message": "Device uplink received", "data": data}
 
 
-@app.get("/api/admin/stats")
+@app.get("/api/admin/stats", response_model=SystemHealthStats)
 def get_admin_dashboard_stats():
     """
     Returns system-wide metrics for the Admin Dashboard.
@@ -713,6 +714,24 @@ def get_admin_table_data(table_name: str):
         return []
 
     return data
+
+
+# --- ADMIN ACTION ENDPOINTS ---
+@app.post("/api/admin/actions/flush_room")
+def force_flush_lab_room():
+    """
+    ADMIN ACTION: Immediately clears all entries from the active_connections table.
+    This is an emergency override to reset the lab state.
+    """
+    try:
+        # This function needs to be created in database.py
+        cleared_count = database.force_room_flush()
+        return {
+            "status": "success",
+            "message": f"Successfully flushed the lab. {cleared_count} active connections cleared.",
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # Root endpoint

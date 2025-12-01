@@ -5,7 +5,7 @@ import gwLogo from '../assets/gw_white.png';
 import '../homepage.css'; // Required for color variables if not imported globally in App.tsx
 import './Sidebar.css';   // New dedicated styles
 
-export const Sidebar = () => {
+export const InstructorSidebar = () => {
     const { user, logout } = useAuth(); // Grab user details from Context
     const navigate = useNavigate();
     const location = useLocation();
@@ -104,12 +104,12 @@ export const Sidebar = () => {
             </div>
 
             <ul className="nav-links">
-                {/* ADMIN EXCLUSIVE LINK */}
+                {/* CONDITIONAL: Show return link only for admins */}
                 {user?.user_type === 'admin' && (
-                    <li>
-                        <NavLink to="/admin-dashboard" className={getNavLinkClass} title="Admin Dashboard">
-                            <i className="fa-solid fa-gauge-high"></i>
-                            {!isCollapsed && <span>System Admin</span>}
+                    <li className="admin-return-link">
+                        <NavLink to="/admin-dashboard" className="nav-link" title="Back to Admin Dashboard">
+                            <i className="fa-solid fa-shield-halved"></i>
+                            {!isCollapsed && <span>Back to Admin</span>}
                         </NavLink>
                     </li>
                 )}

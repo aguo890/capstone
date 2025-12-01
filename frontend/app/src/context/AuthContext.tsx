@@ -62,7 +62,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             localStorage.setItem('jega_user', JSON.stringify(authenticatedUser));
 
             // *** CRITICAL FIX: The redirect logic is corrected here ***
-            if (authenticatedUser.user_type === 'instructor' || authenticatedUser.user_type === 'admin') {
+            if (authenticatedUser.user_type === 'admin') {
+                navigate('/admin-dashboard');
+            } else if (authenticatedUser.user_type === 'instructor') {
                 // Instructors should go to their default dashboard, not the login page.
                 navigate('/course-sections');
             } else {

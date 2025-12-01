@@ -49,3 +49,14 @@ class DeviceUplinkRequest(BaseModel):
     student_gwid: str = Field(..., example="G12345678")
     device: str = Field(..., example="MacBook Pro")
     login_time: datetime = Field(..., example="2025-11-26T14:32:00")
+
+
+# --- Admin Dashboard Models ---
+class SystemHealthStats(BaseModel):
+    count_students: int
+    online_sessions: int
+    total_devices: int
+    active_sections: int
+    storage_bytes: int
+    count_instructors: int
+    count_admins: int

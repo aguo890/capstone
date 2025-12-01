@@ -73,7 +73,13 @@ export const LoginPage = () => {
                 const userObj = storedUser ? JSON.parse(storedUser) : null;
 
                 if (userObj) {
-                    const prefix = userObj.user_type === 'instructor' ? 'Instructor:' : 'Student:';
+                    let prefix = 'Student:'; // Default
+                    if (userObj.user_type === 'instructor') {
+                        prefix = 'Instructor:';
+                    } else if (userObj.user_type === 'admin') {
+                        prefix = 'Admin:';
+                    }
+
                     const fullName = `${prefix} ${userObj.first_name} ${userObj.last_name}`;
                     localStorage.setItem('userName', fullName);
                 }

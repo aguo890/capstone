@@ -9,6 +9,10 @@ export const AdminDashboard: React.FC = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
+    // Admin Actions State
+    const [actionStatus, setActionStatus] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+    const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
+
     // Data Explorer State
     const [viewMode, setViewMode] = useState<'stats' | 'data'>('stats');
     const [selectedTable, setSelectedTable] = useState<string>('users');
@@ -24,20 +28,43 @@ export const AdminDashboard: React.FC = () => {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     };
 
-    useEffect(() => {
-        const fetchStats = async () => {
-            try {
-                const response = await axios.get('http://localhost:8000/api/admin/stats');
-                setStats(response.data);
-                setError(null);
-            } catch (err) {
-                console.error("Admin Stats Error:", err);
-                setError("Failed to load system analytics.");
-            } finally {
-                setLoading(false);
-            }
-        };
+    const fetchStats = async () => {
+        // Now a reusable function
+        try {
+            const response = await axios.get('http://localhost:8000/api/admin/stats');
+            setStats(response.data);
+            setError(null);
+        } catch (err) {
+            console.error("Admin Stats Error:", err);
+            setError("Failed to load system analytics.");
+        } finally {
+            setLoading(false);
+        }
+    };
 
+    const handleForceFlush = async () => {
+        // Use a window.confirm to prevent accidental clicks on a destructive action
+        if (!window.confirm("Are you sure you want to clear ALL active lab sessions? This will immediately log out every user.")) {
+            return;
+        }
+
+        setIsActionLoading(true);
+        setActionStatus(null);
+        try {
+            const response = await axios.post('http://localhost:8000/api/admin/actions/flush_room');
+            setActionStatus({ message: response.data.message, type: 'success' });
+            // On success, refresh the stats to show the updated numbers
+            await fetchStats();
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || "An unexpected error occurred.";
+            setActionStatus({ message: errorMessage, type: 'error' });
+            console.error("Force Flush Error:", err);
+        } finally {
+            setIsActionLoading(false);
+        }
+    };
+
+    useEffect(() => {
         fetchStats();
     }, []);
 
@@ -136,6 +163,31 @@ export const AdminDashboard: React.FC = () => {
                             </div>
                             <div className="role-pill">
                                 System Admins <b>{stats?.count_admins}</b>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Section 3: Administrative Actions */}
+                    <div className="admin-section-container">
+                        <h2 className="admin-section-title">Administrative Actions</h2>
+                        <div className="action-card">
+                            <div className="action-info">
+                                <h3>Force Room Flush</h3>
+                                <p>Immediately clears all active sessions from the lab. Use this action if the simulation state appears stuck or unresponsive. This will log out all currently active users.</p>
+                            </div>
+                            <div className="action-controls">
+                                <button
+                                    className="action-btn-danger"
+                                    onClick={handleForceFlush}
+                                    disabled={isActionLoading}
+                                >
+                                    {isActionLoading ? 'Flushing...' : 'Flush Active Sessions'}
+                                </button>
+                                {actionStatus && (
+                                    <span className={`action-status ${actionStatus.type}`}>
+                                        {actionStatus.message}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     </div>

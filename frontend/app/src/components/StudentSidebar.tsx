@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext'; // Import the Auth hook
 import gwLogo from '../assets/gw_white.png';
 import '../homepage.css'; // Required for color variables if not imported globally in App.tsx
 import './Sidebar.css';   // New dedicated styles
 
 export const StudentSidebar = () => {
-    const navigate = useNavigate();
+    const { user, logout } = useAuth(); // Get user and logout function from context
 
     // 1. ADD: Collapsed State
     const [isCollapsed, setIsCollapsed] = useState(false);
@@ -24,9 +25,7 @@ export const StudentSidebar = () => {
 
     // Logic to handle logout
     const handleSignOut = () => {
-        localStorage.clear();
-        sessionStorage.clear();
-        navigate('/');
+        logout(); // Use the central logout function
     };
 
     const getNavLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -60,6 +59,16 @@ export const StudentSidebar = () => {
             </div>
 
             <ul className="nav-links">
+                {/* CONDITIONAL: Show return link only for admins */}
+                {user?.user_type === 'admin' && (
+                    <li className="admin-return-link">
+                        <NavLink to="/admin-dashboard" className="nav-link" title="Back to Admin Dashboard">
+                            <i className="fa-solid fa-shield-halved"></i>
+                            {!isCollapsed && <span>Back to Admin</span>}
+                        </NavLink>
+                    </li>
+                )}
+
                 {/* Main Dashboard Link */}
                 <li>
                     <NavLink to="/student/dashboard" className={getNavLinkClass} title="Dashboard">
