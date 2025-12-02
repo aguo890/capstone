@@ -19,17 +19,25 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from collections import defaultdict, Counter
 from typing import Dict, List, Tuple, Iterable, Optional
+from pathlib import Path
 import math
 import re
 import requests
 # Planning on using later (if time allows)
 import time
+# Useful for debugging
+from pprint import pprint
 
 # URL for backend endpoint to push alerts to
 BACKEND_URL = "http://localhost:8004/alerts/push"
 
 # Turn on to enable debug information in console
 DEBUG = True
+# Turn on to use student log file sin HISTORY_DIR
+USE_LOGS = True
+
+# Debug student bash history for testing
+HISTORY_DIR = HISTORY_DIR = Path.home() / "bash_history_data"
 
 # Phase 1 - Data Collection -----------------------------------------------------
 
@@ -124,7 +132,7 @@ class MarkovModel:
             self.trans[a][b] += 1
             self.counts[a] += 1
 
-    # Compute probabilities and apply laplace additive smoothing:
+    # Compute probabilities and apply   additive smoothing:
     #  P(xi | y) = (count(xi,y) + α) / (count(y) + α*N)
     # Truncate to 2 decimals (not round).
     def refresh_probabilities(self) -> None:
@@ -582,75 +590,92 @@ def run_with_debug(self, raw_logs):
 DetectionPipeline.run = run_with_debug
 
 
+## Testing with real student logs:
+
+# Treat each txt file as one student with a single command sequence
+def load_logs_as_students(history_dir: Path = HISTORY_DIR,) -> dict[str, list[str]]:
+    logs: dict[str, list[str]] = {}
+
+    for file in sorted(history_dir.glob("student_home_*.tar.txt")):
+        with file.open("r", encoding="utf-8", errors="ignore") as f:
+            cmds = [line.strip() for line in f if line.strip()]
+        # Use file name for student name
+        sid = file.stem 
+        logs[sid] = cmds
+
+    return logs
 
 # Example Usage (Mocked Data)
-
 if __name__ == "__main__":
     # Baseline for a C-lab: gcc → ./a.out → exit
     baseline = [("gcc", "./a.out"), ("./a.out", "exit")]
 
     pipe = DetectionPipeline(baseline)
 
-    # CHAT-GPT GENERATED LOGS FOR BASIC TESTING
-    raw_logs = {
-        # 5 normal / good students (similar ordering, small variations)
-        "alice": [
-            "ls",
-            "vim main.c",
-            "gcc main.c",
-            "./run",          # tokenizes to ./exec by your tokenizer rule
-            "exit"
-        ],
-        "bob": [
-            "ls",
-            "vim helper.c",
-            "gcc helper.c",
-            "./helper",       # -> ./exec
-            "exit"
-        ],
-        "carol": [
-            "ls",
-            "gcc lab.c",
-            "make",
-            "./a.out",        # -> ./exec (you can normalize to ./exec)
-            "exit"
-        ],
-        "dave": [
-            "ls",
-            "nano main.c",
-            "gcc main.c",
-            "./program",      # -> ./exec
-            "exit"
-        ],
-        "eve": [
-            "ls",
-            "vim main.c",
-            "gcc main.c",
-            "make",
-            "./a.out",        # -> ./exec
-            "exit"
-        ],
+    if USE_LOGS:
+        raw_logs = load_logs_as_students()
+    else:
+        # CHAT-GPT GENERATED LOGS FOR BASIC TESTING
+        raw_logs = {
+            # 5 normal / good students (similar ordering, small variations)
+            "alice": [
+                "ls",
+                "vim main.c",
+                "gcc main.c",
+                "./run",          # tokenizes to ./exec by your tokenizer rule
+                "exit"
+            ],
+            "bob": [
+                "ls",
+                "vim helper.c",
+                "gcc helper.c",
+                "./helper",       # -> ./exec
+                "exit"
+            ],
+            "carol": [
+                "ls",
+                "gcc lab.c",
+                "make",
+                "./a.out",        # -> ./exec (you can normalize to ./exec)
+                "exit"
+            ],
+            "dave": [
+                "ls",
+                "nano main.c",
+                "gcc main.c",
+                "./program",      # -> ./exec
+                "exit"
+            ],
+            "eve": [
+                "ls",
+                "vim main.c",
+                "gcc main.c",
+                "make",
+                "./a.out",        # -> ./exec
+                "exit"
+            ],
 
-        # 1 good-but-weird: does unusual-but-innocent steps (sudo make install)
-        "frank": [
-            "ls",
-            "vim main.c",
-            "gcc main.c",
-            "sudo make install",   # odd for a student lab, but not cheating
-            "./a.out",             # -> ./exec
-            "exit"
-        ],
+            # 1 good-but-weird: does unusual-but-innocent steps (sudo make install)
+            "frank": [
+                "ls",
+                "vim main.c",
+                "gcc main.c",
+                "sudo make install",   # odd for a student lab, but not cheating
+                "./a.out",             # -> ./exec
+                "exit"
+            ],
 
-        # 1 bad / cheating: downloads a script then runs it
-        "mallory": [
-            "ls",
-            "curl http://example.com/solution.sh",  # network fetch
-            "chmod +x solution.sh",                 # privileged file change (in map)
-            "./solution.sh",                        # -> ./exec
-            "exit"
-        ],
-    }
+            # 1 bad / cheating: downloads a script then runs it
+            "mallory": [
+                "ls",
+                "curl http://example.com/solution.sh",  # network fetch
+                "chmod +x solution.sh",                 # privileged file change (in map)
+                "./solution.sh",                        # -> ./exec
+                "exit"
+            ],
+        }
 
     results = pipe.run(raw_logs)
     print("\nFinal Results:")
-    print(results)
+    
+    pprint(results["scores"])
