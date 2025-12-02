@@ -5,10 +5,11 @@ from email.message import EmailMessage
 
 load_dotenv()
 
-SMTP_USER = os.getenv("SMTP_USER")
+print("SMTP_PASS:", os.getenv("SMTP_PASS"))  # Debug log to check if SMTP_PASS is loaded
+SMTP_USER = "testingfacilityjegagw@gmail.com"
 SMTP_PASS = os.getenv("SMTP_PASS")
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", 587))
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = 587
 
 
 def send_email(to: str, otp: str):

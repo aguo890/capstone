@@ -21,6 +21,7 @@ services:
       - "${EXT_PORT_BACK:-8000}:8000"
     environment:
       - SQL_PASS=${CON_SQL_PASS}
+      - SMTP_PASS=${SMTP_PASS}
 
   redis:
     image: redis:7.2-alpine
