@@ -6,7 +6,7 @@ import time
 # --- CONFIGURATION ---
 API_URL = "http://127.0.0.1:8000"
 INSTRUCTOR_LOGIN = {"email": "prof@gwu.edu", "password": "hardtoguesspassword"}
-ADMIN_LOGIN = {"email": "admin@gwu.edu", "password": "hardtoguesspassword"}
+ADMIN_LOGIN = {"email": "aguo890@gwmail.gwu.edu", "password": "hardtoguesspassword"}
 TA_LOGIN = {"email": "ta@gwu.edu", "password": "hardtoguesspassword"}
 TEST_GWID_FORMAT = "G"  # We expect GWIDs to start with 'G'
 

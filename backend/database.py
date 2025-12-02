@@ -4,17 +4,21 @@ from mysql.connector import Error
 from fastapi import HTTPException
 from datetime import datetime
 import os
+from dotenv import load_dotenv  # Import load_dotenv
 import mimetypes
 from typing import Set, Optional
 import random  # <--- Make sure to add this at the top of the file
 import security  # <-- IMPORT THE NEW MODULE
 
+# Load environment variables from .env file
+load_dotenv()
+
 # --- Environment Configuration ---
 DB_CONFIG = {
-    "host": os.getenv("SQL_HOST", "localhost"),
-    "user": os.getenv("SQL_USER", "root"),
-    "password": os.getenv("SQL_PASS", ""),
-    "database": os.getenv("SQL_DB", "testing_facility_database"),
+    "host": os.getenv("DB_HOST", "localhost"),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "testing_facility_database"),
     "autocommit": False,
 }
 
@@ -193,35 +197,51 @@ def initialize_database():
             cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
 
             # --- 2. SEED DATA ---
-            cursor.execute("SELECT COUNT(*) FROM users")
+
+            # --- FIX: Ensure Critical Admins Exist BEFORE Sections (FK Constraint 1452) ---
+            # 1. Gustavo (Admin)
+            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G49871837'")
             if cursor.fetchone()[0] == 0:
-                print("Seeding Physical Lab Data...")
-                # --- PHASE 11 PATCH: Ensure Admin Exists ---
-            cursor.execute("SELECT COUNT(*) FROM users WHERE role='admin'")
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Missing Admin Account (Phase 11)...")
+                print("Seeding Admin Account (Gustavo)...")
                 cursor.execute(
                     "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
                     (
-                        "G99999999",
-                        "admin@gwu.edu",
+                        "G49871837",
+                        "londonogustavo@gwmail.gwu.edu",
                         security.hash_password("hardtoguesspassword"),
-                        "System",
-                        "Admin",
+                        "Gustavo",
+                        "Londono",
                         "admin",
                     ),
                 )
-                conn.commit()
 
-            # --- PHASE 11.1 PATCH: Ensure Admin Has a Sandbox Class ---
+            # 2. Aaron (Developer - Required for Sandbox Section)
+            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G33870729'")
+            if cursor.fetchone()[0] == 0:
+                print("Seeding Developer Account (Aaron)...")
+                cursor.execute(
+                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (
+                        "G33870729",
+                        "aguo890@gwmail.gwu.edu",
+                        security.hash_password("hardtoguesspassword"),
+                        "Aaron",
+                        "Guo",
+                        "admin",
+                    ),
+                )
+            conn.commit()
+
+            # --- PHASE 11.1: Admin Sandbox Section ---
+            # Now safe to run because G33870729 is guaranteed to exist
             cursor.execute(
-                "SELECT COUNT(*) FROM sections WHERE instructor_id = 'G99999999'"
+                "SELECT COUNT(*) FROM sections WHERE instructor_id = 'G33870729'"
             )
             if cursor.fetchone()[0] == 0:
                 print("Seeding Admin Sandbox Section...")
                 cursor.execute(
                     "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                    ("System Diagnostics", "ADMIN-001", "G99999999"),
+                    ("System Diagnostics", "ADMIN-001", "G33870729"),
                 )
                 conn.commit()
 
@@ -332,19 +352,55 @@ def initialize_database():
                         enroll_pairs,
                     )
 
-            # --- PHASE 11 PATCH: Ensure Admin Exists ---
-            # This runs even if the DB is already seeded with students.
-            cursor.execute("SELECT COUNT(*) FROM users WHERE role='admin'")
+            # --- DEVELOPER ACCOUNT INJECTION ---
+            cursor.execute(
+                "SELECT COUNT(*) FROM users WHERE email='aguo890@gwmail.gwu.edu'"
+            )
             if cursor.fetchone()[0] == 0:
-                print("Seeding Missing Admin Account (Phase 11)...")
+                print("Seeding Developer Account (aguo890)...")
                 cursor.execute(
                     "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
                     (
-                        "G99999999",
-                        "londonogustavo@gwmail.gwu.edu",
-                        "hardtoguesspassword",
-                        "System",
-                        "Admin",
+                        "G33870729",
+                        "aguo890@gwmail.gwu.edu",
+                        security.hash_password("hardtoguesspassword"),
+                        "Aaron",
+                        "Guo",
+                        "admin",
+                    ),
+                )
+                conn.commit()
+
+            # --- ADDITIONAL ADMIN INJECTIONS (Evelina & Joe) ---
+            # 1. Evelina Naumovich
+            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G28681910'")
+            if cursor.fetchone()[0] == 0:
+                print("Seeding Admin Account (enaumovich)...")
+                cursor.execute(
+                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (
+                        "G28681910",
+                        "enaumovich@gwmail.gwu.edu",
+                        security.hash_password("hardtoguesspassword"),
+                        "Evelina",
+                        "Naumovich",
+                        "admin",
+                    ),
+                )
+                conn.commit()
+
+            # 2. Joe Staller
+            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G26778511'")
+            if cursor.fetchone()[0] == 0:
+                print("Seeding Admin Account (joe.staller)...")
+                cursor.execute(
+                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
+                    (
+                        "G26778511",
+                        "joe.staller@gwmail.gwu.edu",
+                        security.hash_password("hardtoguesspassword"),
+                        "Joe",
+                        "Staller",
                         "admin",
                     ),
                 )

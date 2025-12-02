@@ -82,6 +82,8 @@
     color: var(--text-secondary);
     font-size: 0.9rem;
     white-space: nowrap;
+    vertical-align: middle;
+    /* Ensures text and buttons share the same center line */
 }
 
 .user-table tbody tr:hover {
@@ -125,6 +127,8 @@
 .actions-cell {
     display: flex;
     gap: 0.75rem;
+    align-items: center;
+    /* Vertically centers the buttons inside the wrapper */
 }
 
 .action-btn {
