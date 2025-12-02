@@ -341,7 +341,7 @@ def initialize_database():
                     "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
                     (
                         "G99999999",
-                        "admin@gwu.edu",
+                        "londonogustavo@gwmail.gwu.edu",
                         "hardtoguesspassword",
                         "System",
                         "Admin",

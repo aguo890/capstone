@@ -89,3 +89,8 @@ class SystemHealthStats(BaseModel):
     count_instructors: int
     count_admins: int
     count_tas: int
+
+# --- OTP Models --- #
+class OTPPayload(BaseModel):
+    email: str
+    otp: str
