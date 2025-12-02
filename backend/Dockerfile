@@ -20,6 +20,9 @@ COPY main.py .
 COPY database.py .
 COPY schemas.py .
 COPY backend_health_check.py .
-
+COPY security.py .
+COPY email_service.py .
+COPY otp_service.py .
+COPY redis_client.py .
 # Start FastAPI
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--reload"]

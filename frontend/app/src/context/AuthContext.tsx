@@ -53,7 +53,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const login = async (email: string, password: string) => {
         // This is the core logic, now centralized.
-        const response = await axios.post(`${API_BASE_URL}/api/login`, {
+        const response = await axios.post(`${API_BASE_URL}/api/finalize-login`, {
             email,
             password,
         });

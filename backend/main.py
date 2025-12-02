@@ -28,7 +28,7 @@ from contextlib import asynccontextmanager
 from pydantic import BaseModel
 import database
 from typing import Optional, List
-import security  # <-- IMPORT THE NEW MODULE
+import security
 from schemas import (
     LogInRequest,
     EnrollRequest,
@@ -37,9 +37,12 @@ from schemas import (
     DeviceUplinkRequest,
     SystemHealthStats,
     User,
-    UserCreate,  # <-- NEW
-    UserUpdate,  # <-- NEW
+    UserCreate,
+    UserUpdate,
+    OTPPayload,
 )
+from otp_service import generate_otp, store_otp, verify_otp
+from email_service import send_email
 
 
 # --- LOCALLY DEFINED MODELS ---
@@ -137,6 +140,31 @@ def login(request: LogInRequest, db=Depends(database.get_db)):
     if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
+    # --- OTP Generation and Emailing ---
+    otp = generate_otp()
+    store_otp(request.email, otp)   
+    send_email(request.email, otp)
+
+    return {"status": "ok", "message": "credentials verified"}
+
+@app.post("/api/verify-otp")
+async def verify(payload: OTPPayload):
+    if verify_otp(payload.email, payload.otp):
+        return {"message": "Login success"}
+    raise HTTPException(status_code=401, detail="Invalid or expired code")
+
+@app.post("/api/finalize-login")
+async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
+
+    # Step 1: Fetch the user by email. The same 'db' session is used for all
+    # database operations within this single request.
+    user = database.get_user_for_auth(db, request.email)
+
+    # Step 2: Verify the password.
+    # If no user is found OR the password hash doesn't match, it's a failure.
+    if not user or not security.verify_password(request.password, user["password"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
     # Check for TA privileges using the same 'db' session.
     is_ta = database.check_if_user_is_ta(db, user["id"])
 
@@ -177,6 +205,7 @@ def login(request: LogInRequest, db=Depends(database.get_db)):
     print(
         f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']} (TA: {is_ta})."
     )
+
     return user_data_to_return
 
 

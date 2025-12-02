@@ -23,10 +23,15 @@ run-backend:
 	@echo "Running backend" && \
 	docker-compose -p ${USER} up backend
 
+.PHONY: run-redis
+run-redis:
+	@echo "Running redis" && \
+	docker-compose -p ${USER} up redis
+
 .PHONY: run
 run:
 	@echo "Running app" && \
-	docker-compose -p ${USER} up -d backend frontend
+	docker-compose -p ${USER} up -d backend frontend redis
 
 .PHONY: stop
 stop:

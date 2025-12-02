@@ -1,6 +1,15 @@
-./__pycache__
-./__pycache__/*
-./backend/__pycache__
-./env
-./backend/instructor_files/*
-./backend/student_submissions/*
+# Global env ignore
+.env
+
+# Backend env ignore
+backend/.env
+
+# Caches & Venvs
+__pycache__/
+backend/__pycache__/
+venv/
+backend/.venv/
+
+# Uploaded files
+backend/instructor_files/*
+backend/student_submissions/*

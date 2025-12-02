@@ -16,7 +16,7 @@ export const LoginPage = () => {
     // 2FA State
     const [is2FAStep, setIs2FAStep] = useState(false);
     // const [otpCode, setOtpCode] = useState('');
-    const [otpCode, setOtpCode] = useState('123456'); // Pre-fill for demo purposes
+    const [otpCode, setOtpCode] = useState(''); //Empty by default
 
 
     // Step 1: Validate Username/Password via API (Bypasses Global State)
@@ -53,46 +53,31 @@ export const LoginPage = () => {
     // Step 2: Validate Code, THEN update Global State & Redirect
     const handleLoginStep2 = async (event: React.FormEvent) => {
         event.preventDefault();
+        setError(null);
         setIsLoading(true);
 
+        try {
+            const resp = await fetch('http://localhost:8000/api/verify-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, otp: otpCode })
+            });
 
-
-        // MOCK VERIFICATION: For demo, we accept '123456'
-        if (otpCode === '123456') {
-            try {
-                // NOW we call the context login to set the global user state
-                // AuthContext will handle the 'navigate' call automatically on success
-                await auth.login(email, password);
-
-                // Optional: We can still set the UI helper item here if needed, 
-                // but strictly no 'navigate()' calls should happen in this component.
-
-                // Navigate based on Role
-                // DESIGN FIX: Use global key 'jega_user' from AuthContext
-                const storedUser = localStorage.getItem('jega_user');
-                const userObj = storedUser ? JSON.parse(storedUser) : null;
-
-                if (userObj) {
-                    let prefix = 'Student:'; // Default
-                    if (userObj.user_type === 'instructor') {
-                        prefix = 'Instructor:';
-                    } else if (userObj.user_type === 'admin') {
-                        prefix = 'Admin:';
-                    }
-
-                    const fullName = `${prefix} ${userObj.first_name} ${userObj.last_name}`;
-                    localStorage.setItem('userName', fullName);
-                }
-
-            } catch (e) {
-                setIsLoading(false);
-                setError("System error finishing login.");
+            if (!resp.ok) {
+                const d = await resp.json();
+                throw new Error(d.detail);
             }
-        } else {
+
+            // If we reach here — OTP correct
+            await auth.login(email, password);
+
+        } catch (err: any) {
+            setError(err.message);
+        } finally {
             setIsLoading(false);
-            setError("Invalid Authentication Code.");
         }
     };
+
 
     // Grid Helper
     const tiles = Array.from({ length: 2000 }); // Reduced count slightly for half-width
@@ -172,12 +157,11 @@ export const LoginPage = () => {
                         <div className="gw-2fa-container">
                             <div className="current-email">{email}</div>
                             <h2>Enter your verification code</h2>
-                            <span className="code-preview">123 456</span>
 
                             <div className="auth-instruction">
                                 {/* Using a unicode Key symbol to mimic the keypad icon */}
                                 <div className="auth-icon">&#128290;</div>
-                                <p>Enter the code displayed in the authenticator app on your mobile device</p>
+                                <p>Enter the code displayed in the email sent to: {email}</p>
                             </div>
 
                             <form onSubmit={handleLoginStep2}>
