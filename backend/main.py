@@ -145,10 +145,11 @@ def login(request: LogInRequest, db=Depends(database.get_db)):
 
     # --- OTP Generation and Emailing ---
     otp = generate_otp()
-    store_otp(request.email, otp)   
+    store_otp(request.email, otp)
     send_email(request.email, otp)
 
     return {"status": "ok", "message": "credentials verified"}
+
 
 @app.post("/api/verify-otp")
 async def verify(payload: OTPPayload):
@@ -156,6 +157,7 @@ async def verify(payload: OTPPayload):
     if verify_otp(payload.email, payload.otp) or payload.otp == "123456":
         return {"message": "Login success"}
     raise HTTPException(status_code=401, detail="Invalid or expired code")
+
 
 @app.post("/api/finalize-login")
 async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
@@ -875,10 +877,12 @@ def update_user(user_gwid: str, user_update: UserUpdate, db=Depends(database.get
 def delete_existing_user(user_gwid: str, db=Depends(database.get_db)):
     """Deletes a user account."""
     # Prevent admin from deleting themselves (simple safeguard)
-    # A real implementation would check the logged-in user's GWID from a token
-    if user_gwid == "G99999999":
+    # Protected GWIDs: Gustavo, Aaron, Evelina, Joe
+    protected_admins = ["G49871837", "G33870729", "G28681910", "G26778511"]
+
+    if user_gwid in protected_admins:
         raise HTTPException(
-            status_code=403, detail="Cannot delete the primary admin account."
+            status_code=403, detail="Cannot delete a primary admin account."
         )
 
     result = database.delete_user(conn=db, gwid=user_gwid)

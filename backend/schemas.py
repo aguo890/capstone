@@ -78,7 +78,7 @@ class User(UserBase):
     gwid: str  # Renamed from 'id' for consistency with frontend
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
 # --- Admin Dashboard Models ---
@@ -91,6 +91,7 @@ class SystemHealthStats(BaseModel):
     count_instructors: int
     count_admins: int
     count_tas: int
+
 
 # --- OTP Models --- #
 class OTPPayload(BaseModel):

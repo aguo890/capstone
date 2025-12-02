@@ -173,14 +173,16 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                                         {user.user_type}
                                     </span>
                                 </td>
-                                <td className="actions-cell">
-                                    <button className="action-btn edit" onClick={() => handleOpenEditModal(user)}>Edit</button>
-                                    <button
-                                        className="action-btn delete"
-                                        onClick={() => onDeleteUser(user.gwid)}
-                                    >
-                                        Delete
-                                    </button>
+                                <td>
+                                    <div className="actions-cell">
+                                        <button className="action-btn edit" onClick={() => handleOpenEditModal(user)}>Edit</button>
+                                        <button
+                                            className="action-btn delete"
+                                            onClick={() => onDeleteUser(user.gwid)}
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         ))}

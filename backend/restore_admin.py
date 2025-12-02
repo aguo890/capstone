@@ -17,8 +17,8 @@ if conn:
     try:
         # 1. Force Delete existing admin to clear conflicts
         print("Cleaning old admin records...")
-        cursor.execute("DELETE FROM users WHERE email = 'admin@gwu.edu'")
-        cursor.execute("DELETE FROM users WHERE gwid = 'G99999999'")
+        cursor.execute("DELETE FROM users WHERE email = 'aguo890@gwmail.gwu.edu'")
+        cursor.execute("DELETE FROM users WHERE gwid = 'G33870729'")
 
         # 2. Re-insert cleanly
         print("Creating new Admin account...")
@@ -28,8 +28,8 @@ if conn:
             VALUES (%s, %s, %s, %s, %s, %s)
         """,
             (
-                "G99999999",
-                "admin@gwu.edu",
+                "G33870729",
+                "aguo890@gwmail.gwu.edu",
                 "hardtoguesspassword",
                 "System",
                 "Admin",
@@ -39,7 +39,7 @@ if conn:
 
         conn.commit()
         print("SUCCESS: Admin reset.")
-        print("Login: admin@gwu.edu")
+        print("Login: aguo890@gwmail.gwu.edu")
         print("Pass:  hardtoguesspassword")
 
     except Exception as e:
