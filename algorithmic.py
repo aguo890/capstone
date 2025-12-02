@@ -288,9 +288,11 @@ class AnomalyScorer:
 
         return final_score
 
-    def flag(self, s_index: float) -> str:
-        if s_index >= self.red_threshold:
-            return "RED"
+    def flag(self, s_index: float, num_transitions: int) -> str:
+        # Short command sequences (<5) cannot be red
+        if num_transitions >= 5:
+            if s_index >= self.red_threshold:
+                return "RED"
         if s_index >= self.yellow_threshold:
             return "YELLOW"
         return "OK"
@@ -339,8 +341,8 @@ def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, L
 class PipelineConfig:
     window_n: Optional[int] = 200
     alpha: float = 1.0
-    yellow_threshold: float = 0.65
-    red_threshold: float = 1.00
+    yellow_threshold: float = 1.00
+    red_threshold: float = 1.50
 
 class DetectionPipeline:
     # Runs all four anomaly detection phases. Also handles alerts
@@ -453,9 +455,11 @@ class DetectionPipeline:
         out = {}
         for sid, toks in student_tokens.items():
             s = self.scorer.suspicion_index(toks)
+            # Number of transitions = len(tokens) - 1 and cannot be negative
+            num_transitions = max(0, len(toks) - 1)
             out[sid] = {
                 "suspicion_index": round(s, 3),
-                "flag": self.scorer.flag(s),
+                "flag": self.scorer.flag(s, num_transitions),
             }
         return out
 
