@@ -68,26 +68,27 @@ def get_db():
             conn.close()
 
 
-# --- ENDPOINT HELPERS ---
 def initialize_database():
     """
-    PHASE 7 REFACTOR: Adds 'Enrollments' for static rosters.
+    PHASE 12 REFACTOR: ALPHA DEMO CLEAN SLATE
+    - Drops/Recreates Tables.
+    - Seeds ONLY the 4 Admin Accounts.
+    - Seeds the 40 Physical Devices (Empty).
+    - Seeds 1 Developer Sandbox Section (Empty).
+    - NO fake students. NO fake activity.
     """
     conn = get_db_connection()
     if not conn:
         return
 
-    if not conn:
-        return
-
-    print("Initializing Phase 7 (Physical Device + Roster Model)...")
+    print("Initializing Phase 12 (Alpha Demo Clean Slate)...")
     try:
         with conn.cursor() as cursor:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
 
             tables_to_drop = [
                 "layout_tables",
-                "layout_zones",  # <-- Add this
+                "layout_zones",
                 "active_connections",
                 "sections",
                 "users",
@@ -99,10 +100,6 @@ def initialize_database():
                 cursor.execute(f"DROP TABLE IF EXISTS {table}")
 
             # --- 1. RECREATE TABLES ---
-
-            # 1. ZONES REMOVED (Use direct coordinates instead)
-
-            # 2. TABLES with Coordinate System
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS layout_tables (
@@ -147,7 +144,6 @@ def initialize_database():
             """
             )
 
-            # RE-ADDED MISSING TABLE
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS devices (
@@ -170,6 +166,7 @@ def initialize_database():
                 )
             """
             )
+
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS active_connections (
@@ -185,7 +182,7 @@ def initialize_database():
                 )
             """
             )
-            # REFACTOR: Explicitly track Original Name vs System UUID Name
+
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS shared_files (
@@ -388,79 +385,27 @@ def initialize_database():
                 )
                 conn.commit()
 
-            # --- ADDITIONAL ADMIN INJECTIONS (Evelina & Joe) ---
-            # 1. Evelina Naumovich
-            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G28681910'")
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Admin Account (enaumovich)...")
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G28681910",
-                        "enaumovich@gwmail.gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Evelina",
-                        "Naumovich",
-                        "admin",
-                    ),
-                )
-                conn.commit()
+            # --- 3. SEED DEVICES (Required for Hardware) ---
+            print("Seeding 40 Physical Devices...")
+            device_list = [
+                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
+            ]
+            cursor.executemany(
+                "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
+                device_list,
+            )
+            conn.commit()
 
-            # 2. Joe Staller
-            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G26778511'")
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Admin Account (joe.staller)...")
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G26778511",
-                        "joe.staller@gwmail.gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Joe",
-                        "Staller",
-                        "admin",
-                    ),
-                )
-                conn.commit()
+            # --- 4. SEED DEVELOPER SANDBOX (Empty) ---
+            # Creates ONE empty section for Aaron so he can test "Import Roster"
+            print("Seeding Developer Sandbox Section (Empty)...")
+            cursor.execute(
+                "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
+                ("Alpha Diagnostics", "SANDBOX-001", "G33870729"),
+            )
+            conn.commit()
 
-            # --- NEW: Independent Device Seeder (Fix for partial data state) ---
-            cursor.execute("SELECT COUNT(*) FROM devices")
-
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Missing Devices...")
-                device_list = [
-                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
-                ]
-                cursor.executemany(
-                    "INSERT INTO devices (name, mac_address) VALUES (%s, %s)",
-                    device_list,
-                )
-                conn.commit()
-                print("Devices seeded successfully.")
-
-            # E. Layout Configuration (Seed a default Classroom map)
-            cursor.execute("SELECT COUNT(*) FROM layout_tables")
-
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Floor Plan (Default Layout)...")
-
-                # Default: Empty Layout (Blank Slate) per request
-                layout_data = []
-
-                if layout_data:
-                    cursor.executemany(
-                        "INSERT INTO layout_tables (label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                        layout_data,
-                    )
-
-                # MANUAL ENROLLMENT: Add Grace Hopper as a TA to OS (Section 3)
-                cursor.execute(
-                    "INSERT INTO enrollments (user_id, section_id, role) VALUES (%s, %s, %s)",
-                    (ta_id, 3, "ta"),
-                )
-
-                conn.commit()
-                print("Database Initialized: Rosters Created, Devices Empty.")
+            print("Database Initialized: Clean Slate. Admins Ready. Lab Empty.")
 
     except Error as e:
         print(f"Error initializing database schema: {e}")
@@ -1469,22 +1414,20 @@ def purge_instructor_files(conn):
 
 
 # PASTE THIS ENTIRE NEW FUNCTION INTO database.py
-
-
 def import_roster_data(conn, section_id: int, students_data: list):
     """
-    Efficiently processes a list of student data from a CSV.
-    - Creates new user accounts if they don't exist.
-    - Updates names for existing users based on GWID.
-    - Enrolls all processed students into the specified section.
+    Handles CSV Import logic:
+    1. Upsert User: Create account if new, update name/email if exists.
+    2. Upsert Enrollment: Link to section if not linked.
     """
     created_count = 0
     enrolled_count = 0
 
     try:
         with conn.cursor() as cursor:
-            # 1. Upsert Users (Insert or Update on Duplicate GWID)
-            # This ensures student names are kept up-to-date from the roster.
+            # 1. Upsert Users
+            # We use ON DUPLICATE KEY UPDATE to ensure if the GWID exists,
+            # we just update their contact info (in case they changed names/email).
             user_upsert_query = """
                 INSERT INTO users (gwid, first_name, last_name, email, password, role)
                 VALUES (%s, %s, %s, %s, %s, 'student')
@@ -1495,16 +1438,17 @@ def import_roster_data(conn, section_id: int, students_data: list):
             """
 
             # 2. Enroll Users
+            # INSERT IGNORE ensures we don't crash if they are ALREADY in this section.
             enroll_query = """
                 INSERT IGNORE INTO enrollments (user_id, section_id, role)
                 VALUES (%s, %s, 'student')
             """
 
-            # Default password for new accounts
+            # Default password for new accounts (Students reset via Forgot Password or Admin)
             default_password_hash = security.hash_password("change_me")
 
             for student in students_data:
-                # Upsert user account
+                # A. Handle User Account
                 cursor.execute(
                     user_upsert_query,
                     (
@@ -1515,18 +1459,19 @@ def import_roster_data(conn, section_id: int, students_data: list):
                         default_password_hash,
                     ),
                 )
-                if cursor.rowcount == 1:  # 1 means an INSERT happened
+                # If a NEW row was inserted, rowcount is 1. If updated, it's 2.
+                if cursor.rowcount == 1:
                     created_count += 1
 
-                # Enroll user in the section (INSERT IGNORE prevents duplicates)
+                # B. Handle Enrollment
                 cursor.execute(enroll_query, (student["gwid"], section_id))
-                if cursor.rowcount == 1:
+                if cursor.rowcount > 0:
                     enrolled_count += 1
 
             conn.commit()
             return {
                 "success": True,
-                "message": f"Roster processed. New accounts created: {created_count}. New enrollments: {enrolled_count}.",
+                "message": f"Processed {len(students_data)} rows. Created {created_count} new accounts. Added {enrolled_count} enrollments.",
             }
 
     except Error as e:
