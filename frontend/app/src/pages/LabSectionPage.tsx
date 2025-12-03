@@ -1,10 +1,11 @@
 // frontend/app/src/pages/LabSectionPage.tsx
-// i want to add functionality to the adding course sections, i am pretty sure the best design is not uploading a csv for course sections, i want to upload a csv to make a roster or something.
+
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import './LabSectionPage.css';
+
 interface Section {
     section_id: number;
     course_name: string;
@@ -13,8 +14,9 @@ interface Section {
     student_count: number;
 }
 
+// FIX 1: Strict Interface Match (Backend sends GWID as 'id' which is a string)
 interface Student {
-    id: number; // GWID cast to number usually NaN, prefer string, but careful of other file deps. Left as is for now.
+    id: string;
     first_name: string;
     last_name: string;
     email: string;
@@ -24,6 +26,7 @@ interface SectionResponse {
     instructor_id: string;
     sections: Section[];
 }
+
 export const LabSectionPage = () => {
 
     const { user } = useAuth();
@@ -39,7 +42,6 @@ export const LabSectionPage = () => {
     const [newCourseName, setNewCourseName] = useState("");
     const [newSectionNumber, setNewSectionNumber] = useState("");
     const [createMsg, setCreateMsg] = useState("");
-    // ----------------------------------
 
     // --- Roster Modal State ---
     const [rosterSectionId, setRosterSectionId] = useState<number | null>(null);
@@ -47,7 +49,6 @@ export const LabSectionPage = () => {
     const [rosterLoading, setRosterLoading] = useState(false);
     const [newStudentEmail, setNewStudentEmail] = useState("");
     const [enrollMsg, setEnrollMsg] = useState("");
-    // --------------------------
 
     const [activeId, setActiveId] = useState<number | null>(null);
 
@@ -68,7 +69,7 @@ export const LabSectionPage = () => {
                 const storedId = localStorage.getItem('activeSectionId');
                 if (storedId) setActiveId(parseInt(storedId));
 
-                // FIX: Updated user.user_id to user.id to match the new Strict Auth Schema
+                // Backend Auth check: Ensure we use the correct user ID from context
                 const response = await axios.get<SectionResponse>(
                     `http://localhost:8000/api/sections/${user.id}`
                 );
@@ -166,10 +167,9 @@ export const LabSectionPage = () => {
             });
             setEnrollMsg("Student added!");
             setNewStudentEmail("");
-            // Refresh roster list
-            handleOpenRoster(rosterSectionId);
+            handleOpenRoster(rosterSectionId); // Refresh UI
 
-            // FIX: Immediately update the UI count without reloading the page
+            // Update Student Count immediately
             setSections(prev => prev.map(s =>
                 s.section_id === rosterSectionId
                     ? { ...s, student_count: s.student_count + 1 }
@@ -184,38 +184,49 @@ export const LabSectionPage = () => {
     const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (!e.target.files || e.target.files.length === 0 || !rosterSectionId) return;
         const file = e.target.files[0];
+
         const formData = new FormData();
         formData.append("file", file);
 
         setEnrollMsg("Uploading and processing...");
+
         try {
             const res = await axios.post(`http://localhost:8000/api/sections/${rosterSectionId}/enroll/csv`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' }
             });
+
             setEnrollMsg(res.data.message || "Import complete.");
-            handleOpenRoster(rosterSectionId); // Refresh list
+            handleOpenRoster(rosterSectionId);
+
+            // FIX 2: Clear input so same file can be uploaded again if needed
+            if (csvInputRef.current) {
+                csvInputRef.current.value = '';
+            }
+
+            // Trigger a section refresh to update student counts
+            const secRes = await axios.get<SectionResponse>(`http://localhost:8000/api/sections/${user?.id}`);
+            setSections(secRes.data.sections);
+
         } catch (err: any) {
-            setEnrollMsg(err.response?.data?.detail || "Failed to upload CSV.");
+            console.error("CSV Upload Error:", err);
+            setEnrollMsg(err.response?.data?.detail || "Failed to upload CSV. Check file format.");
+            if (csvInputRef.current) {
+                csvInputRef.current.value = '';
+            }
         }
     };
-    // -----------------------
+
+    // --- Render Logic ---
 
     const activeSectionData = sections.find(s => s.section_id === activeId);
-    // 1. ADDED THIS DEFINITION BACK:
     const availableSections = sections.filter(s => s.section_id !== activeId);
 
     if (loading) return <div className="p-10">Loading your courses...</div>;
-
     if (error) return <div className="p-10 text-red-600">{error}</div>;
 
     return (
         <div className="course-sections-container">
             <div className="content-card">
-
-                {/* <header className="course-sections-header"> */}
-                {/* <h1>Course Sections</h1>
-                <p>Welcome back, {user?.first_name}. Select a section to set as active.</p> */}
-                {/* </header> */}
 
                 {activeSectionData && (
                     <div className="current-section-container">
@@ -377,7 +388,7 @@ export const LabSectionPage = () => {
                                 </div>
 
                                 {enrollMsg && (
-                                    <p className={`roster-message ${enrollMsg.includes('added') ? 'success' : 'error'}`}>
+                                    <p className={`roster-message ${enrollMsg.includes('added') || enrollMsg.includes('Import') ? 'success' : 'error'}`}>
                                         {enrollMsg}
                                     </p>
                                 )}

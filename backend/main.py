@@ -272,6 +272,9 @@ def enroll_student(
     return result
 
 
+# In backend/main.py
+
+
 @app.post("/api/sections/{section_id}/enroll/csv")
 async def enroll_students_csv(
     section_id: int, file: UploadFile = File(...), db=Depends(database.get_db)
@@ -281,47 +284,79 @@ async def enroll_students_csv(
     Creates accounts for new students (password: 'change_me') and enrolls them.
     """
     try:
-        # 1. Read and decode CSV
-        csv_input = csv.DictReader(codecs.iterdecode(file.file, "utf-8"))
+        # 1. Reset file pointer (just in case)
+        await file.seek(0)
 
-        # 2. Extract Data (sanitize headers)
+        # 2. Read and decode CSV using 'utf-8-sig' to automatically handle Excel BOM
+        decoded_file = codecs.iterdecode(file.file, "utf-8-sig")
+        csv_input = csv.DictReader(decoded_file)
+
+        # DEBUG: Print detected headers to console
+        print(f"DEBUG: CSV Headers detected: {csv_input.fieldnames}")
+
+        # 3. Extract Data
         students_to_add = []
+        rows_processed = 0
+
         for row in csv_input:
-            # Handle potentially messy headers (BOMs, spaces) by normalizing keys
+            rows_processed += 1
+            # Normalize keys: strip whitespace and lowercase
             clean_row = {k.strip().lower(): v.strip() for k, v in row.items() if k}
 
-            # Map standard keys
-            gwid = clean_row.get(
-                "gwid", clean_row.get("id", clean_row.get("student_id", ""))
+            # Map standard keys (Robust matching)
+            gwid = (
+                clean_row.get("gwid")
+                or clean_row.get("student_id")
+                or clean_row.get("id")
             )
-            f_name = clean_row.get("first_name", clean_row.get("firstname", ""))
-            l_name = clean_row.get("last_name", clean_row.get("lastname", ""))
-            email = clean_row.get("email", "")
+            f_name = (
+                clean_row.get("first_name")
+                or clean_row.get("firstname")
+                or clean_row.get("fname")
+            )
+            l_name = (
+                clean_row.get("last_name")
+                or clean_row.get("lastname")
+                or clean_row.get("lname")
+            )
+            email = clean_row.get("email") or clean_row.get("email_address")
 
-            # Strict validation: We need Email AND GWID now
+            # Strict validation: We need Email AND GWID
             if email and gwid:
                 students_to_add.append(
                     {
-                        "gwid": gwid.upper(),  # Normalize
+                        "gwid": gwid.upper(),  # Normalize GWID
                         "first_name": f_name or "Unknown",
                         "last_name": l_name or "Unknown",
                         "email": email,
                     }
                 )
+            else:
+                print(
+                    f"DEBUG: Skipping row {rows_processed}: Missing GWID or Email. Data: {clean_row}"
+                )
 
-        # 3. Process in Database
+        # 4. Process in Database
         if not students_to_add:
+            print(f"DEBUG: No valid students found. Processed {rows_processed} rows.")
+            # detailed error for the frontend
             raise HTTPException(
                 status_code=400,
-                detail="CSV file appears empty or missing 'email' or 'gwid' column.",
+                detail=f"CSV parsed successfully but no valid rows found. Detected headers: {csv_input.fieldnames}. Ensure columns 'gwid' and 'email' exist.",
             )
 
+        print(f"DEBUG: Sending {len(students_to_add)} students to database...")
         result = database.import_roster_data(db, section_id, students_to_add)
         return result
 
+    except HTTPException as he:
+        # Re-raise HTTP exceptions so the frontend gets the specific message
+        raise he
     except Exception as e:
-        print(f"CSV Import Error: {e}")
-        raise HTTPException(status_code=500, detail="Failed to process CSV file.")
+        print(f"CSV Import Critical Error: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"Server failed to process file: {str(e)}"
+        )
 
 
 # --- File Sharing API Endpoints ---
