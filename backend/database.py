@@ -20,10 +20,10 @@ load_dotenv()
 
 # --- Environment Configuration ---
 DB_CONFIG = {
-    "host": os.getenv("DB_HOST", "localhost"),
-    "user": os.getenv("DB_USER", "root"),
-    "password": os.getenv("DB_PASSWORD", ""),
-    "database": os.getenv("DB_NAME", "testing_facility_database"),
+    "host": os.getenv("SQL_HOST", "localhost"),
+    "user": os.getenv("SQL_USER", "root"),
+    "password": os.getenv("SQL_PASS", ""),
+    "database": os.getenv("SQL_DB", "testing_facility_database"),
     "autocommit": False,
 }
 
