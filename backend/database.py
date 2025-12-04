@@ -907,21 +907,6 @@ def simulate_bulk_activity(conn, action_type="login_surge", count=5, section_id=
                 )
                 empty_devs = [row["mac_address"] for row in cursor.fetchall()]
 
-                # 3. Find offline students belonging specifically to THIS ROSTER
-                cursor.execute(
-                    """
-                    SELECT u.gwid 
-                    FROM users u
-                    JOIN enrollments e ON u.gwid = e.user_id
-                    WHERE u.role='student' 
-                    AND e.section_id = %s
-                    AND u.gwid NOT IN (SELECT user_id FROM active_connections WHERE is_active = 1)
-                    ORDER BY RAND()
-                    LIMIT %s
-                """,
-                    (section_id, len(empty_devs)),
-                )
-                offline_users = [row["gwid"] for row in cursor.fetchall()]
 
                 # 4. Pair them up INTO the current section
                 pairs = []
@@ -982,6 +967,66 @@ def simulate_bulk_activity(conn, action_type="login_surge", count=5, section_id=
         print(f"Simulate Error: {e}")
         conn.rollback()
         return {"status": "error", "message": str(e)}
+
+def add_active_connection(conn, user_id, device_id):
+    """
+    Adds a new active connection for *only* this user + device.
+    Preserves all original logic:
+    - User must be a student
+    - User must NOT already be active
+    - Section is determined from enrollments
+    """
+    try:
+        cursor = conn.cursor(dictionary=True)
+
+        # 1. Get the student's section IF they are not already active
+        cursor.execute(
+            """
+            SELECT e.section_id
+            FROM enrollments e
+            JOIN users u ON e.user_id = u.gwid
+            WHERE u.role = 'student'
+              AND u.gwid = %s
+              AND u.gwid NOT IN (
+                    SELECT user_id 
+                    FROM active_connections 
+                    WHERE is_active = 1
+              )
+            """,
+            (user_id,),
+        )
+
+        row = cursor.fetchone()
+        if not row:
+            return {
+                "status": "error",
+                "message": f"User {user_id} is already active or not a student."
+            }
+
+        section_id = row["section_id"]
+
+        # 2. Insert the *new* active connection for this device alone
+        cursor.execute(
+            """
+            INSERT INTO active_connections (user_id, section_id, device_id, is_active)
+            VALUES (%s, %s, %s, 1)
+            """,
+            (user_id, section_id, device_id)
+        )
+
+        conn.commit()
+
+        return {
+            "status": "success",
+            "message": f"User {user_id} logged into Section {section_id} on device {device_id}.",
+            "changes": cursor.rowcount
+        }
+
+    except Error as e:
+        conn.rollback()
+        print(f"Error adding active connection: {e}")
+        return {"status": "error", "message": f"Error adding active connection: {e}"}
+
 
 
 def get_lab_layout(conn):

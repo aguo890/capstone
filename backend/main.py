@@ -752,16 +752,13 @@ def trigger_bulk_simulation(
 
 
 @app.post("/device_uplink")
-async def device_uplink(payload: DeviceUplinkRequest):
+async def device_uplink(payload: DeviceUplinkRequest, db=Depends(database.get_db)):
     # Extract data
     data = payload.dict()
 
     print("Received device uplink:", data)
 
-    # This is where you'd store the data in a DB, log it, etc.
-    # db.insert_device_uplink(data)
-
-    return {"status": "success", "message": "Device uplink received", "data": data}
+    return database.add_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
 
 
 @app.get("/api/admin/stats", response_model=SystemHealthStats)
