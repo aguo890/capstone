@@ -157,57 +157,27 @@ async def verify(payload: OTPPayload):
 
 @app.post("/api/finalize-login")
 async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
-
-    # Step 1: Fetch the user by email. The same 'db' session is used for all
-    # database operations within this single request.
+    # Step 1: Fetch User (Now includes permissions & is_ta automatically)
     user = database.get_user_for_auth(db, request.email)
 
-    # Step 2: Verify the password.
-    # If no user is found OR the password hash doesn't match, it's a failure.
+    # Step 2: Verify Password
     if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    # Check for TA privileges using the same 'db' session.
-    is_ta = database.check_if_user_is_ta(db, user["id"])
-
-    # --- NEW: Permissions-Based Logic ---
-    # Generate the permissions array based on the user's roles.
-    permissions = []
-    user_role = user["user_type"]
-
-    if user_role == "admin":
-        permissions = [
-            "course:create",
-            "course:view",
-            "roster:manage",
-            "system:administer",
-        ]
-    elif user_role == "instructor":
-        permissions = ["course:create", "course:view", "roster:manage"]
-    elif user_role == "student":
-        if is_ta:
-            # Contextual TA Role grants instructor-like view/manage permissions
-            permissions = ["course:view", "roster:manage"]
-        else:
-            # Baseline student permissions
-            permissions = ["student:submit", "student:view_files"]
-    # --- END NEW LOGIC ---
-
-    # IMPORTANT: Do not return the hashed password to the frontend.
-    # Create a new dictionary to explicitly exclude it for security.
+    # Step 3: Sanitize (Remove Password)
+    # The 'user' dict from database.py already has 'permissions' and 'is_ta'
     user_data_to_return = {
-        "id": user["id"],
+        "gwid": user["gwid"],
+        "id": user["id"], # Legacy ID
         "email": user["email"],
         "first_name": user["first_name"],
         "last_name": user["last_name"],
         "user_type": user["user_type"],
-        "is_ta": is_ta,
-        "permissions": permissions,  # Add the new permissions array
+        "is_ta": user["is_ta"],
+        "permissions": user["permissions"]
     }
-    print(
-        f"Authentication successful for {user_data_to_return['email']} with role {user_data_to_return['user_type']} (TA: {is_ta})."
-    )
-
+    
+    print(f"Auth Success: {user['email']} (Role: {user['user_type']}, TA: {user['is_ta']})")
     return user_data_to_return
 
 
@@ -225,7 +195,18 @@ def create_section(request: CreateSectionRequest, db=Depends(database.get_db)):
 
     return result
 
+class PromoteRequest(BaseModel):
+    student_gwid: str
 
+@app.post("/api/section/{section_id}/promote")
+def promote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get_db)):
+    """
+    Promotes a student to TA for the given section.
+    """
+    result = database.promote_student_to_ta(db, section_id, request.student_gwid)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
 async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db)):
     """

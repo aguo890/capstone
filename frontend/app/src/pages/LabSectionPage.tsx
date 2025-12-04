@@ -70,8 +70,9 @@ export const LabSectionPage = () => {
                 if (storedId) setActiveId(parseInt(storedId));
 
                 // Backend Auth check: Ensure we use the correct user ID from context
+                // FIX: Use 'gwid' which is strictly typed as string, unlike 'id' which is optional
                 const response = await axios.get<SectionResponse>(
-                    `http://localhost:8000/api/sections/${user.id}`
+                    `http://localhost:8000/api/sections/${user.gwid}`
                 );
                 setSections(response.data.sections);
             } catch (err) {
@@ -101,7 +102,7 @@ export const LabSectionPage = () => {
             const response = await axios.post("http://localhost:8000/api/sections", {
                 course_name: newCourseName,
                 section_number: newSectionNumber,
-                instructor_id: user.id
+                instructor_id: user.gwid
             });
 
             if (response.data.success) {
@@ -109,7 +110,7 @@ export const LabSectionPage = () => {
                     section_id: response.data.section_id,
                     course_name: newCourseName,
                     section_number: newSectionNumber,
-                    instructor_id: user.id,
+                    instructor_id: user.gwid,
                     student_count: 0
                 };
 
@@ -178,6 +179,19 @@ export const LabSectionPage = () => {
 
         } catch (err: any) {
             setEnrollMsg(err.response?.data?.detail || "Failed to enroll.");
+        }
+    };
+
+    const handlePromoteStudent = async (studentGwid: string) => {
+        if (!rosterSectionId) return;
+        try {
+            await axios.post(`http://localhost:8000/api/sections/${rosterSectionId}/promote`, {
+                student_gwid: studentGwid
+            });
+            setEnrollMsg("Student promoted to Teaching Assistant.");
+        } catch (err: any) {
+            console.error(err);
+            setEnrollMsg(err.response?.data?.detail || "Failed to promote student.");
         }
     };
 
@@ -398,9 +412,23 @@ export const LabSectionPage = () => {
                                     <div className="student-list-container">
                                         {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> :
                                             rosterStudents.map(student => (
-                                                <div key={student.id} className="student-row">
-                                                    <span className="student-name">{student.last_name}, {student.first_name}</span>
-                                                    <span className="student-email">{student.email}</span>
+                                                <div key={student.id} className="student-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                    <div>
+                                                        <span className="student-name">{student.last_name}, {student.first_name}</span>
+                                                        <span className="student-email" style={{ marginLeft: '10px', color: '#666', fontSize: '0.9em' }}>{student.email}</span>
+                                                    </div>
+
+                                                    {/* INSTRUCTOR ONLY ACTION */}
+                                                    {user?.permissions.includes('roster:manage') && (
+                                                        <button
+                                                            className="icon-btn"
+                                                            title="Promote to TA"
+                                                            onClick={() => handlePromoteStudent(student.id)}
+                                                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d97706' }}
+                                                        >
+                                                            <i className="fa-solid fa-crown"></i>
+                                                        </button>
+                                                    )}
                                                 </div>
                                             ))
                                         }

@@ -4,11 +4,14 @@ export type UserRole = 'instructor' | 'student' | 'admin';
 // Unified User Identity (Strict GWID)
 export interface User {
     gwid: string; // "Gxxxxxxxx"
+    id?: string;  // BACKWARD COMPAT: Keeps legacy components working
     email: string;
     first_name: string;
     last_name: string;
     user_type: UserRole;
-    created_at: string; // ISO 8601 date string from backend
+    is_ta: boolean;        // <-- NEW: Contextual Role Flag
+    permissions: string[]; // <-- NEW: The Capability List
+    created_at?: string;   // ISO 8601 date string from backend
 }
 
 // Type for the user update API payload (allows optional password)

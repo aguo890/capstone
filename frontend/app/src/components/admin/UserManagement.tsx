@@ -75,7 +75,10 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                 last_name: last,
                 email,
                 user_type: role as UserRole, // Assumes CSV has valid 'student'/'instructor' strings
-                password: password || 'password123' // Default password if missing
+                password: password || 'password123', // Default password if missing
+                // FIX: Satisfy Strict User Interface
+                is_ta: false,
+                permissions: []
             };
 
             const success = await onCreateUser(newUserPayload);

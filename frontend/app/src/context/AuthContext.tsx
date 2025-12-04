@@ -1,21 +1,11 @@
 import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-
-// Define the shape of the user object from your /api/login endpoint
-type User = {
-    id: string; // DESIGN FIX: Updated to 'string' (GWID) for Phase 10.1
-    email: string;
-    first_name: string;
-    last_name: string;
-    user_type: 'instructor' | 'student' | 'admin';
-    is_ta: boolean;
-    permissions: string[]; // <-- NEW: Add permissions array
-} | null;
+import { User } from '../types'; // <-- IMPORT FROM GLOBAL SOURCE OF TRUTH
 
 // Define the context's value shape
 type AuthContextType = {
-    user: User;
+    user: User | null; // Explicitly allow null for logged-out state
     isLoading: boolean;
     login: (email: string, password: string) => Promise<void>;
     logout: () => void;
@@ -31,7 +21,7 @@ type AuthProviderProps = {
 };
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
-    const [user, setUser] = useState<User>(null);
+    const [user, setUser] = useState<User | null>(null); // Explicitly handle null
     const [isLoading, setIsLoading] = useState(true);
     const navigate = useNavigate();
 
