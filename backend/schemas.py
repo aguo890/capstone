@@ -76,6 +76,8 @@ class UserUpdate(BaseModel):
 
 class User(UserBase):
     gwid: str  # Renamed from 'id' for consistency with frontend
+    is_ta: bool = False
+    permissions: List[str] = []
 
     class Config:
         from_attributes = True

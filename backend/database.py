@@ -599,26 +599,75 @@ def get_all_devices_with_status(conn, section_id=None):
 # backend/database.py
 def get_user_for_auth(conn, email: str):
     """
-    Fetches user data required for authentication, including the hashed password.
-    This function DOES NOT verify the password.
+    Fetches user data, checks TA status, and generates Granular Permissions.
     """
     with conn.cursor(dictionary=True) as cursor:
-        # Select all fields needed by main.py for both verification and response
+        # 1. Get Core User Identity
         query = """
-            SELECT 
-                gwid as id, 
-                email, 
-                password, 
-                first_name, 
-                last_name, 
-                role as user_type 
-            FROM users 
-            WHERE email = %s
+            SELECT gwid as id, gwid, email, password, first_name, last_name, role as user_type 
+            FROM users WHERE email = %s
         """
         cursor.execute(query, (email,))
         user = cursor.fetchone()
+
+        if not user:
+            return None
+
+        # 2. Check Contextual TA Status
+        # Checks if user is a TA in ANY section to unlock the dashboard
+        ta_query = "SELECT 1 FROM enrollments WHERE user_id = %s AND role = 'ta' LIMIT 1"
+        cursor.execute(ta_query, (user['gwid'],))
+        is_ta = cursor.fetchone() is not None
+
+        # 3. Generate Permissions List (The "Hybrid" Logic)
+        permissions = []
+        role = user['user_type']
+
+        if role == 'admin':
+            permissions = ["system:administer", "course:create", "course:delete", "roster:manage", "dashboard:view_ta", "lab:control"]
+        elif role == 'instructor':
+            permissions = ["course:create", "course:view", "roster:manage", "dashboard:view_ta", "lab:control"]
+        elif role == 'student':
+            permissions = ["student:submit", "student:view_files"]
+            if is_ta:
+                # TA Upgrade: Gives access to Dashboard and Monitoring
+                permissions.extend(["dashboard:view_ta", "roster:view", "lab:monitor"])
+
+        # 4. Attach to user object
+        user['is_ta'] = is_ta
+        user['permissions'] = list(set(permissions)) # Unique list
+
         return user
 
+def promote_student_to_ta(conn, section_id: int, student_gwid: str):
+    """
+    INSTRUCTOR ACTION: Promotes a student to a TA for a SPECIFIC section.
+    """
+    try:
+        with conn.cursor() as cursor:
+            # 1. Verify the user is currently a student in this section
+            check_query = """
+                SELECT enrollment_id FROM enrollments 
+                WHERE user_id = %s AND section_id = %s
+            """
+            cursor.execute(check_query, (student_gwid, section_id))
+            if not cursor.fetchone():
+                return {"success": False, "message": "Student not found in this section."}
+
+            # 2. Update the role
+            update_query = """
+                UPDATE enrollments 
+                SET role = 'ta' 
+                WHERE user_id = %s AND section_id = %s
+            """
+            cursor.execute(update_query, (student_gwid, section_id))
+            conn.commit()
+            
+            return {"success": True, "message": "Student promoted to TA successfully."}
+
+    except Error as e:
+        conn.rollback()
+        return {"success": False, "message": str(e)}
 
 def check_if_user_is_ta(conn, user_id: str):
     """
