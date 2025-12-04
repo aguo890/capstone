@@ -1,0 +1,12 @@
+dn: uid=evelina,ou=People,dc=testfacility,dc=org
+objectClass: posixAccount
+objectClass: shadowAccount
+objectClass: inetOrgPerson
+cn: Evelina
+sn: Naumovich
+uid: evelina
+uidNumber: 2001
+gidNumber: 2000
+homeDirectory: /home/evelina
+loginShell: /bin/bash
+userPassword: {SSHA}kFEF7UFV7eV+rT74WqQLzIzhSOR4++ol
