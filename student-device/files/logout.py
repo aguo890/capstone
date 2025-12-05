@@ -2,12 +2,13 @@ import requests
 import uuid
 import socket
 import platform
-from datetime import datetime
 import os
+from datetime import datetime
 
 def get_mac_address():
-    mac = uuid.getnode()
-    return mac_hex.upper()
+    mac_hex = uuid.getnode()
+    mac = ":".join(f"{(mac_hex >> ele) & 0xff:02x}" for ele in range(40, -1, -8))
+    return mac.upper()
 
 def get_ip_address():
     hostname = socket.gethostname()
@@ -17,17 +18,17 @@ def get_device_name():
     return platform.node()
 
 def get_student_gwid():
-    # Reads the current OS username
-    return os.getenv("USER") or os.getenv("USERNAME")  # Linux/macOS OR Windows
+    return os.getenv("USER") or os.getenv("USERNAME")
 
 url = "http://192.168.0.54:8001/device_uplink"
 
 payload = {
+    "action": "logout",
     "mac_address": get_mac_address(),
     "ip_address": get_ip_address(),
-    "student_gwid": get_student_gwid(),  # <-- automatically pulled
+    "student_gwid": get_student_gwid(),
     "device": get_device_name(),
-    "login_time": datetime.now().isoformat()
+    "logout_time": datetime.now().isoformat()
 }
 
 response = requests.post(url, json=payload)
