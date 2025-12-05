@@ -1,0 +1,20 @@
+dn: dc=testfacility,dc=org
+objectClass: top
+objectClass: dcObject
+objectclass: organization
+o: Server org
+dc: testfacility
+
+dn: cn=Manager,dc=testfacility,dc=org
+objectClass: organizationalRole
+cn: Manager
+description: Directory Manager
+
+dn: ou=People,dc=testfacility,dc=org
+objectClass: organizationalUnit
+ou: People
+
+dn: ou=Group,dc=testfacility,dc=org
+objectClass: organizationalUnit
+ou: Group
+
