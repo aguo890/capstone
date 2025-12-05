@@ -758,7 +758,12 @@ async def device_uplink(payload: DeviceUplinkRequest, db=Depends(database.get_db
 
     print("Received device uplink:", data)
 
-    return database.add_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+    if data['action'] == 'login':
+        result = database.add_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+    elif data['action'] == 'logout':
+        result = database.remove_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+
+    return result
 
 
 @app.get("/api/admin/stats", response_model=SystemHealthStats)

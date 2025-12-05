@@ -265,8 +265,17 @@ def initialize_database():
 
                 # C. Devices (40 Fixed Machines)
                 device_list = [
-                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
+                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 39)
                 ]
+
+                #FOR TESTING ONLY
+                #This hardcodes the two student laptops from the test environment
+
+                #Student1
+                device_list.append(("LAB-39", "10:65:30:2E:D8:20"))
+                #Student2
+                device_list.append(("LAB-40", "10:65:30:25:84:18"))
+
                 cursor.executemany(
                     "INSERT INTO devices (name, mac_address) VALUES (%s, %s)",
                     device_list,
@@ -1027,6 +1036,29 @@ def add_active_connection(conn, user_id, device_id):
         print(f"Error adding active connection: {e}")
         return {"status": "error", "message": f"Error adding active connection: {e}"}
 
+def remove_active_connection(conn, user_id, device_id):
+    """
+    Removes an active connection for a specific user and device.
+    """
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            DELETE FROM active_connections
+            WHERE user_id = %s AND device_id = %s
+            """,
+            (user_id, device_id)
+        )
+        conn.commit()
+        return {
+            "status": "success",
+            "message": f"User {user_id} logged out from device {device_id}.",
+            "changes": cursor.rowcount
+        }
+    except Error as e:
+        conn.rollback()
+        print(f"Error removing active connection: {e}")
+        return {"status": "error", "message": f"Error removing active connection: {e}"}
 
 
 def get_lab_layout(conn):
