@@ -24,7 +24,7 @@ services:
       - SMTP_PASS=${SMTP_PASS}
       - USER=${USER}
       - LDAP_ADMIN_PASSWORD=${LDAP_ADMIN_PASSWORD}
-      - LDAP_URL="ldap://host.docker.internal:636"
+      - LDAP_URL=ldaps://host.docker.internal:636
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

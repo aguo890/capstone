@@ -18,6 +18,7 @@ def generate_ssha(password: str) -> str:
 
 #connect to LDAP using LDAPS
 def ldap_connect_ldaps():
+    
     ldap_url = os.getenv("LDAP_URL", "ldaps://host.docker.internal:636")
 
     # Enable strict certificate checking only if your certs are valid
