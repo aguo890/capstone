@@ -15,7 +15,7 @@ RUN apt-get update && \
 WORKDIR /app
 
 # Add LDAP CA certificate
-COPY ~/certs/server.crt /usr/local/share/ca-certificates/ldap_ca.crt
+COPY ./server.crt /usr/local/share/ca-certificates/ldap_ca.crt
 
 # Register CA certificate for LDAPS trust
 RUN update-ca-certificates
