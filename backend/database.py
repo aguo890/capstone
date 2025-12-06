@@ -8,6 +8,7 @@ import mimetypes
 from typing import Set, Optional
 import random  # <--- Make sure to add this at the top of the file
 import security  # <-- IMPORT THE NEW MODULE
+import ldap_control
 
 # --- Environment Configuration ---
 DB_CONFIG = {
@@ -1175,6 +1176,13 @@ def create_user(
                 query,
                 (gwid, email, hashed_password, first_name, last_name, user_type),
             )
+
+            # Create LDAP user BEFORE db commit
+            ldap_result = ldap_control.create_ldap_user(gwid, first_name, last_name, email, password)
+            if not ldap_result["success"]:
+                return ldap_result  # Stop, do not create MySQL user
+
+            # 3. Commit transaction
             conn.commit()
 
             return {

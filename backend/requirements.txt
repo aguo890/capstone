@@ -7,4 +7,5 @@ redis
 mysql-connector-python
 python-multipart
 email-validator
+python-ldap
 
