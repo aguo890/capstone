@@ -82,3 +82,76 @@ def create_ldap_user(gwid, first_name, last_name, email, password) -> dict:
         return {"success": False, "message": f"LDAP error: {e}"}
     finally:
         conn.unbind_s()
+
+# delete user in LDAP
+def delete_ldap_user(gwid) -> dict:
+    """
+    Deletes an LDAP user by GWID (uid).
+    """
+
+    dn = f"uid={gwid},ou=People,dc=testfacility,dc=org"
+
+    try:
+        conn = ldap_connect_ldaps()
+    except ldap.LDAPError as e:
+        return {"success": False, "message": f"LDAP connection failed: {e}"}
+
+    try:
+        conn.delete_s(dn)
+        logger.info(f"Deleted LDAP user: {dn}")
+        return {"success": True, "message": "LDAP user deleted successfully"}
+    except ldap.NO_SUCH_OBJECT:
+        logger.error("LDAP user not found.")
+        return {"success": False, "message": "User not found in LDAP."}
+    except ldap.LDAPError as e:
+        logger.error(f"Delete failed: {e}")
+        return {"success": False, "message": f"LDAP error: {e}"}
+    finally:
+        conn.unbind_s()
+
+# edit user in LDAP
+def update_ldap_user(gwid, first_name=None, last_name=None, email=None, password=None) -> dict:
+    """
+    Updates an existing LDAP user's attributes.
+    Only modifies fields that are provided.
+    """
+
+    dn = f"uid={gwid},ou=People,dc=testfacility,dc=org"
+
+    changes = []
+
+    if first_name:
+        changes.append((ldap.MOD_REPLACE, "cn", first_name.encode()))
+
+    if last_name:
+        changes.append((ldap.MOD_REPLACE, "sn", last_name.encode()))
+
+    if email:
+        changes.append((ldap.MOD_REPLACE, "mail", email.encode()))
+
+    if password:
+        ldap_password = generate_ssha(password)
+        changes.append((ldap.MOD_REPLACE, "userPassword", ldap_password.encode()))
+
+    if not changes:
+        return {"success": False, "message": "No changes provided"}
+
+    try:
+        conn = ldap_connect_ldaps()
+    except ldap.LDAPError as e:
+        return {"success": False, "message": f"LDAP connection failed: {e}"}
+
+    try:
+        conn.modify_s(dn, changes)
+        logger.info(f"Updated LDAP user: {dn}")
+        return {"success": True, "message": "LDAP user updated successfully"}
+    except ldap.NO_SUCH_OBJECT:
+        logger.error("LDAP user not found.")
+        return {"success": False, "message": "User not found in LDAP."}
+    except ldap.LDAPError as e:
+        logger.error(f"Update failed: {e}")
+        return {"success": False, "message": f"LDAP error: {e}"}
+    finally:
+        conn.unbind_s()
+
+

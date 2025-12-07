@@ -1180,6 +1180,8 @@ def create_user(
             # Create LDAP user BEFORE db commit
             ldap_result = ldap_control.create_ldap_user(gwid, first_name, last_name, email, password)
             if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
                 return ldap_result  # Stop, do not create MySQL user
 
             # 3. Commit transaction
@@ -1235,6 +1237,19 @@ def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data
             if cursor.rowcount == 0:
                 return {"success": False, "message": "User not found."}
 
+            # Update LDAP user
+            ldap_result = ldap_control.update_ldap_user(
+                gwid,
+                first_name=update_data.get("first_name"),
+                last_name=update_data.get("last_name"),
+                email=update_data.get("email"),
+                password=update_data.get("password"),
+            )
+            if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
+                return ldap_result
+
             return {"success": True, "message": "User updated successfully."}
 
     except Error as e:
@@ -1252,6 +1267,14 @@ def delete_user(conn: mysql.connector.MySQLConnection, gwid):
     try:
         with conn.cursor() as cursor:
             cursor.execute("DELETE FROM users WHERE gwid = %s", (gwid,))
+
+            # Delete LDAP user
+            ldap_result = ldap_control.delete_ldap_user(gwid)
+            if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
+                return ldap_result 
+
             conn.commit()
 
             if cursor.rowcount == 0:
