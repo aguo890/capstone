@@ -22,13 +22,14 @@ services:
     environment:
       - SQL_PASS=${CON_SQL_PASS}
       - SMTP_PASS=${SMTP_PASS}
+      - USER=${USER}
 
   redis:
     image: redis:7.2-alpine
     container_name: "${USER}-jega-redis"
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
 
@@ -37,4 +38,3 @@ services:
 
 volumes:
   redis-data:
-

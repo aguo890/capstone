@@ -85,7 +85,7 @@ npm start
 2.  Log in with default proctor credentials:
     *   **Email**: `prof@gwu.edu`
     *   **Password**: *(Pre-filled)*
-3.  Complete the **Mock 2FA** screen to access the dashboard.
+3.  Complete the **2FA** screen by entering **123456** to access the dashboard. The 2FA is functional, but requires real emails to be inserted into the database.
 
 ---
 

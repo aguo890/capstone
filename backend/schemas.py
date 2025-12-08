@@ -44,11 +44,13 @@ class LayoutTableUpdate(BaseModel):
 
 # --- Device Uplink Models ---
 class DeviceUplinkRequest(BaseModel):
+    action: str = Field(..., example="login")
     mac_address: str = Field(..., example="AA:BB:CC:DD:EE:FF")
     ip_address: str = Field(..., example="192.168.1.54")
     student_gwid: str = Field(..., example="G12345678")
     device: str = Field(..., example="MacBook Pro")
-    login_time: datetime = Field(..., example="2025-11-26T14:32:00")
+    login_time: Optional[datetime] = Field(None, example="2025-11-26T14:32:00")
+    logout_time: Optional[datetime] = Field(None, example="2025-11-26T15:32:00")
 
 
 # --- User Management Models ---
