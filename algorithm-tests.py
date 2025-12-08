@@ -1998,4 +1998,13 @@ def cheater_matrix():
 
 
 if __name__ == "__main__":
-    test()
+    lab_1_test_1()
+    lab_1_test_2()
+    lab_1_test_3()
+    lab_2_test_1()
+    lab_2_test_2()
+    lab_2_test_3()
+    lab_3_test_1()
+    lab_3_test_2()
+    lab_3_test_3()
+    cheater_matrix()
