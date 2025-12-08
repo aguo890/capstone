@@ -116,7 +116,7 @@ EXTRA TEST CASE: Cheater Matrix
 
 ## Run a single test case. 
 ## Output is sent to test_outputs/{case}.log, and a summary is printed to console.
-def run_case(case_name: str, raw_logs: dict):
+def run_case(case_name: str, raw_logs: dict, meta: dict | None = None):
     baseline = [("gcc", "./a.out"), ("./a.out", "exit")]
     pipe = DetectionPipeline(baseline)
 
@@ -124,12 +124,19 @@ def run_case(case_name: str, raw_logs: dict):
 
     # Redirect prints into the log file
     with log_file.open("w", encoding="utf-8") as f, redirect_stdout(f):
+        if meta:
+            print("=== TEST CASE METADATA ===")
+            for key, ids in meta.items():
+                print(f"{key}: {ids}")
+            print()
         results = pipe.run(raw_logs)
 
     # Print a small summary to stdout
     print(f"[{case_name}] finished. Flags:")
     flags = {sid: res["flag"] for sid, res in results["scores"].items()}
     pprint(flags)
+    if meta:
+        print("Metadata:", meta)
     print(f"\tFull debug log: {log_file}\n")
 
     return results
@@ -301,7 +308,12 @@ def lab_1_test_1():
         ],
     }
 
-    return run_case("lab_1_test_1", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": [],
+    }
+
+    return run_case("lab_1_test_1", raw_logs, meta)
 
 def lab_1_test_2():
     raw_logs = {
@@ -483,7 +495,12 @@ def lab_1_test_2():
         ],
     }
 
-    return run_case("lab_1_test_2", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": ["s_05", "s_12"],
+    }
+
+    return run_case("lab_1_test_2", raw_logs, meta)
 
 def lab_1_test_3():
     raw_logs = {
@@ -644,7 +661,12 @@ def lab_1_test_3():
         ],
     }
 
-    return run_case("lab_1_test_3", raw_logs)
+    meta = {
+        "weird": ["s_05", "s_06"],
+        "cheaters": ["s_15"],
+    }
+
+    return run_case("lab_1_test_3", raw_logs, meta)
 
 def lab_2_test_1():
     raw_logs = {
@@ -829,7 +851,12 @@ def lab_2_test_1():
         ],
     }
 
-    return run_case("lab_2_test_1", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": [],
+    }
+
+    return run_case("lab_2_test_1", raw_logs, meta)
 
 
 def lab_2_test_2():
@@ -1021,7 +1048,12 @@ def lab_2_test_2():
         ],
     }
 
-    return run_case("lab_2_test_2", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": ["s_14", "s_15"],
+    }
+
+    return run_case("lab_2_test_2", raw_logs, meta)
 
 def lab_2_test_3():
     raw_logs = {
@@ -1212,7 +1244,12 @@ def lab_2_test_3():
         ],
     }
 
-    return run_case("lab_2_test_3", raw_logs)
+    meta = {
+        "weird": ["s_05", "s_06"],
+        "cheaters": ["s_15"],
+    }
+
+    return run_case("lab_2_test_3", raw_logs, meta)
 
 def lab_3_test_1():
     raw_logs = {
@@ -1386,7 +1423,12 @@ def lab_3_test_1():
         ],
     }
 
-    return run_case("lab_3_test_1", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": [],
+    }
+
+    return run_case("lab_3_test_1", raw_logs, meta)
 
 
 def lab_3_test_2():
@@ -1564,7 +1606,12 @@ def lab_3_test_2():
         ],
     }
 
-    return run_case("lab_3_test_2", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": ["s_14", "s_15"],
+    }
+
+    return run_case("lab_3_test_2", raw_logs, meta)
 
 
 def lab_3_test_3():
@@ -1737,7 +1784,12 @@ def lab_3_test_3():
         ],
     }
 
-    return run_case("lab_3_test_3", raw_logs)
+    meta = {
+        "weird": ["s_04", "s_05"],
+        "cheaters": ["s_15"],
+    }
+
+    return run_case("lab_3_test_3", raw_logs, meta)
 
 def cheater_matrix():
     raw_logs = {
@@ -1994,7 +2046,12 @@ def cheater_matrix():
         ],
     }
 
-    return run_case("cheater_matrix", raw_logs)
+    meta = {
+        "weird": [],
+        "cheaters": [f"s_{i:02d}" for i in range(16, 24)],
+    }
+
+    return run_case("cheater_matrix", raw_logs, meta)
 
 
 if __name__ == "__main__":
