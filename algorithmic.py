@@ -260,15 +260,15 @@ class AnomalyScorer:
             scores.append((a, b, base * wc))                # final weighted score
         return scores
 
-    def suspicion_index(self, tokens: List[str]) -> float:
+    def suspicion_index(self, tokens: List[str]) -> tuple[float, List[Tuple[str, str, float]]]:
         # Apply windowing to limit how many recent commands we consider
         toks = window_sequence(tokens, self.cfg.window_n)
 
         # Compute per-transition scores
         triples = self.sequence_scores(toks)
         if not triples:
-            return 0.0
-        
+            return 0.0, []
+
         # Final score = hybrid value between average score and max score
         avg_s = sum(s for _, _, s in triples) / len(triples)
         max_s = max(s for _, _, s in triples)
@@ -286,7 +286,7 @@ class AnomalyScorer:
             return avg_s
         '''
 
-        return final_score
+        return final_score, triples
 
     def flag(self, s_index: float, num_transitions: int) -> str:
         # Short command sequences (<5) cannot be red
@@ -450,17 +450,40 @@ class DetectionPipeline:
         refresh_markov_from_students(self.model, student_tokens)
         return student_tokens
 
-    def score_students(self, student_tokens: Dict[str, List[str]]) -> Dict[str, Dict[str, float | str]]:
+    def score_students(self, student_tokens: Dict[str, List[str]]) -> Dict[str, dict]:
         # Phase 3: compute suspicion index and flags per student.
-        out = {}
+        out: Dict[str, dict] = {}
         for sid, toks in student_tokens.items():
-            s = self.scorer.suspicion_index(toks)
+            s_index, triples = self.scorer.suspicion_index(toks)
+
             # Number of transitions = len(tokens) - 1 and cannot be negative
             num_transitions = max(0, len(toks) - 1)
-            out[sid] = {
-                "suspicion_index": round(s, 3),
-                "flag": self.scorer.flag(s, num_transitions),
+            flag = self.scorer.flag(s_index, num_transitions)
+
+            # Default result
+            result = {
+                "suspicion_index": round(s_index, 3),
+                "flag": flag,
             }
+
+            # If this student is suspicious, add top 3 transitions contributing to the score
+            if flag in ("YELLOW", "RED") and triples:
+                # Sort transitions by weighted score (descending)
+                triples_sorted = sorted(triples, key=lambda t: t[2], reverse=True)
+                top3 = triples_sorted[:3]
+
+                result["top_transitions"] = [
+                    {
+                        "from": a,
+                        "to": b,
+                        "score": round(score, 3),
+                        "category": self.categories.category_of(b),
+                    }
+                    for (a, b, score) in top3
+                ]
+
+            out[sid] = result
+
         return out
 
     def calibrate(self, student_tokens: Dict[str, List[str]]) -> Dict[str, float]:
@@ -478,9 +501,16 @@ class DetectionPipeline:
 
         # Push alerts if flags were raised
         alerts = [
-            {"student": sid, "flag": res["flag"], "suspicion": res["suspicion_index"]}
-            for sid, res in scores.items() if res["flag"] != "OK"
+            {
+                "student": sid,
+                "flag": res["flag"],
+                "suspicion": res["suspicion_index"],
+                "top_transitions": res.get("top_transitions", []),
+            }
+            for sid, res in scores.items()
+            if res["flag"] != "OK"
         ]
+
         if alerts:
             try:
                 res = requests.post(BACKEND_URL, json=alerts, timeout=2)
