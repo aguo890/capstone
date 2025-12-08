@@ -29,12 +29,12 @@ import time
 from pprint import pprint
 
 # URL for backend endpoint to push alerts to
-BACKEND_URL = "http://localhost:8000/alerts/push"
+BACKEND_URL = "http://localhost:8004/alerts/push"
 
 # Turn on to enable debug information in console
-DEBUG = True
+DEBUG = False
 # Turn on to use student log file sin HISTORY_DIR
-USE_LOGS = True
+USE_LOGS = False
 
 # Debug student bash history for testing
 HISTORY_DIR = HISTORY_DIR = Path.home() / "bash_history_data"
@@ -341,8 +341,8 @@ def refresh_markov_from_students(model: MarkovModel, student_tokens: Dict[str, L
 class PipelineConfig:
     window_n: Optional[int] = 200
     alpha: float = 1.0
-    yellow_threshold: float = 1.00
-    red_threshold: float = 1.50
+    yellow_threshold: float = 1.0
+    red_threshold: float = 1.5
 
 class DetectionPipeline:
     # Runs all four anomaly detection phases. Also handles alerts
@@ -615,10 +615,30 @@ def run_with_debug(self, raw_logs):
             print(f"  {c:<15}: {f:.2f}")
         debug_floor_transitions(self.model)
     self.categories.update_weights(frac)
+
+    alerts = [
+        {
+            "student": sid,
+            "flag": res["flag"],
+            "suspicion": res["suspicion_index"],
+            "top_transitions": res.get("top_transitions", []),
+        }
+        for sid, res in scores.items()
+        if res["flag"] != "OK"
+    ]
+
+    if alerts:
+        try:
+            res = requests.post(BACKEND_URL, json=alerts, timeout=2)
+            res.raise_for_status()
+            print("Alerts sent:", alerts)
+        except requests.RequestException as e:
+            print("Failed to send alerts:", e)
+
     return {
         "scores": scores,
         "weights": dict(self.categories.weights),
-        "alerts": []
+        "alerts": alerts,
     }
 
 DetectionPipeline.run = run_with_debug
