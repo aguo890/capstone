@@ -10,6 +10,9 @@ algorithmic.DEBUG = True
 LOG_DIR = Path("test_outputs")
 LOG_DIR.mkdir(exist_ok=True)
 
+GLOBAL_STRICT = {"tp": 0, "fp": 0, "tn": 0, "fn": 0} # Red only
+GLOBAL_LENIENT = {"tp": 0, "fp": 0, "tn": 0, "fn": 0} # Red + yellow
+
 """
 JEGA Algorithm Test Cases:
 
@@ -121,15 +124,65 @@ def run_case(case_name: str, raw_logs: dict, meta: dict | None = None):
     pipe = DetectionPipeline(baseline)
 
     log_file = LOG_DIR / f"{case_name}.log"
+    metrics = None
 
     # Redirect prints into the log file
     with log_file.open("w", encoding="utf-8") as f, redirect_stdout(f):
+        # Flag data
         if meta:
             print("=== TEST CASE METADATA ===")
             for key, ids in meta.items():
                 print(f"{key}: {ids}")
             print()
+
+        # Run
         results = pipe.run(raw_logs)
+
+        # Flag summary
+        print(f"[{case_name}] finished. Flags:")
+        flags = {sid: res["flag"] for sid, res in results["scores"].items()}
+        pprint(flags)
+
+        # Statistics
+        if meta and "cheaters" in meta:
+            metrics_red = compute_metrics(results, meta.get("cheaters", []), include_yellow=False)
+            metrics_yr  = compute_metrics(results, meta.get("cheaters", []), include_yellow=True)
+
+            print("\n=== METRICS (RED ONLY) ===")
+            print(f"TP={metrics_red['tp']}, FP={metrics_red['fp']}, "
+                  f"TN={metrics_red['tn']}, FN={metrics_red['fn']}")
+            print(
+                f"accuracy={metrics_red['accuracy']:.3f}, "
+                f"precision={metrics_red['precision']:.3f}, "
+                f"recall={metrics_red['recall']:.3f}, "
+                f"f1={metrics_red['f1']:.3f}, "
+                f"overall={metrics_red['overall']:.3f}"
+            )
+
+            print("\n=== METRICS (YELLOW + RED) ===")
+            print(f"TP={metrics_yr['tp']}, FP={metrics_yr['fp']}, "
+                  f"TN={metrics_yr['tn']}, FN={metrics_yr['fn']}")
+            print(
+                f"accuracy={metrics_yr['accuracy']:.3f}, "
+                f"precision={metrics_yr['precision']:.3f}, "
+                f"recall={metrics_yr['recall']:.3f}, "
+                f"f1={metrics_yr['f1']:.3f}, "
+                f"overall={metrics_yr['overall']:.3f}"
+            )
+            print()
+
+            # Red only
+            GLOBAL_STRICT["tp"] += metrics_red["tp"]
+            GLOBAL_STRICT["fp"] += metrics_red["fp"]
+            GLOBAL_STRICT["tn"] += metrics_red["tn"]
+            GLOBAL_STRICT["fn"] += metrics_red["fn"]
+
+            # Red + Yellow
+            GLOBAL_LENIENT["tp"] += metrics_yr["tp"]
+            GLOBAL_LENIENT["fp"] += metrics_yr["fp"]
+            GLOBAL_LENIENT["tn"] += metrics_yr["tn"]
+            GLOBAL_LENIENT["fn"] += metrics_yr["fn"]
+
 
     # Print a small summary to stdout
     print(f"[{case_name}] finished. Flags:")
@@ -140,6 +193,80 @@ def run_case(case_name: str, raw_logs: dict, meta: dict | None = None):
     print(f"\tFull debug log: {log_file}\n")
 
     return results
+
+# include_yellow defines whether or not yellow is counted as positive
+def compute_metrics(results, cheaters_ids, include_yellow=False):
+    cheaters = set(cheaters_ids or [])
+
+    tp = fp = tn = fn = 0
+
+    for sid, res in results["scores"].items():
+        is_cheater = sid in cheaters
+        flag = str(res.get("flag", "")).lower()
+
+        if include_yellow:
+            is_pred_pos = flag in ("red", "yellow")
+        else:
+            is_pred_pos = (flag == "red")
+
+        if is_cheater and is_pred_pos:
+            tp += 1
+        elif is_cheater and not is_pred_pos:
+            fn += 1
+        elif not is_cheater and is_pred_pos:
+            fp += 1
+        else:
+            tn += 1
+
+    total = tp + fp + tn + fn or 1
+
+    accuracy = (tp + tn) / total
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) > 0 else 0.0
+    overall = (accuracy + f1) / 2.0
+
+    return {
+        "tp": tp,
+        "fp": fp,
+        "tn": tn,
+        "fn": fn,
+        "accuracy": accuracy,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "overall": overall,
+    }
+
+def print_global_metrics(label, cm):
+    tp = cm["tp"]
+    fp = cm["fp"]
+    tn = cm["tn"]
+    fn = cm["fn"]
+
+    total = tp + fp + tn + fn or 1
+
+    accuracy = (tp + tn) / total
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = (
+        2 * precision * recall / (precision + recall)
+        if (precision + recall) > 0 else 0.0
+    )
+    overall = (accuracy + f1) / 2.0
+
+    print(f"=== OVERALL METRICS ({label}) ===")
+    print(f"TP={tp}, FP={fp}, TN={tn}, FN={fn}")
+    print(
+        f"accuracy={accuracy:.3f}, "
+        f"precision={precision:.3f}, "
+        f"recall={recall:.3f}, "
+        f"f1={f1:.3f}, "
+        f"overall={overall:.3f}"
+    )
+    print()
+
+
 
 def lab_1_test_1():
     raw_logs = {
@@ -2065,3 +2192,6 @@ if __name__ == "__main__":
     lab_3_test_2()
     lab_3_test_3()
     cheater_matrix()
+
+    print_global_metrics("STRICT (RED)", GLOBAL_STRICT)
+    print_global_metrics("LENIENT (YELLOW + RED)", GLOBAL_LENIENT)
