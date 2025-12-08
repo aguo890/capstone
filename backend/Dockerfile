@@ -9,6 +9,7 @@ RUN apt-get update && \
         libssl-dev \
         openssl \
         ca-certificates \
+        slapd \
         ldap-utils && \
     rm -rf /var/lib/apt/lists/*
 

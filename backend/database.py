@@ -117,6 +117,7 @@ def initialize_database():
                 """
                 CREATE TABLE IF NOT EXISTS users(
                     gwid VARCHAR(20) PRIMARY KEY, 
+                    posix_uid INT UNIQUE AUTO_INCREMENT,
                     email VARCHAR(100) NOT NULL UNIQUE, 
                     password VARCHAR(255) NOT NULL,
                     first_name VARCHAR(50) NOT NULL, 
@@ -1139,6 +1140,20 @@ def get_all_users(conn: mysql.connector.MySQLConnection):
         print(f"Error fetching all users: {e}")
         return []
 
+def get_last_posix_uid(conn: mysql.connector.MySQLConnection):
+    """
+    ADMIN VIEW: Fetches the highest POSIX UID currently assigned in LDAP.
+    Used to assign the next available UID for new users.
+    """
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT MAX(posix_uid) FROM users WHERE posix_uid IS NOT NULL")
+            row = cursor.fetchone()
+            return row[0] if row and row[0] is not None else 10000  # Default start UID
+    except Error as e:
+        print(f"Error fetching last POSIX UID: {e}")
+        return 10000
+
 
 def create_user(
     conn: mysql.connector.MySQLConnection,
@@ -1177,8 +1192,11 @@ def create_user(
                 (gwid, email, hashed_password, first_name, last_name, user_type),
             )
 
+            #Get next POSIX UID
+            posix_uid = get_last_posix_uid(conn) + 1
+            
             # Create LDAP user BEFORE db commit
-            ldap_result = ldap_control.create_ldap_user(gwid, first_name, last_name, email, password)
+            ldap_result = ldap_control.create_ldap_user(gwid, posix_uid, first_name, last_name, email, password)
             if not ldap_result["success"]:
                 #rollback database changes to maintain consistency
                 conn.rollback()

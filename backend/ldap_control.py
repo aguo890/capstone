@@ -1,19 +1,22 @@
 import ldap
 import ldap.modlist as modlist
 import os
-import base64
-import hashlib
+import subprocess
 import logging
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 
-#generate SSHA password
-def generate_ssha(password: str) -> str:
-    salt = os.urandom(4)
-    sha = hashlib.sha1(password.encode() + salt).digest()
-    return "{SSHA}" + base64.b64encode(sha + salt).decode()
+#generate LDAP password
+def generate_ldap_password(password: str) -> str:
+    result = subprocess.run(
+        ["slappasswd", "-s", password],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
 
 
 #connect to LDAP using LDAPS
@@ -42,7 +45,7 @@ def ldap_connect_ldaps():
 
 
 #create using in LDAP
-def create_ldap_user(gwid, first_name, last_name, email, password) -> dict:
+def create_ldap_user(gwid, posix_uid, first_name, last_name, email, password) -> dict:
     """
     Creates an LDAP user using python-ldap and LDAPS (port 636).
     """
@@ -51,17 +54,27 @@ def create_ldap_user(gwid, first_name, last_name, email, password) -> dict:
     dn = f"uid={gwid},ou=People,dc=testfacility,dc=org"
 
     # Convert to SSHA
-    ldap_password = generate_ssha(password)
+    ldap_password = generate_ldap_password(password)
+    # ldap_password  = "{SSHA}kFEF7UFV7eV+rT74WqQLzIzhSOR4++ol" # Pre-generated for "test123"
 
     # The entry to create
     attrs = {
-        "objectClass": [b"inetOrgPerson", b"organizationalPerson", b"person", b"top"],
+        "objectClass": [
+            b"inetOrgPerson",
+            b"posixAccount",
+            b"shadowAccount",
+        ],
         "uid": [gwid.encode()],
         "cn": [first_name.encode()],
         "sn": [last_name.encode()],
         "mail": [email.encode()],
+        "uidNumber": [str(posix_uid).encode()],
+        "gidNumber": [b"2000"],
+        "homeDirectory": [f"/home/{gwid}".encode()],
+        "loginShell": [b"/bin/bash"],
         "userPassword": [ldap_password.encode()],
     }
+
 
     ldif = modlist.addModlist(attrs)
 
@@ -130,7 +143,7 @@ def update_ldap_user(gwid, first_name=None, last_name=None, email=None, password
         changes.append((ldap.MOD_REPLACE, "mail", email.encode()))
 
     if password:
-        ldap_password = generate_ssha(password)
+        ldap_password = generate_ldap_password(password)
         changes.append((ldap.MOD_REPLACE, "userPassword", ldap_password.encode()))
 
     if not changes:
