@@ -29,7 +29,7 @@ import time
 from pprint import pprint
 
 # URL for backend endpoint to push alerts to
-BACKEND_URL = "http://localhost:8004/alerts/push"
+BACKEND_URL = "http://localhost:8000/alerts/push"
 
 # Turn on to enable debug information in console
 DEBUG = True
