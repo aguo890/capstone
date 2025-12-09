@@ -55,7 +55,6 @@ def create_ldap_user(gwid, posix_uid, first_name, last_name, email, password) ->
 
     # Convert to SSHA
     ldap_password = generate_ldap_password(password)
-    # ldap_password  = "{SSHA}kFEF7UFV7eV+rT74WqQLzIzhSOR4++ol" # Pre-generated for "test123"
 
     # The entry to create
     attrs = {
