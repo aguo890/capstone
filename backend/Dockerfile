@@ -1,13 +1,28 @@
-# Base image
 FROM python:3.11-slim
 
-# Set working directory
+# Install system dependencies required for python-ldap + TLS
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        gcc \
+        libldap2-dev \
+        libsasl2-dev \
+        libssl-dev \
+        openssl \
+        ca-certificates \
+        slapd \
+        ldap-utils && \
+    rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
-# Copy requirements first (for caching)
-COPY requirements.txt .
+# Add LDAP CA certificate
+COPY ./server.crt /usr/local/share/ca-certificates/ldap_ca.crt
 
-# Install dependencies
+# Register CA certificate for LDAPS trust
+RUN update-ca-certificates
+
+# Install python dependencies (includes python-ldap)
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Environment variables
@@ -15,14 +30,8 @@ ENV SQL_USER=root
 ENV SQL_HOST=192.168.0.54
 ENV SQL_DB=testing_facility_database
 
-# Copy the application code
-COPY main.py .
-COPY database.py .
-COPY schemas.py .
-COPY backend_health_check.py .
-COPY security.py .
-COPY email_service.py .
-COPY otp_service.py .
-COPY redis_client.py .
-# Start FastAPI
+# Copy application code
+COPY . .
+
+# Run FastAPI
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--reload"]

@@ -6,9 +6,17 @@ import os
 from datetime import datetime
 
 def get_mac_address():
-    mac_hex = uuid.getnode()
-    mac = ":".join(f"{(mac_hex >> ele) & 0xff:02x}" for ele in range(40, -1, -8))
-    return mac.upper()
+
+    #grab mac address
+    mac_int = uuid.getnode()
+
+    #conver to HEX
+    mac_hex = f"{mac_int:012x}"
+
+    #format
+    mac_address = ":".join(mac_hex[i:i+2] for i in range(0, 12, 2))
+
+    return mac_address.upper()
 
 def get_ip_address():
     hostname = socket.gethostname()

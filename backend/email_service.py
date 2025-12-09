@@ -5,7 +5,6 @@ from email.message import EmailMessage
 
 load_dotenv()
 
-print("SMTP_PASS:", os.getenv("SMTP_PASS"))  # Debug log to check if SMTP_PASS is loaded
 SMTP_USER = "testingfacilityjegagw@gmail.com"
 SMTP_PASS = os.getenv("SMTP_PASS")
 SMTP_HOST = "smtp.gmail.com"

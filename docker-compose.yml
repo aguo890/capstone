@@ -23,6 +23,10 @@ services:
       - SQL_PASS=${CON_SQL_PASS}
       - SMTP_PASS=${SMTP_PASS}
       - USER=${USER}
+      - LDAP_ADMIN_PASSWORD=${LDAP_ADMIN_PASSWORD}
+      - LDAP_URL=ldaps://host.docker.internal:636
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   redis:
     image: redis:7.2-alpine

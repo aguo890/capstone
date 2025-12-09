@@ -8,6 +8,7 @@ import mimetypes
 from typing import Set, Optional
 import random  # <--- Make sure to add this at the top of the file
 import security  # <-- IMPORT THE NEW MODULE
+import ldap_control
 
 # --- Environment Configuration ---
 DB_CONFIG = {
@@ -116,6 +117,7 @@ def initialize_database():
                 """
                 CREATE TABLE IF NOT EXISTS users(
                     gwid VARCHAR(20) PRIMARY KEY, 
+                    posix_uid INT UNIQUE AUTO_INCREMENT,
                     email VARCHAR(100) NOT NULL UNIQUE, 
                     password VARCHAR(255) NOT NULL,
                     first_name VARCHAR(50) NOT NULL, 
@@ -1138,6 +1140,20 @@ def get_all_users(conn: mysql.connector.MySQLConnection):
         print(f"Error fetching all users: {e}")
         return []
 
+def get_last_posix_uid(conn: mysql.connector.MySQLConnection):
+    """
+    ADMIN VIEW: Fetches the highest POSIX UID currently assigned in LDAP.
+    Used to assign the next available UID for new users.
+    """
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT MAX(posix_uid) FROM users WHERE posix_uid IS NOT NULL")
+            row = cursor.fetchone()
+            return row[0] if row and row[0] is not None else 10000  # Default start UID
+    except Error as e:
+        print(f"Error fetching last POSIX UID: {e}")
+        return 10000
+
 
 def create_user(
     conn: mysql.connector.MySQLConnection,
@@ -1175,6 +1191,18 @@ def create_user(
                 query,
                 (gwid, email, hashed_password, first_name, last_name, user_type),
             )
+
+            #Get next POSIX UID
+            posix_uid = get_last_posix_uid(conn) + 1
+            
+            # Create LDAP user BEFORE db commit
+            ldap_result = ldap_control.create_ldap_user(gwid, posix_uid, first_name, last_name, email, password)
+            if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
+                return ldap_result  # Stop, do not create MySQL user
+
+            # 3. Commit transaction
             conn.commit()
 
             return {
@@ -1227,6 +1255,19 @@ def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data
             if cursor.rowcount == 0:
                 return {"success": False, "message": "User not found."}
 
+            # Update LDAP user
+            ldap_result = ldap_control.update_ldap_user(
+                gwid,
+                first_name=update_data.get("first_name"),
+                last_name=update_data.get("last_name"),
+                email=update_data.get("email"),
+                password=update_data.get("password"),
+            )
+            if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
+                return ldap_result
+
             return {"success": True, "message": "User updated successfully."}
 
     except Error as e:
@@ -1244,6 +1285,14 @@ def delete_user(conn: mysql.connector.MySQLConnection, gwid):
     try:
         with conn.cursor() as cursor:
             cursor.execute("DELETE FROM users WHERE gwid = %s", (gwid,))
+
+            # Delete LDAP user
+            ldap_result = ldap_control.delete_ldap_user(gwid)
+            if not ldap_result["success"]:
+                #rollback database changes to maintain consistency
+                conn.rollback()
+                return ldap_result 
+
             conn.commit()
 
             if cursor.rowcount == 0:
