@@ -275,6 +275,30 @@ def get_instructor_sections(conn, user_id):
         return sections_list
 
 
+# ADD THIS NEW FUNCTION AFTER get_instructor_sections
+def get_student_sections(conn, student_gwid):
+    """
+    Returns sections where the user is specifically enrolled as a STUDENT.
+    Excludes sections where they are a TA (they access those via Admin Sidebar).
+    """
+    with conn.cursor(dictionary=True) as cursor:
+        query = """
+            SELECT 
+                s.section_id, 
+                s.course_name, 
+                s.section_number,
+                u.first_name as instructor_first,
+                u.last_name as instructor_last
+            FROM sections s
+            JOIN enrollments e ON s.section_id = e.section_id
+            JOIN users u ON s.instructor_id = u.gwid
+            WHERE e.user_id = %s AND e.role = 'student'
+            ORDER BY s.course_name ASC
+        """
+        cursor.execute(query, (student_gwid,))
+        return cursor.fetchall()
+
+
 def get_section_roster(conn, section_id: int):
     """
     Fetches the specific students enrolled in a section.
@@ -282,12 +306,13 @@ def get_section_roster(conn, section_id: int):
     # Connection is now passed in. No more get_db_connection() or conn.close().
     with conn.cursor(dictionary=True) as cursor:
         # Alias GWID as id for compatibility with frontend components expecting 'id'
+        # FIX: Include 'ta' role and sort by role DESC (so 'ta' comes before 'student')
         query = """
-            SELECT u.gwid as id, u.gwid, u.first_name, u.last_name, u.email
+            SELECT u.gwid as id, u.gwid, u.first_name, u.last_name, u.email, e.role
             FROM users u
             JOIN enrollments e ON u.gwid = e.user_id
-            WHERE e.section_id = %s AND e.role = 'student'
-            ORDER BY u.last_name ASC
+            WHERE e.section_id = %s AND (e.role = 'student' OR e.role = 'ta')
+            ORDER BY e.role DESC, u.last_name ASC
         """
         cursor.execute(query, (section_id,))
         roster = cursor.fetchall()
@@ -445,29 +470,45 @@ def get_user_for_auth(conn, email: str):
 
         # 2. Check Contextual TA Status
         # Checks if user is a TA in ANY section to unlock the dashboard
-        ta_query = "SELECT 1 FROM enrollments WHERE user_id = %s AND role = 'ta' LIMIT 1"
-        cursor.execute(ta_query, (user['gwid'],))
+        ta_query = (
+            "SELECT 1 FROM enrollments WHERE user_id = %s AND role = 'ta' LIMIT 1"
+        )
+        cursor.execute(ta_query, (user["gwid"],))
         is_ta = cursor.fetchone() is not None
 
         # 3. Generate Permissions List (The "Hybrid" Logic)
         permissions = []
-        role = user['user_type']
+        role = user["user_type"]
 
-        if role == 'admin':
-            permissions = ["system:administer", "course:create", "course:delete", "roster:manage", "dashboard:view_ta", "lab:control"]
-        elif role == 'instructor':
-            permissions = ["course:create", "course:view", "roster:manage", "dashboard:view_ta", "lab:control"]
-        elif role == 'student':
+        if role == "admin":
+            permissions = [
+                "system:administer",
+                "course:create",
+                "course:delete",
+                "roster:manage",
+                "dashboard:view_ta",
+                "lab:control",
+            ]
+        elif role == "instructor":
+            permissions = [
+                "course:create",
+                "course:view",
+                "roster:manage",
+                "dashboard:view_ta",
+                "lab:control",
+            ]
+        elif role == "student":
             permissions = ["student:submit", "student:view_files"]
             if is_ta:
                 # TA Upgrade: Gives access to Dashboard and Monitoring
                 permissions.extend(["dashboard:view_ta", "roster:view", "lab:monitor"])
 
         # 4. Attach to user object
-        user['is_ta'] = is_ta
-        user['permissions'] = list(set(permissions)) # Unique list
+        user["is_ta"] = is_ta
+        user["permissions"] = list(set(permissions))  # Unique list
 
         return user
+
 
 def promote_student_to_ta(conn, section_id: int, student_gwid: str):
     """
@@ -482,7 +523,10 @@ def promote_student_to_ta(conn, section_id: int, student_gwid: str):
             """
             cursor.execute(check_query, (student_gwid, section_id))
             if not cursor.fetchone():
-                return {"success": False, "message": "Student not found in this section."}
+                return {
+                    "success": False,
+                    "message": "Student not found in this section.",
+                }
 
             # 2. Update the role
             update_query = """
@@ -492,12 +536,63 @@ def promote_student_to_ta(conn, section_id: int, student_gwid: str):
             """
             cursor.execute(update_query, (student_gwid, section_id))
             conn.commit()
-            
+
             return {"success": True, "message": "Student promoted to TA successfully."}
 
     except Error as e:
         conn.rollback()
         return {"success": False, "message": str(e)}
+
+
+def demote_ta_to_student(conn, section_id: int, student_gwid: str):
+    """
+    INSTRUCTOR ACTION: Demotes a TA back to a regular Student.
+    """
+    try:
+        with conn.cursor() as cursor:
+            # 1. Check current status first
+            check_query = (
+                "SELECT role FROM enrollments WHERE user_id = %s AND section_id = %s"
+            )
+            cursor.execute(check_query, (student_gwid, section_id))
+            row = cursor.fetchone()
+
+            if not row:
+                return {
+                    "success": False,
+                    "message": f"User {student_gwid} is not enrolled in this section.",
+                }
+
+            current_role = row[
+                0
+            ]  # Access by index or dictionary key depending on cursor type
+
+            # 2. Handle Logic
+            if current_role == "student":
+                # They are already a student, so technically "success", but we can warn the user
+                return {
+                    "success": False,
+                    "message": "This user is already a student (not a TA). Refresh the roster.",
+                }
+
+            if current_role == "ta":
+                update_query = "UPDATE enrollments SET role = 'student' WHERE user_id = %s AND section_id = %s"
+                cursor.execute(update_query, (student_gwid, section_id))
+                conn.commit()
+                return {
+                    "success": True,
+                    "message": "TA demoted to Student successfully.",
+                }
+
+            return {
+                "success": False,
+                "message": f"Cannot demote user with role: {current_role}",
+            }
+
+    except Error as e:
+        conn.rollback()
+        return {"success": False, "message": str(e)}
+
 
 def check_if_user_is_ta(conn, user_id: str):
     """
@@ -1196,7 +1291,7 @@ def import_roster_data(conn, section_id: int, students_data: list):
             """
 
             # Default password for new accounts (Students reset via Forgot Password or Admin)
-            default_password_hash = security.hash_password("change_me")
+            default_password_hash = security.hash_password("hardtoguesspassword")
 
             for student in students_data:
                 # A. Handle User Account

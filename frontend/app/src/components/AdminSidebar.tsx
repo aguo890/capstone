@@ -5,9 +5,11 @@ import gwLogo from '../assets/gw_white.png';
 import './Sidebar.css'; // We can reuse the same CSS
 
 export const AdminSidebar = () => {
-    const { logout } = useAuth();
+    const { user, logout } = useAuth(); // Destructure user
     const [isCollapsed, setIsCollapsed] = useState(false);
-    const userName = localStorage.getItem('userName') || 'Administrator';
+
+    // Derive Name from Auth Context (Source of Truth)
+    const displayName = user ? `${user.first_name} ${user.last_name}` : 'Administrator';
 
     const handleSignOut = () => {
         logout();
@@ -30,7 +32,7 @@ export const AdminSidebar = () => {
             </header>
 
             <div className="user-info">
-                {!isCollapsed && <span>{userName}</span>}
+                {!isCollapsed && <span>{displayName}</span>}
             </div>
 
             <ul className="nav-links">

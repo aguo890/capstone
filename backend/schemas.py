@@ -14,6 +14,16 @@ class EnrollRequest(BaseModel):
 
 
 # --- Section/Roster Models ---
+class PromoteRequest(BaseModel):
+    student_gwid: str
+
+
+class CreateSectionRequest(BaseModel):
+    course_name: str
+    section_number: str
+    instructor_id: str
+
+
 class Section(BaseModel):
     section_id: int
     course_name: str
@@ -62,6 +72,10 @@ class UserBase(BaseModel):
 class UserCreate(UserBase):
     gwid: str = Field(..., pattern=r"^G\d{8}$")
     password: str
+
+
+class ZipFileRequest(BaseModel):
+    filenames: List[str]
 
 
 class UserUpdate(BaseModel):

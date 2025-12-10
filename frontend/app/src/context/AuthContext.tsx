@@ -71,6 +71,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const logout = () => {
         setUser(null);
         localStorage.removeItem('jega_user');
+
+        // Context Cleanup: Remove active class selection
+        localStorage.removeItem('activeSectionId');
+        localStorage.removeItem('activeCourseName');
+
         // On logout, always redirect to the login page.
         navigate('/');
     };

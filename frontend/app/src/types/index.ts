@@ -19,6 +19,13 @@ export interface UserUpdatePayload extends Partial<Omit<User, 'gwid' | 'created_
     password?: string;
 }
 
+export interface Section {
+    section_id: number;
+    course_name: string;
+    section_number: string;
+    instructor_first: string;
+    instructor_last: string;
+}
 // Admin Dashboard Analytics Interface
 export interface SystemHealthStats {
     count_students: number;
