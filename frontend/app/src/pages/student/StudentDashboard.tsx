@@ -1,73 +1,123 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import '../LabSectionPage.css';
+
+interface Section {
+    section_id: number;
+    course_name: string;
+    section_number: string;
+    instructor_first: string;
+    instructor_last: string;
+}
 
 const StudentDashboard = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
+    const [sections, setSections] = useState<Section[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [activeId, setActiveId] = useState<number | null>(null);
+
+    useEffect(() => {
+        const fetchSections = async () => {
+            if (!user?.gwid) return;
+            try {
+                setLoading(true);
+                const storedId = localStorage.getItem('activeSectionId');
+                if (storedId) setActiveId(parseInt(storedId));
+
+                const response = await axios.get(`http://localhost:8000/api/student/${user.gwid}/sections`);
+                setSections(response.data);
+            } catch (err) {
+                console.error("Failed to load sections", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchSections();
+    }, [user]);
+
+    const handleSwitchContext = (section: Section) => {
+        // 1. Set Global Client State
+        localStorage.setItem('activeSectionId', section.section_id.toString());
+        localStorage.setItem('activeCourseName', section.section_number);
+
+        // 2. Dispatch Event so Sidebar updates immediately
+        window.dispatchEvent(new Event("section-change"));
+
+        // 3. Update local state to trigger UI refresh (Moves card to top, does NOT navigate)
+        setActiveId(section.section_id);
+    };
+
+    // Calculate Active vs Available
+    const activeSectionData = sections.find(s => s.section_id === activeId);
+    const availableSections = sections.filter(s => s.section_id !== activeId);
+
+    if (loading) return <div className="p-10">Loading...</div>;
 
     return (
-        <div className="dashboard-container" style={{ padding: '40px', maxWidth: '1200px', margin: '0 auto' }}>
+        <div className="course-sections-container">
+            <div className="content-card">
 
-            {/* Header Section */}
-            <header style={{ marginBottom: '40px', borderBottom: '1px solid #eee', paddingBottom: '20px' }}>
-                <h1 style={{ fontSize: '2.5rem', color: '#333', marginBottom: '10px' }}>Student Terminal</h1>
-                <p style={{ color: '#666', fontSize: '1.1rem' }}>
-                    Welcome back, <strong>{user?.first_name} {user?.last_name}</strong>.
-                </p>
-            </header>
-
-            {/* Main Action Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '30px' }}>
-
-                {/* Card 1: File Submissions */}
-                <div
-                    className="dashboard-card"
-                    // onClick={() => navigate('/submitted-files')}
-                    style={{
-                        backgroundColor: 'white',
-                        padding: '30px',
-                        borderRadius: '12px',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                        cursor: 'pointer',
-                        transition: 'transform 0.2s',
-                        borderLeft: '5px solid #6c5ce7'
-                    }}
-                    onMouseOver={(e) => e.currentTarget.style.transform = 'translateY(-5px)'}
-                    onMouseOut={(e) => e.currentTarget.style.transform = 'translateY(0)'}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '15px' }}>
-                        <i className="fa-solid fa-cloud-arrow-up" style={{ fontSize: '24px', color: '#6c5ce7', marginRight: '15px' }}></i>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem' }}>File Submissions</h2>
+                {/* 1. Active Section (Top Hero Card) */}
+                {activeSectionData && (
+                    <div className="current-section-container">
+                        <h2>Current Session</h2>
+                        <div className="section-card active" key={activeSectionData.section_id}>
+                            <div className="section-card-header">
+                                <h3>{activeSectionData.section_number}</h3>
+                                <span className="active-badge">SELECTED</span>
+                            </div>
+                            <p className="course-name">{activeSectionData.course_name}</p>
+                            <div className="section-details">
+                                <span>
+                                    <i className="fa-solid fa-chalkboard-user"></i> Prof. {activeSectionData.instructor_last}
+                                </span>
+                                <button
+                                    className="enter-section-btn live-btn"
+                                    onClick={() => navigate('/student/files')}
+                                >
+                                    Enter Class
+                                </button>
+                            </div>
+                        </div>
                     </div>
-                    <p style={{ color: '#666', lineHeight: '1.5' }}>
-                        Upload your lab reports, configurations, and logs. View feedback on previous submissions.
-                    </p>
-                </div>
+                )}
 
-                {/* Card 2: Lab Resources (Mockup) */}
-                <div
-                    className="dashboard-card"
-                    // onClick={() => navigate('/resources')}
-                    style={{
-                        backgroundColor: 'white',
-                        padding: '30px',
-                        borderRadius: '12px',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
-                        cursor: 'pointer',
-                        transition: 'transform 0.2s',
-                        borderLeft: '5px solid #00b894'
-                    }}
-                    onMouseOver={(e) => e.currentTarget.style.transform = 'translateY(-5px)'}
-                    onMouseOut={(e) => e.currentTarget.style.transform = 'translateY(0)'}
-                >
-                    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '15px' }}>
-                        <i className="fa-solid fa-book" style={{ fontSize: '24px', color: '#00b894', marginRight: '15px' }}></i>
-                        <h2 style={{ margin: 0, fontSize: '1.4rem' }}>Lab Resources</h2>
+                {/* 2. Available Sections Grid */}
+                <div className="other-sections-container">
+                    <h2>{activeSectionData ? "Switch Class" : "Select a Class"}</h2>
+                    <p style={{ marginBottom: '20px', color: '#666' }}>
+                        Select a course below to view its files and submit work.
+                    </p>
+
+                    <div className="sections-grid intro-sequence">
+                        {availableSections.map(section => (
+                            <div key={section.section_id} className="section-card">
+                                <div className="section-card-header">
+                                    <h3>{section.section_number}</h3>
+                                </div>
+                                <p className="course-name">{section.course_name}</p>
+                                <div className="section-details">
+                                    <span>
+                                        Prof. {section.instructor_last}
+                                    </span>
+                                    <button
+                                        className="enter-section-btn"
+                                        onClick={() => handleSwitchContext(section)}
+                                    >
+                                        Set Active
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+
+                        {sections.length === 0 && (
+                            <p style={{ fontStyle: 'italic', color: '#999' }}>You are not enrolled in any lab sections.</p>
+                        )}
                     </div>
-                    <p style={{ color: '#666', lineHeight: '1.5' }}>
-                        Access PDF manuals, network topologies, and starter code. (Locked by Instructor)
-                    </p>
                 </div>
-
             </div>
         </div>
     );

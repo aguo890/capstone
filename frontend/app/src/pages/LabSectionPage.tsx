@@ -20,6 +20,7 @@ interface Student {
     first_name: string;
     last_name: string;
     email: string;
+    role: 'student' | 'ta'; // <-- Added Role
 }
 
 interface SectionResponse {
@@ -182,6 +183,8 @@ export const LabSectionPage = () => {
         }
     };
 
+
+
     const handlePromoteStudent = async (studentGwid: string) => {
         if (!rosterSectionId) return;
         try {
@@ -189,9 +192,36 @@ export const LabSectionPage = () => {
                 student_gwid: studentGwid
             });
             setEnrollMsg("Student promoted to Teaching Assistant.");
+
+            // FIX: Refresh the list immediately so they move to the TA section
+            handleOpenRoster(rosterSectionId);
+
         } catch (err: any) {
             console.error(err);
             setEnrollMsg(err.response?.data?.detail || "Failed to promote student.");
+        }
+    };
+
+    const handleDemoteStudent = async (studentGwid: string) => {
+        if (!rosterSectionId) return;
+
+        // Confirmation Prompt
+        if (!window.confirm("Are you sure you want to remove TA privileges from this student?")) {
+            return;
+        }
+
+        try {
+            await axios.post(`http://localhost:8000/api/sections/${rosterSectionId}/demote`, {
+                student_gwid: studentGwid
+            });
+            setEnrollMsg("TA demoted back to Student.");
+
+            // Refresh list immediately
+            handleOpenRoster(rosterSectionId);
+
+        } catch (err: any) {
+            console.error(err);
+            setEnrollMsg(err.response?.data?.detail || "Failed to demote TA.");
         }
     };
 
@@ -218,7 +248,7 @@ export const LabSectionPage = () => {
             }
 
             // Trigger a section refresh to update student counts
-            const secRes = await axios.get<SectionResponse>(`http://localhost:8000/api/sections/${user?.id}`);
+            const secRes = await axios.get<SectionResponse>(`http://localhost:8000/api/sections/${user?.gwid}`);
             setSections(secRes.data.sections);
 
         } catch (err: any) {
@@ -410,28 +440,63 @@ export const LabSectionPage = () => {
                                 {/* Student List */}
                                 {rosterLoading ? <p>Loading...</p> : (
                                     <div className="student-list-container">
-                                        {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> :
-                                            rosterStudents.map(student => (
-                                                <div key={student.id} className="student-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                                    <div>
-                                                        <span className="student-name">{student.last_name}, {student.first_name}</span>
-                                                        <span className="student-email" style={{ marginLeft: '10px', color: '#666', fontSize: '0.9em' }}>{student.email}</span>
-                                                    </div>
+                                        {rosterStudents.length === 0 ? <p style={{ color: '#666' }}>No students enrolled.</p> : (
+                                            <>
+                                                {/* 1. RENDER TAs FIRST */}
+                                                {rosterStudents.filter(s => s.role === 'ta').length > 0 && (
+                                                    <>
+                                                        <h4 style={{ margin: '10px 0 5px', color: '#d97706', fontSize: '0.9em', textTransform: 'uppercase' }}>Teaching Assistants</h4>
+                                                        {rosterStudents.filter(s => s.role === 'ta').map(ta => (
+                                                            <div key={ta.id} className="student-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderLeft: '3px solid #d97706', backgroundColor: '#fffbf0' }}>
+                                                                <div>
+                                                                    <span className="student-name" style={{ fontWeight: 'bold' }}>{ta.last_name}, {ta.first_name}</span>
+                                                                    <span className="student-email" style={{ marginLeft: '10px', color: '#666', fontSize: '0.9em' }}>{ta.email}</span>
+                                                                </div>
 
-                                                    {/* INSTRUCTOR ONLY ACTION */}
-                                                    {user?.permissions.includes('roster:manage') && (
-                                                        <button
-                                                            className="icon-btn"
-                                                            title="Promote to TA"
-                                                            onClick={() => handlePromoteStudent(student.id)}
-                                                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d97706' }}
-                                                        >
-                                                            <i className="fa-solid fa-crown"></i>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            ))
-                                        }
+                                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                                    <span title="Teaching Assistant">👑</span>
+
+                                                                    {/* DEMOTE BUTTON */}
+                                                                    {user?.permissions.includes('roster:manage') && (
+                                                                        <button
+                                                                            className="icon-btn"
+                                                                            title="Remove TA Status"
+                                                                            onClick={() => handleDemoteStudent(ta.id)}
+                                                                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#c0392b', fontSize: '0.9em' }}
+                                                                        >
+                                                                            <i className="fa-solid fa-user-minus"></i>
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        ))}
+                                                    </>
+                                                )}
+
+                                                {/* 2. RENDER STUDENTS */}
+                                                <h4 style={{ margin: '15px 0 5px', color: '#666', fontSize: '0.9em', textTransform: 'uppercase' }}>Students</h4>
+                                                {rosterStudents.filter(s => s.role === 'student').map(student => (
+                                                    <div key={student.id} className="student-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                                        <div>
+                                                            <span className="student-name">{student.last_name}, {student.first_name}</span>
+                                                            <span className="student-email" style={{ marginLeft: '10px', color: '#666', fontSize: '0.9em' }}>{student.email}</span>
+                                                        </div>
+
+                                                        {/* INSTRUCTOR ONLY ACTION */}
+                                                        {user?.permissions.includes('roster:manage') && (
+                                                            <button
+                                                                className="icon-btn"
+                                                                title="Promote to TA"
+                                                                onClick={() => handlePromoteStudent(student.id)}
+                                                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#d97706' }}
+                                                            >
+                                                                <i className="fa-solid fa-crown"></i>
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </>
+                                        )}
                                     </div>
                                 )}
                             </div>

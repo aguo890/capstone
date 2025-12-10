@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 // NEW: Student Components
 import StudentLayout from './components/StudentLayout';
 import StudentDashboard from './pages/student/StudentDashboard';
+import StudentCourseView from './pages/student/StudentCourseView'; // <-- NEW IMPORT
 import { ClassFilesPage } from './pages/student/ClassFilesPage';
 import { StudentSubmissionPage } from './pages/student/StudentSubmissionPage';
 
@@ -62,20 +63,17 @@ function App() {
           </ProtectedRoute>
         }
       >
-        {/* Fix: Catch legacy flat URL from login and redirect to nested structure */}
         <Route path="/student-dashboard" element={<Navigate to="/student/dashboard" replace />} />
 
+        {/* 1. Pick your Class */}
         <Route path="/student/dashboard" element={<StudentDashboard />} />
 
-        {/* Render ClassFilesPage for file viewing */}
+        {/* 2. View Files for the ACTIVE Class */}
         <Route path="/student/files" element={<ClassFilesPage />} />
 
-        {/* Activates the Submission Page */}
+        {/* 3. Submit Work for the ACTIVE Class */}
         <Route path="/student/submit" element={<StudentSubmissionPage />} />
       </Route>
-
-      {/* Fallback Route: Redirect unknown URLs to Login */}
-      <Route path="*" element={<LoginPage />} />
     </Routes>
   );
 }

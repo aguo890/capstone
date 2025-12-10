@@ -43,16 +43,15 @@ from schemas import (
     UserCreate,
     UserUpdate,
     OTPPayload,
+    CreateSectionRequest,
+    PromoteRequest,
+    ZipFileRequest,
 )
 from otp_service import generate_otp, store_otp, verify_otp
 from email_service import send_email
 
 
 # --- LOCALLY DEFINED MODELS ---
-class CreateSectionRequest(BaseModel):
-    course_name: str
-    section_number: str
-    instructor_id: str
 
 
 UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
@@ -172,16 +171,18 @@ async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
     # The 'user' dict from database.py already has 'permissions' and 'is_ta'
     user_data_to_return = {
         "gwid": user["gwid"],
-        "id": user["id"], # Legacy ID
+        "id": user["id"],  # Legacy ID
         "email": user["email"],
         "first_name": user["first_name"],
         "last_name": user["last_name"],
         "user_type": user["user_type"],
         "is_ta": user["is_ta"],
-        "permissions": user["permissions"]
+        "permissions": user["permissions"],
     }
-    
-    print(f"Auth Success: {user['email']} (Role: {user['user_type']}, TA: {user['is_ta']})")
+
+    print(
+        f"Auth Success: {user['email']} (Role: {user['user_type']}, TA: {user['is_ta']})"
+    )
     return user_data_to_return
 
 
@@ -199,10 +200,9 @@ def create_section(request: CreateSectionRequest, db=Depends(database.get_db)):
 
     return result
 
-class PromoteRequest(BaseModel):
-    student_gwid: str
 
-@app.post("/api/section/{section_id}/promote")
+# FIX: Change 'section' to 'sections' to match frontend and other endpoints
+@app.post("/api/sections/{section_id}/promote")
 def promote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get_db)):
     """
     Promotes a student to TA for the given section.
@@ -211,6 +211,19 @@ def promote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return result
+
+
+@app.post("/api/sections/{section_id}/demote")
+def demote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get_db)):
+    """
+    Demotes a TA back to a student.
+    """
+    result = database.demote_ta_to_student(db, section_id, request.student_gwid)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
 async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db)):
     """
@@ -232,6 +245,15 @@ async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db
         raise HTTPException(
             status_code=500, detail="Internal Server Error fetching sections"
         )
+
+
+# ADD THIS NEW ENDPOINT IMMEDIATELY AFTER
+@app.get("/api/student/{gwid}/sections")
+def get_student_sections_route(gwid: str, db=Depends(database.get_db)):
+    """
+    Fetches the list of sections a student is enrolled in.
+    """
+    return database.get_student_sections(db, gwid)
 
 
 @app.get("/api/sections/{section_id}/roster")
@@ -266,7 +288,7 @@ async def enroll_students_csv(
 ):
     """
     Parses a CSV (headers: first_name, last_name, email).
-    Creates accounts for new students (password: 'change_me') and enrolls them.
+    Creates accounts for new students (password: 'hardtoguesspassword') and enrolls them.
     """
     try:
         # 1. Reset file pointer (just in case)
@@ -514,10 +536,6 @@ async def upload_student_files(
     except Exception as e:
         print(f"Student Upload Error: {e}")
         raise HTTPException(status_code=500, detail="Upload failed during processing.")
-
-
-class ZipFileRequest(BaseModel):
-    filenames: List[str]
 
 
 @app.post("/api/files/zip")

@@ -15,7 +15,9 @@ export const InstructorSidebar = () => {
     // 1. State for Active Name
     const [activeCourseName, setActiveCourseName] = useState(localStorage.getItem('activeCourseName'));
     const [savedId, setSavedId] = useState(localStorage.getItem('activeSectionId'));
-    const [userName, setUserName] = useState(localStorage.getItem('userName') || 'Instructor');
+
+    // Derive Name from Auth Context (Source of Truth)
+    const displayName = user ? `${user.first_name} ${user.last_name}` : 'Instructor';
 
     // 2. Effect: Listen for Storage changes AND Location changes (Navigation)
     // Adding location.pathname ensures we re-read storage immediately after redirecting from Login.
@@ -23,7 +25,6 @@ export const InstructorSidebar = () => {
         const updateSidebarData = () => {
             setActiveCourseName(localStorage.getItem('activeCourseName'));
             setSavedId(localStorage.getItem('activeSectionId'));
-            setUserName(localStorage.getItem('userName') || 'Instructor');
         };
 
         // Listen for cross-tab updates
@@ -86,7 +87,7 @@ export const InstructorSidebar = () => {
             </header>
 
             <div className="user-info">
-                {!isCollapsed && <span>{userName}</span>}
+                {!isCollapsed && <span>{displayName}</span>}
 
                 {/* Logic to show/hide badge text */}
                 {activeCourseName ? (
