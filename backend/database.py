@@ -12,7 +12,7 @@ import ldap_control
 
 # --- LDAP TOGGLE --- (For development/testing environments)
 # Set to True to enable LDAP authentication
-TOGGLE_LDAP = False
+TOGGLE_LDAP = True
 
 # --- Environment Configuration ---
 DB_CONFIG = {
@@ -120,15 +120,15 @@ def initialize_database():
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS users(
-                    gwid VARCHAR(20) PRIMARY KEY, 
-                    posix_uid INT UNIQUE AUTO_INCREMENT,
+                    posix_uid INT AUTO_INCREMENT UNIQUE,
+                    gwid VARCHAR(20) PRIMARY KEY,
                     email VARCHAR(100) NOT NULL UNIQUE, 
                     password VARCHAR(255) NOT NULL,
                     first_name VARCHAR(50) NOT NULL, 
                     last_name VARCHAR(50) NOT NULL,
                     role ENUM('student', 'instructor', 'admin') NOT NULL
-                )
-            """
+                ) AUTO_INCREMENT = 1000
+                """
             )
 
             cursor.execute(
@@ -1196,8 +1196,8 @@ def create_user(
                 (gwid, email, hashed_password, first_name, last_name, user_type),
             )
 
-            #Get next POSIX UID
-            posix_uid = get_last_posix_uid(conn) + 1
+            #Since the user was just created, this will be there posix_uid (do not need to +1)
+            posix_uid = get_last_posix_uid(conn)
             
             #Check if the LDAP flag is enabled
             if TOGGLE_LDAP:
