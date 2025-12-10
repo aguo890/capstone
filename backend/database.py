@@ -10,6 +10,10 @@ import random  # <--- Make sure to add this at the top of the file
 import security  # <-- IMPORT THE NEW MODULE
 import ldap_control
 
+# --- LDAP TOGGLE --- (For development/testing environments)
+# Set to True to enable LDAP authentication
+TOGGLE_LDAP = False
+
 # --- Environment Configuration ---
 DB_CONFIG = {
     "host": os.getenv("SQL_HOST", "localhost"),
@@ -1195,12 +1199,16 @@ def create_user(
             #Get next POSIX UID
             posix_uid = get_last_posix_uid(conn) + 1
             
-            # Create LDAP user BEFORE db commit
-            ldap_result = ldap_control.create_ldap_user(gwid, posix_uid, first_name, last_name, email, password)
-            if not ldap_result["success"]:
-                #rollback database changes to maintain consistency
-                conn.rollback()
-                return ldap_result  # Stop, do not create MySQL user
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+                # Create LDAP user BEFORE db commit
+                ldap_result = ldap_control.create_ldap_user(gwid, posix_uid, first_name, last_name, email, password)
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result  # Stop, do not create MySQL user
+            else:
+                pass
 
             # 3. Commit transaction
             conn.commit()
@@ -1250,23 +1258,28 @@ def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data
         with conn.cursor() as cursor:
             query = f"UPDATE users SET {', '.join(set_clauses)} WHERE gwid = %s"
             cursor.execute(query, tuple(values))
-            conn.commit()
 
             if cursor.rowcount == 0:
                 return {"success": False, "message": "User not found."}
 
-            # Update LDAP user
-            ldap_result = ldap_control.update_ldap_user(
-                gwid,
-                first_name=update_data.get("first_name"),
-                last_name=update_data.get("last_name"),
-                email=update_data.get("email"),
-                password=update_data.get("password"),
-            )
-            if not ldap_result["success"]:
-                #rollback database changes to maintain consistency
-                conn.rollback()
-                return ldap_result
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+                # Update LDAP user
+                ldap_result = ldap_control.update_ldap_user(
+                    gwid,
+                    first_name=update_data.get("first_name"),
+                    last_name=update_data.get("last_name"),
+                    email=update_data.get("email"),
+                    password=update_data.get("password"),
+                )
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result
+            else:
+                pass
+            
+            conn.commit()
 
             return {"success": True, "message": "User updated successfully."}
 
@@ -1286,12 +1299,16 @@ def delete_user(conn: mysql.connector.MySQLConnection, gwid):
         with conn.cursor() as cursor:
             cursor.execute("DELETE FROM users WHERE gwid = %s", (gwid,))
 
-            # Delete LDAP user
-            ldap_result = ldap_control.delete_ldap_user(gwid)
-            if not ldap_result["success"]:
-                #rollback database changes to maintain consistency
-                conn.rollback()
-                return ldap_result 
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+                # Delete LDAP user
+                ldap_result = ldap_control.delete_ldap_user(gwid)
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result 
+            else:
+                pass
 
             conn.commit()
 
