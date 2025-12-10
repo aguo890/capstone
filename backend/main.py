@@ -207,6 +207,7 @@ def promote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return result
+
 @app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
 async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db)):
     """
