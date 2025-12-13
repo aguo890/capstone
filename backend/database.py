@@ -271,16 +271,18 @@ def initialize_database():
 
                 # C. Devices (40 Fixed Machines)
                 device_list = [
-                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 39)
+                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 38)
                 ]
 
                 #FOR TESTING ONLY
                 #This hardcodes the two student laptops from the test environment
-
+                
                 #Student1
-                device_list.append(("LAB-39", "10:65:30:2E:D8:20"))
+                device_list.append(("LAB-38", "10:65:30:2E:D8:20"))
                 #Student2
-                device_list.append(("LAB-40", "10:65:30:25:84:18"))
+                device_list.append(("LAB-39", "10:65:30:25:84:18"))
+                #Student3
+                device_list.append(("LAB-40", "C8:F7:50:27:BD:FF"))
 
                 cursor.executemany(
                     "INSERT INTO devices (name, mac_address) VALUES (%s, %s)",
