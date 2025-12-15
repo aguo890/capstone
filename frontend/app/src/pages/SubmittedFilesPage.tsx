@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios'; // Import Axios
+import { useAuth } from '../context/AuthContext'; // Access User Context
 import './FileSharingPage.css'; // Import the Golden Standard CSS
 import './SubmittedFilesPage.css'; // Import only the special overrides
 
-// The strictly typed interface matching the 'get_student_submissions_view' SQL query
+// --- STRICT TYPES ---
 interface StudentSubmissionRow {
-    user_id: number;
+    user_id: string; // GWIDs are strings
     first_name: string;
     last_name: string;
     email: string;
@@ -28,18 +29,68 @@ const formatBytes = (bytes: number, decimals = 2) => {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 };
 
+// --- HELPER HOOK: Makes localStorage reactive ---
+// This polls localStorage so the table updates immediately when you use the Sidebar
+function useActiveSectionId() {
+    const [sectionId, setSectionId] = useState<string | null>(localStorage.getItem('activeSectionId'));
+
+    useEffect(() => {
+        const intervalId = setInterval(() => {
+            const current = localStorage.getItem('activeSectionId');
+            if (current !== sectionId) {
+                setSectionId(current);
+            }
+        }, 500); // Check every 500ms for sidebar changes
+
+        return () => clearInterval(intervalId);
+    }, [sectionId]);
+
+    return sectionId;
+}
+
 export const SubmittedFilesPage = () => {
+    // 1. Use the helper hook to get the REAL active section
+    const activeSectionId = useActiveSectionId();
+    const { user } = useAuth(); // Get the current user state
+
+    // NEW: Read the active course name directly from localStorage, like the sidebar
+    const [activeCourseName, setActiveCourseName] = useState<string | null>(localStorage.getItem('activeCourseName'));
+
+    // This effect keeps the course name synchronized with the sidebar
+    useEffect(() => {
+        const handleStorageChange = () => {
+            setActiveCourseName(localStorage.getItem('activeCourseName'));
+        };
+
+        // Listen for the custom 'storage' event dispatched by the sidebar
+        window.addEventListener('storage', handleStorageChange);
+
+        // Clean up the listener when the component unmounts
+        return () => {
+            window.removeEventListener('storage', handleStorageChange);
+        };
+    }, []);
+
     const [submissionData, setSubmissionData] = useState<StudentSubmissionRow[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(false);
     const [isZipping, setIsZipping] = useState(false);
-    const [zipProgress, setZipProgress] = useState(0); // NEW: Track Percentage
+    const [zipProgress, setZipProgress] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [isDropdownOpen, setDropdownOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
 
+    // 3. Fetch Data whenever activeSectionId changes
     useEffect(() => {
+        if (!activeSectionId) {
+            setSubmissionData([]);
+            setIsLoading(false);
+            return;
+        }
+
         setIsLoading(true);
-        fetch(`${API_BASE_URL}/api/files/student`)
+        setError(null);
+
+        fetch(`${API_BASE_URL}/api/files/student?section_id=${activeSectionId}`)
             .then(res => res.json())
             .then(data => {
                 if (Array.isArray(data)) {
@@ -54,9 +105,9 @@ export const SubmittedFilesPage = () => {
                 setError("Failed to load submissions.");
             })
             .finally(() => setIsLoading(false));
-    }, []);
+    }, [activeSectionId]); // <--- CRITICAL: Re-run when sidebar changes section
 
-    // Filter Logic: Filters the live data based on the search term
+    // --- Filtering Logic ---
     const filteredData = useMemo(() => {
         if (!searchTerm) return submissionData;
 
@@ -66,7 +117,7 @@ export const SubmittedFilesPage = () => {
             row.first_name.toLowerCase().includes(lowerTerm) ||
             row.email.toLowerCase().includes(lowerTerm) ||
             (row.original_filename && row.original_filename.toLowerCase().includes(lowerTerm)) ||
-            row.user_id.toString().includes(lowerTerm)
+            (row.user_id && row.user_id.toLowerCase().includes(lowerTerm))
         );
     }, [submissionData, searchTerm]);
 
@@ -80,28 +131,21 @@ export const SubmittedFilesPage = () => {
                 let aValue: any = a[sortConfig.key as keyof StudentSubmissionRow];
                 let bValue: any = b[sortConfig.key as keyof StudentSubmissionRow];
 
-                // Special handling for composite 'student' column
                 if (sortConfig.key === 'student') {
                     aValue = `${a.first_name} ${a.last_name}`.toLowerCase();
                     bValue = `${b.first_name} ${b.last_name}`.toLowerCase();
                 }
-                // Handle generic strings
                 else if (typeof aValue === 'string') {
                     aValue = aValue.toLowerCase();
                     bValue = bValue?.toLowerCase();
                 }
 
-                // Push nulls to the bottom
                 if (aValue === bValue) return 0;
                 if (aValue === null || aValue === undefined) return 1;
                 if (bValue === null || bValue === undefined) return -1;
 
-                if (aValue < bValue) {
-                    return sortConfig.direction === 'asc' ? -1 : 1;
-                }
-                if (aValue > bValue) {
-                    return sortConfig.direction === 'asc' ? 1 : -1;
-                }
+                if (aValue < bValue) return sortConfig.direction === 'asc' ? -1 : 1;
+                if (aValue > bValue) return sortConfig.direction === 'asc' ? 1 : -1;
                 return 0;
             });
         }
@@ -117,17 +161,12 @@ export const SubmittedFilesPage = () => {
     };
 
     const getSortIcon = (key: string) => {
-        if (!sortConfig || sortConfig.key !== key) {
-            return 'fa-sort'; // Default neutral icon
-        }
+        if (!sortConfig || sortConfig.key !== key) return 'fa-sort';
         return sortConfig.direction === 'asc' ? 'fa-sort-up' : 'fa-sort-down';
     };
 
     const handleExportCSV = () => {
-        // 1. Define Headers
         const headers = ['Student Name', 'GWID', 'Email', 'Computer', 'File Name', 'Size (Bytes)', 'Uploaded On'];
-
-        // 2. Map Data to Rows (Sanitize with quotes to handle commas within data)
         const rows = filteredData.map(row => [
             `"${row.first_name} ${row.last_name}"`,
             `"${row.user_id}"`,
@@ -138,13 +177,7 @@ export const SubmittedFilesPage = () => {
             `"${row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : '-'}"`
         ]);
 
-        // 3. Construct CSV String
-        const csvContent = [
-            headers.join(','),
-            ...rows.map(r => r.join(','))
-        ].join('\n');
-
-        // 4. Create Blob & Trigger Download
+        const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -153,11 +186,10 @@ export const SubmittedFilesPage = () => {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        setDropdownOpen(false); // Close dropdown
+        setDropdownOpen(false);
     };
 
     const handleDownloadZip = async () => {
-        // 1. Filter valid files from current view
         const filesToZip = filteredData
             .map(r => r.stored_filename)
             .filter((f): f is string => f !== null && f !== "");
@@ -171,31 +203,23 @@ export const SubmittedFilesPage = () => {
         setZipProgress(0);
 
         try {
-            // 2. Request ZIP from Backend using Axios
-            // Note: We cannot track "File 1... File 2..." strictly because the server zips in memory.
-            // However, we CAN track the exact download percentage of the resulting zip file.
             const response = await axios.post(`${API_BASE_URL}/api/files/zip`,
-                { filenames: filesToZip },
+                { filenames: filesToZip, section_id: activeSectionId },
                 {
-                    responseType: 'blob', // CRITICAL: Treat response as binary
+                    responseType: 'blob',
                     onDownloadProgress: (progressEvent) => {
                         const total = progressEvent.total || 0;
                         const current = progressEvent.loaded;
-
                         if (total > 0) {
-                            // Standard Progress Calculation
                             const percent = Math.round((current / total) * 100);
                             setZipProgress(percent);
                         } else {
-                            // Fallback if server doesn't send Content-Length (Chunked)
-                            // We simulate progress to show activity
                             setZipProgress((prev) => (prev < 90 ? prev + 10 : prev));
                         }
                     }
                 }
             );
 
-            // 3. Create Blob & Trigger Download
             const blob = new Blob([response.data], { type: 'application/zip' });
             const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -216,6 +240,30 @@ export const SubmittedFilesPage = () => {
 
     return (
         <div className="content-card">
+            {/* Context Header */}
+            <div className="toolbar" style={{ justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #f0f0f0', marginBottom: '15px', paddingBottom: '15px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    {!activeSectionId ? (
+                        <h2 style={{ margin: 0, color: '#dc3545', fontSize: '1.2rem' }}>
+                            <i className="fa-solid fa-triangle-exclamation"></i> No Class Selected
+                        </h2>
+                    ) : (
+                        <>
+                            <h2 style={{ margin: 0, color: '#333', fontSize: '1.5rem', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <i className="fa-solid fa-chalkboard-user" style={{ color: '#007bff' }}></i>
+                                {activeCourseName ? activeCourseName : `Section #${activeSectionId}`}
+                            </h2>
+                        </>
+                    )}
+                </div>
+                {activeSectionId && (
+                    <div style={{ textAlign: 'right' }}>
+                        <span className="badge badge-success" style={{ padding: '8px 12px', fontSize: '0.85rem', borderRadius: '20px', backgroundColor: '#e6f4ea', color: '#1e7e34', border: '1px solid #c3e6cb' }}>
+                            <i className="fa-solid fa-signal"></i> Live Connection
+                        </span>
+                    </div>
+                )}
+            </div>
 
             <div className="toolbar">
                 <div className="search-container">
@@ -231,45 +279,18 @@ export const SubmittedFilesPage = () => {
                     <button
                         className="btn btn-secondary"
                         onClick={handleDownloadZip}
-                        disabled={isZipping}
-                        style={{
-                            minWidth: '200px',
-                            position: 'relative',
-                            overflow: 'hidden'
-                        }}
+                        disabled={isZipping || !activeSectionId || filteredData.length === 0}
+                        style={{ minWidth: '200px', position: 'relative', overflow: 'hidden' }}
                     >
-                        {/* Background Progress Bar (Fill Effect) */}
                         {isZipping && (
                             <div style={{
-                                position: 'absolute',
-                                left: 0,
-                                top: 0,
-                                bottom: 0,
-                                width: `${zipProgress}%`,
-                                backgroundColor: 'rgba(0, 0, 0, 0.1)', // Subtle darken effect
-                                transition: 'width 0.2s ease-in-out',
-                                zIndex: 0
+                                position: 'absolute', left: 0, top: 0, bottom: 0, width: `${zipProgress}%`,
+                                backgroundColor: 'rgba(0, 0, 0, 0.1)', transition: 'width 0.2s ease-in-out', zIndex: 0
                             }} />
                         )}
-
-                        {/* Foreground Text */}
                         <div style={{ position: 'relative', zIndex: 1 }}>
                             {isZipping ? (
-                                <>
-                                    {zipProgress === 0 ? (
-                                        // Phase 1: Waiting for Server (Archiving)
-                                        <>
-                                            <i className="icon fa-solid fa-circle-notch fa-spin"></i>
-                                            Archiving {filteredData.length} Files...
-                                        </>
-                                    ) : (
-                                        // Phase 2: Downloading the Stream
-                                        <>
-                                            <i className="icon fa-solid fa-download"></i>
-                                            Downloading: {zipProgress}%
-                                        </>
-                                    )}
-                                </>
+                                zipProgress === 0 ? <><i className="fa-solid fa-circle-notch fa-spin"></i> Archiving...</> : <><i className="fa-solid fa-download"></i> {zipProgress}%</>
                             ) : (
                                 <><i className="icon fa-solid fa-download"></i> Download All (.zip)</>
                             )}
@@ -277,8 +298,7 @@ export const SubmittedFilesPage = () => {
                     </button>
                     <div className="dropdown-container">
                         <button className="btn btn-primary" onClick={() => setDropdownOpen(!isDropdownOpen)}>
-                            Export
-                            <i className={`icon fa-solid fa-caret-down ${isDropdownOpen ? 'open' : ''}`}></i>
+                            Export <i className={`icon fa-solid fa-caret-down ${isDropdownOpen ? 'open' : ''}`}></i>
                         </button>
                         {isDropdownOpen && (
                             <ul className="dropdown-menu">
@@ -290,10 +310,16 @@ export const SubmittedFilesPage = () => {
             </div>
 
             <div className="file-list-section">
+                {isLoading && (
+                    <div style={{ textAlign: 'center', padding: '20px' }}>
+                        <i className="fa-solid fa-spinner fa-spin"></i> Loading data...
+                    </div>
+                )}
+
                 {!isLoading && !error && filteredData.length === 0 && (
                     <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
                         <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
-                        <p>No files have been submitted yet</p>
+                        <p>{activeSectionId ? "No files have been submitted yet" : "Select a class to view submissions"}</p>
                     </div>
                 )}
 
@@ -305,7 +331,7 @@ export const SubmittedFilesPage = () => {
                                     Student <i className={`icon fa-solid ${getSortIcon('student')}`}></i>
                                 </th>
                                 <th className="sortable col-center col-gwid" onClick={() => requestSort('user_id')}>
-                                    GWID/ID <i className={`icon fa-solid ${getSortIcon('user_id')}`}></i>
+                                    GWID <i className={`icon fa-solid ${getSortIcon('user_id')}`}></i>
                                 </th>
                                 <th className="sortable col-email" onClick={() => requestSort('email')}>
                                     Email <i className={`icon fa-solid ${getSortIcon('email')}`}></i>
@@ -320,14 +346,13 @@ export const SubmittedFilesPage = () => {
                                     Size <i className={`icon fa-solid ${getSortIcon('file_size')}`}></i>
                                 </th>
                                 <th className="sortable col-center col-date" onClick={() => requestSort('upload_timestamp')}>
-                                    Uploaded On <i className={`icon fa-solid ${getSortIcon('upload_timestamp')}`}></i>
+                                    Uploaded <i className={`icon fa-solid ${getSortIcon('upload_timestamp')}`}></i>
                                 </th>
                                 <th className="col-center col-actions">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {sortedData.map((row) => (
-                                // CRITICAL FIX: Unique key per file, not per student
                                 <tr key={row.file_id ? `file-${row.file_id}` : `student-${row.user_id}`}>
                                     <td className="col-student">{row.first_name} {row.last_name}</td>
                                     <td className="col-center">{row.user_id}</td>
@@ -341,7 +366,8 @@ export const SubmittedFilesPage = () => {
                                     <td className="col-center">
                                         {row.file_id && row.stored_filename ? (
                                             <a
-                                                href={`${API_BASE_URL}/api/download/${row.stored_filename}`}
+                                                // FIXED: Strip the folder prefix so URL is .../section/filename.ext
+                                                href={`${API_BASE_URL}/api/download/student/${activeSectionId}/${row.stored_filename.split('/').pop()}`}
                                                 className="download-link"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
@@ -360,6 +386,5 @@ export const SubmittedFilesPage = () => {
                 )}
             </div>
         </div>
-        // End Content Card
     );
 };

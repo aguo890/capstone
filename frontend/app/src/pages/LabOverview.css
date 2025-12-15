@@ -2,13 +2,16 @@
 /*         LAB OVERVIEW DASHBOARD STYLES       */
 /* =========================================== */
 
-
-
 /* --- HEADER SECTION --- */
 .lab-header-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    margin-bottom: 10px;
+}
+
+.lab-header-row h1 {
+    margin-bottom: 0;
 }
 
 .lab-summary {

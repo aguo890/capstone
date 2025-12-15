@@ -92,6 +92,37 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     };
 
     // Handler to open the modal in "Create" mode
+    // Handler: Export Users to CSV
+    const handleExportCSV = () => {
+        if (users.length === 0) {
+            alert("No users to export.");
+            return;
+        }
+
+        const headers = ["GWID", "First Name", "Last Name", "Email", "Role"];
+        const rows = users.map(u => [
+            u.gwid,
+            u.first_name,
+            u.last_name,
+            u.email,
+            u.user_type
+        ]);
+
+        const csvContent = [
+            headers.join(","),
+            ...rows.map(row => row.join(","))
+        ].join("\n");
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `jega_users_export_${new Date().toISOString().slice(0, 10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
     const handleOpenCreateModal = () => {
         setEditingUser(null); // No user data for creation
         setIsModalOpen(true);
@@ -138,6 +169,11 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     >
                         {isUploading ? 'Uploading...' : '📂 Bulk Upload (CSV)'}
                     </button>
+
+                    <button className="action-btn" onClick={handleExportCSV}>
+                        ⬇ Export CSV
+                    </button>
+
                     <button className="action-btn" onClick={handleOpenCreateModal}>Add New User</button>
                 </div>
             </div>

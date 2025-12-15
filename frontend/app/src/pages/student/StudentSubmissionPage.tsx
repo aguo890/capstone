@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, ChangeEvent, useCallback } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom'; // <-- NEW IMPORT
+import { useNavigate } from 'react-router-dom';
 import '../FileSharingPage.css';
+import { FilePreviewModal } from '../../components/FilePreviewModal';
+
 
 // --- Icon Component (SVG) ---
 const FileIcon = () => (
@@ -26,10 +28,9 @@ interface SharedFile {
 }
 
 const API_BASE_URL = 'http://localhost:8000';
-
 export const StudentSubmissionPage = () => {
     const { user } = useAuth();
-    const navigate = useNavigate(); // <-- NEW
+    const navigate = useNavigate();
 
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
     const [myFiles, setMyFiles] = useState<SharedFile[]>([]);
@@ -38,7 +39,10 @@ export const StudentSubmissionPage = () => {
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // --- NEW: Context State ---
+    // --- NEW: State to control the modal ---
+    const [fileToPreview, setFileToPreview] = useState<File | null>(null);
+    const [previewedFiles, setPreviewedFiles] = useState<Set<string>>(new Set());
+
     const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
     const [courseName, setCourseName] = useState<string>("");
 
@@ -69,21 +73,22 @@ export const StudentSubmissionPage = () => {
 
         setIsLoading(true);
         setError(null);
+        setPreviewedFiles(new Set());
+
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/files/student`);
+            // FIX: Pass section_id to the backend as a query param.
+            // Without this, the backend returns [] to prevent crashes.
+            const response = await axios.get(`${API_BASE_URL}/api/files/student`, {
+                params: { section_id: currentSid }
+            });
+
             const allFiles = response.data as SharedFile[];
 
-            // FILTER: Must match Email AND Section ID
-            // Note: Currently backend might not send section_id yet, 
-            // but we prepare the frontend logic for it.
+            // FILTER: The backend returns ALL submissions for the section (for instructors).
+            // We must filter client-side to only show the CURRENT student's files.
             const filteredFiles = allFiles.filter((f: any) => {
-                const emailMatch = f.email === user.email || f.student_email === user.email;
-
-                // If backend sends section_id, filter by it. 
-                // If not, we currently show all (Backwards Compat until backend update).
-                const sectionMatch = f.section_id ? f.section_id.toString() === currentSid : true;
-
-                return emailMatch && sectionMatch;
+                // The backend joins on the user table returning 'email'
+                return f.email === user.email || f.student_email === user.email;
             });
 
             setMyFiles(filteredFiles);
@@ -101,13 +106,14 @@ export const StudentSubmissionPage = () => {
         }
     }, [fetchMyFiles, activeSectionId]);
 
-    // ... (File Selection Handlers handleFilesSelected, chooseFile, etc. - SAME AS BEFORE) ...
     const handleFilesSelected = (uploadedFiles: FileList | null) => {
         if (!uploadedFiles) return;
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
         setSelectedFiles(Array.from(uploadedFiles));
         setError(null);
+        // --- NEW: Reset preview tracking when files change ---
+        setPreviewedFiles(new Set());
     };
 
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -131,8 +137,12 @@ export const StudentSubmissionPage = () => {
     };
     const handleRemoveFile = (index: number) => {
         setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+        setPreviewedFiles(new Set());
     };
-
+    const handlePreview = (file: File) => {
+        setPreviewedFiles(prev => new Set(prev).add(file.name));
+        setFileToPreview(file);
+    };
     // --- UPLOAD LOGIC (UPDATED) ---
     const handleUpload = async () => {
         if (selectedFiles.length === 0) { setError("No files selected."); return; }
@@ -169,6 +179,10 @@ export const StudentSubmissionPage = () => {
             setError(msg);
         }
     };
+
+    const isSubmitDisabled = selectedFiles.length === 0 ||
+        selectedFiles.length !== previewedFiles.size ||
+        (uploadProgress > 0 && uploadProgress < 100);
 
     // ... (handleCancel, resetState, formatBytes, handleDownload - SAME AS BEFORE) ...
     const handleCancel = () => {
@@ -237,10 +251,15 @@ export const StudentSubmissionPage = () => {
                             {selectedFiles.map((file, index) => (
                                 <li key={index}>
                                     <div className="file-details">
+                                        {previewedFiles.has(file.name) && <span className="preview-checkmark">✔</span>}
                                         <span className="file-name" title={file.name}>{file.name}</span>
                                         <span className="file-size">{formatBytes(file.size)}</span>
                                     </div>
-                                    <button onClick={() => handleRemoveFile(index)} className="remove-file-btn">&times;</button>
+                                    {/* --- NEW: Actions with Preview Button --- */}
+                                    <div className="file-actions">
+                                        <button onClick={() => handlePreview(file)} className="btn-preview">Preview</button>
+                                        <button onClick={() => handleRemoveFile(index)} className="remove-file-btn">&times;</button>
+                                    </div>
                                 </li>
                             ))}
                         </ul>
@@ -256,7 +275,12 @@ export const StudentSubmissionPage = () => {
                         </div>
                         <div className="action-buttons">
                             <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
-                            <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleUpload}
+                                disabled={isSubmitDisabled}
+                                title={isSubmitDisabled && selectedFiles.length > 0 ? "You must preview all selected files before submitting." : ""}
+                            >
                                 {uploadProgress > 0 && uploadProgress < 100 ? `Uploading...` : `Submit to ${courseName}`}
                             </button>
                         </div>
@@ -304,6 +328,12 @@ export const StudentSubmissionPage = () => {
                     </table>
                 )}
             </div>
+
+            {/* --- NEW: Use the modular component --- */}
+            <FilePreviewModal
+                file={fileToPreview}
+                onClose={() => setFileToPreview(null)}
+            />
         </div>
     );
 };

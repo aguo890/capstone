@@ -8,6 +8,7 @@ type AuthContextType = {
     user: User | null; // Explicitly allow null for logged-out state
     isLoading: boolean;
     login: (email: string, password: string) => Promise<void>;
+    loginWithUserObject: (userData: User) => void; // <-- ADD THIS
     logout: () => void;
 };
 
@@ -50,21 +51,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         const authenticatedUser = response.data as User;
         if (authenticatedUser?.user_type) {
-            setUser(authenticatedUser);
-            localStorage.setItem('jega_user', JSON.stringify(authenticatedUser));
-
-            // *** CRITICAL FIX: The redirect logic is corrected here ***
-            if (authenticatedUser.user_type === 'admin') {
-                navigate('/admin-dashboard');
-            } else if (authenticatedUser.user_type === 'instructor' || (authenticatedUser.user_type === 'student' && authenticatedUser.is_ta)) {
-                // A primary instructor OR a student-TA should go to the instructor dashboard.
-                navigate('/course-sections');
-            } else {
-                // This now correctly handles only non-TA students
-                navigate('/student-dashboard');
-            }
+            // Instead of duplicating code, just call our new function!
+            loginWithUserObject(authenticatedUser);
         } else {
             throw new Error('Invalid authentication response from server.');
+        }
+    };
+
+    // --- NEW FUNCTION FOR DEV MODE BYPASS ---
+    const loginWithUserObject = (authenticatedUser: User) => {
+        // 1. Strict Hygiene: Wipe any stale section data immediately
+        localStorage.removeItem('activeSectionId');
+        localStorage.removeItem('activeCourseName');
+
+        // This function handles the final steps for ANY successful login
+        setUser(authenticatedUser);
+        localStorage.setItem('jega_user', JSON.stringify(authenticatedUser));
+
+        // Centralized redirect logic
+        if (authenticatedUser.user_type === 'admin') {
+            navigate('/admin-dashboard');
+        } else if (authenticatedUser.user_type === 'instructor' || (authenticatedUser.user_type === 'student' && authenticatedUser.is_ta)) {
+            navigate('/course-sections');
+        } else {
+            navigate('/student-dashboard');
         }
     };
 
@@ -76,12 +86,17 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         localStorage.removeItem('activeSectionId');
         localStorage.removeItem('activeCourseName');
 
+        // 2. Event Dispatch: Notify Sidebars to lock immediately
+        window.dispatchEvent(new Event("storage"));
+
         // On logout, always redirect to the login page.
         navigate('/');
     };
 
+
+
     // This allows the whole app to know about the user and the login/logout functions
-    const value = { user, isLoading, login, logout };
+    const value = { user, isLoading, login, loginWithUserObject, logout }; // <-- ADD loginWithUserObject
 
     // Don't render the rest of the app until we have checked for an existing session
     if (isLoading) {

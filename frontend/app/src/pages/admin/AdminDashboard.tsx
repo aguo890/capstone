@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
 import { SystemHealthStats, User, UserUpdatePayload } from '../../types'; // Centralized types
 import { UserManagement } from '../../components/admin/UserManagement'; // Import the new component
+import { AuditLogViewer } from '../../components/admin/AuditLogViewer'; // Import Audit Viewer
 import { AdminCharts } from '../../components/admin/AdminCharts'; // Import Charts
 import './AdminDashboard.css';
 
@@ -22,7 +23,7 @@ export const AdminDashboard: React.FC = () => {
     const [isPurging, setIsPurging] = useState<boolean>(false);
 
     // Data Explorer State
-    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users'>('stats');
+    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'audit'>('stats');
     const [selectedTable, setSelectedTable] = useState<string>('users');
     const [tableData, setTableData] = useState<Record<string, any>[]>([]);
     const [tableLoading, setTableLoading] = useState<boolean>(false);
@@ -117,8 +118,9 @@ export const AdminDashboard: React.FC = () => {
 
     // --- User Management API Handlers ---
 
-    const fetchUsers = useCallback(async () => {
-        setUsersLoading(true);
+    // Now accepts a 'silent' flag to prevent UI flickering during background updates
+    const fetchUsers = useCallback(async (silent = false) => {
+        if (!silent) setUsersLoading(true);
         setUsersError(null);
         try {
             // Parallel Fetch: Get Users AND Active Connections to determine who is online
@@ -148,42 +150,14 @@ export const AdminDashboard: React.FC = () => {
         }
     }, []);
 
-    const handleExportCSV = () => {
-        if (users.length === 0) {
-            setActionStatus({ message: "No users to export.", type: 'error' });
-            return;
-        }
-
-        const headers = ["GWID", "First Name", "Last Name", "Email", "Role"];
-        const rows = users.map(u => [
-            u.gwid,
-            u.first_name,
-            u.last_name,
-            u.email,
-            u.user_type
-        ]);
-
-        const csvContent = [
-            headers.join(","),
-            ...rows.map(row => row.join(","))
-        ].join("\n");
-
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", `jega_users_export_${new Date().toISOString().slice(0, 10)}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
+    // handleExportCSV moved to UserManagement component
 
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
             await axios.post('http://localhost:8000/api/admin/users/', userData);
-            await fetchUsers(); // Refresh list on success
+            await fetchUsers(true); // SILENT REFRESH (No flicker)
             setActionStatus({ message: `User ${userData.gwid} created successfully.`, type: 'success' });
-            return true; // Indicate success to the child component
+            return true;
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
             console.error("Create User Error:", err);
@@ -195,9 +169,9 @@ export const AdminDashboard: React.FC = () => {
     const handleUpdateUser = async (gwid: string, userData: UserUpdatePayload) => {
         try {
             await axios.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
-            await fetchUsers(); // Refresh list on success
+            await fetchUsers(true); // SILENT REFRESH
             setActionStatus({ message: `User ${gwid} updated successfully.`, type: 'success' });
-            return true; // Indicate success
+            return true;
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
             console.error("Update User Error:", err);
@@ -212,7 +186,7 @@ export const AdminDashboard: React.FC = () => {
         }
         try {
             await axios.delete(`http://localhost:8000/api/admin/users/${gwid}`);
-            await fetchUsers(); // Refresh list on success
+            await fetchUsers(true); // SILENT REFRESH
             setActionStatus({ message: `User ${gwid} deleted successfully.`, type: 'success' });
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
@@ -221,9 +195,12 @@ export const AdminDashboard: React.FC = () => {
         }
     };
 
+    // Auto-refresh Analytics when switching to the stats tab
     useEffect(() => {
-        fetchStats();
-    }, []);
+        if (viewMode === 'stats') {
+            fetchStats();
+        }
+    }, [viewMode]);
 
     // Effect: Fetch data for the active view (Data Explorer or User Management)
     useEffect(() => {
@@ -302,6 +279,12 @@ export const AdminDashboard: React.FC = () => {
                             onClick={() => setViewMode('users')}
                         >
                             User Management
+                        </button>
+                        <button
+                            className={`tab-btn ${viewMode === 'audit' ? 'active' : ''}`}
+                            onClick={() => setViewMode('audit')}
+                        >
+                            Audit Logs
                         </button>
                     </div>
                 </div>
@@ -419,11 +402,6 @@ export const AdminDashboard: React.FC = () => {
             ) : viewMode === 'users' ? (
                 /* USER MANAGEMENT VIEW */
                 <div className="user-management-wrapper">
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
-                        <button className="action-btn" onClick={handleExportCSV}>
-                            ⬇ Export CSV
-                        </button>
-                    </div>
                     <UserManagement
                         users={users}
                         isLoading={usersLoading}
@@ -433,10 +411,13 @@ export const AdminDashboard: React.FC = () => {
                         onDeleteUser={handleDeleteUser}
                         actionStatus={actionStatus}
                         clearActionStatus={() => setActionStatus(null)}
-                        // @ts-ignore - Prop will be added in next step
+                        // @ts-ignore
                         activeGwids={activeGwids}
                     />
                 </div>
+            ) : viewMode === 'audit' ? (
+                /* AUDIT LOG VIEW */
+                <AuditLogViewer />
             ) : (
                 /* DATA EXPLORER VIEW */
                 <div className="data-explorer-container">
@@ -454,6 +435,7 @@ export const AdminDashboard: React.FC = () => {
                             <option value="devices">Devices (Physical)</option>
                             <option value="shared_files">Shared Files (Instructor)</option>
                             <option value="layout_tables">Lab Layouts</option>
+                            <option value="audit_logs">Audit Logs (Raw)</option>
                         </select>
                     </div>
 

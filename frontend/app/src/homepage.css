@@ -73,7 +73,7 @@ body {
 /* --- Dashboard / Content Cards --- */
 .content-card {
     background-color: #ffffff;
-    padding: 40px;
+    padding: 20px 30px 20px 30px;
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
     /* min-height has been removed to allow flexbox to control height */

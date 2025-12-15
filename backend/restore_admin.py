@@ -1,4 +1,8 @@
-from dotenv import load_dotenv
+# File is deprecated, this has no use.
+
+from dotenv import l
+
+oad_dotenv
 
 load_dotenv()  # <--- CRITICAL: Loads environment variables from .env
 
