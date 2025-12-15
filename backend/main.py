@@ -17,6 +17,7 @@ from fastapi import (
     Header,
     Depends,
     APIRouter,
+    Query,
     Request,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -58,6 +59,12 @@ UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
 STUD_UPLOAD_DIRECTORY = "./student_submissions"  # Student Homework
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 os.makedirs(STUD_UPLOAD_DIRECTORY, exist_ok=True)
+# --- CONFIGURATION ---
+IS_DEV = os.getenv("JEGA_ENV") == "development"
+if IS_DEV:
+    print("⚠️  RUNNING IN DEVELOPMENT MODE ⚠️")
+    print(" - 2FA bypassed for @test.com emails")
+    print(" - Seed endpoint active at /api/dev/seed")
 
 
 # --- NEW: Lifespan Context Manager ---
@@ -71,7 +78,15 @@ async def lifespan(app: FastAPI):
     print("--- Running Application Startup Logic ---")
 
     # 1. Initialize database schema and populate with dummy data if needed
-    database.initialize_database()
+    # REFACTORED: Manually create/close a connection for the startup process
+    conn = None
+    try:
+        conn = database.get_db_connection()
+        if conn:
+            database.initialize_database(conn)
+    finally:
+        if conn and conn.is_connected():
+            conn.close()
 
     # 2. Synchronize the database with the actual files on disk to remove orphans
     # FOR STABILITY TESTING: We skip this to prevent startup hangs.
@@ -106,6 +121,90 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+# --- NEW: Admin User Management Router ---
+admin_user_router = APIRouter(
+    prefix="/api/admin/users",
+    tags=["Admin - User Management"],
+    # dependencies=[Depends(get_current_admin_user)] # TODO: Add security dependency
+)
+
+
+@admin_user_router.get("/")
+def get_all_users(db=Depends(database.get_db)):
+    """Fetches a list of all users in the system."""
+    users = database.get_all_users(conn=db)
+    return users
+
+
+@admin_user_router.post("/", status_code=201)
+def create_new_user(user: UserCreate, db=Depends(database.get_db)):
+    """Creates a new user account."""
+    # Basic validation (partially handled by Pydantic, but good for enums)
+    if user.user_type not in ["student", "instructor", "admin"]:
+        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
+
+    result = database.create_user(
+        conn=db,
+        gwid=user.gwid,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        email=user.email,
+        user_type=user.user_type,
+        password=user.password,
+    )
+    if not result["success"]:
+        raise HTTPException(
+            status_code=409, detail=result["message"]
+        )  # 409 Conflict for duplicates
+    return result
+
+
+@admin_user_router.put("/{user_gwid}")
+def update_user(user_gwid: str, user_update: UserUpdate, db=Depends(database.get_db)):
+    """Updates an existing user's details."""
+    # Convert Pydantic model to a dictionary, excluding any fields that were not sent
+    update_data = user_update.dict(exclude_unset=True)
+
+    if "user_type" in update_data and update_data["user_type"] not in [
+        "student",
+        "instructor",
+        "admin",
+    ]:
+        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
+
+    result = database.update_user_details(
+        conn=db, gwid=user_gwid, update_data=update_data
+    )
+    if not result["success"]:
+        # Use 404 for not found, 409 for duplicate email conflict
+        status_code = 404 if "not found" in result["message"] else 409
+        raise HTTPException(status_code=status_code, detail=result["message"])
+    return result
+
+
+@admin_user_router.delete("/{user_gwid}")
+def delete_existing_user(user_gwid: str, db=Depends(database.get_db)):
+    """Deletes a user account."""
+    # Prevent admin from deleting themselves (simple safeguard)
+    # Protected GWIDs: Gustavo, Aaron, Evelina, Joe
+    protected_admins = ["G49871837", "G33870729", "G28681910", "G26778511"]
+
+    if user_gwid in protected_admins:
+        raise HTTPException(
+            status_code=403, detail="Cannot delete a primary admin account."
+        )
+
+    result = database.delete_user(conn=db, gwid=user_gwid)
+    if not result["success"]:
+        raise HTTPException(status_code=404, detail=result["message"])
+    return result
+
+
+# --- NEW LOCATION FOR ROUTER ---
+# 3. Include the new Admin User Management Router
+app.include_router(admin_user_router)
+
 # --- Configuration (Best Practice) ---
 # Move constraints to the top to make them easy to change
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
@@ -129,20 +228,38 @@ ALLOWED_EXTENSIONS = None
 @app.post("/api/login")
 def login(request: LogInRequest, db=Depends(database.get_db)):
     """
-    Validates user credentials against the database using password hashing.
+    Validates credentials. In DEV mode, fully bypasses 2FA for @test.com users.
     """
     print(f"Login attempt for user: {request.email}")
 
-    # Step 1: Fetch the user by email. The same 'db' session is used for all
-    # database operations within this single request.
     user = database.get_user_for_auth(db, request.email)
 
-    # Step 2: Verify the password.
-    # If no user is found OR the password hash doesn't match, it's a failure.
     if not user or not security.verify_password(request.password, user["password"]):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    # --- OTP Generation and Emailing ---
+    # --- DEV MODE: 2FA COMPLETE BYPASS ---
+    # If in dev mode and it's a test user, skip OTP and return the full user object,
+    # mimicking the final step of a real login.
+    if IS_DEV and request.email.endswith("@test.com"):
+        print(
+            f"⚠️ DEV MODE: Bypassing 2FA for {request.email} and returning full user object."
+        )
+
+        # Sanitize the user object (same logic as /api/finalize-login)
+        user_data_to_return = {
+            "gwid": user["gwid"],
+            "id": user["id"],
+            "email": user["email"],
+            "first_name": user["first_name"],
+            "last_name": user["last_name"],
+            "user_type": user["user_type"],
+            "is_ta": user["is_ta"],
+            "permissions": user["permissions"],
+        }
+        return user_data_to_return
+
+    # --- PRODUCTION: STANDARD OTP FLOW ---
+    # For regular users or in production, send the OTP as normal.
     otp = generate_otp()
     store_otp(request.email, otp)
     send_email(request.email, otp)
@@ -298,8 +415,21 @@ async def enroll_students_csv(
         decoded_file = codecs.iterdecode(file.file, "utf-8-sig")
         csv_input = csv.DictReader(decoded_file)
 
-        # DEBUG: Print detected headers to console
-        print(f"DEBUG: CSV Headers detected: {csv_input.fieldnames}")
+        # --- NEW: Upfront Header Validation ---
+        normalized_headers = {h.strip().lower() for h in csv_input.fieldnames if h}
+        has_gwid = any(h in normalized_headers for h in ["gwid", "student_id", "id"])
+        has_email = any(h in normalized_headers for h in ["email", "email_address"])
+
+        if not has_gwid or not has_email:
+            missing = []
+            if not has_gwid:
+                missing.append("'gwid' (or 'student_id')")
+            if not has_email:
+                missing.append("'email'")
+            raise HTTPException(
+                status_code=400,
+                detail=f"CSV is missing required columns: {', '.join(missing)}. Detected headers were: {csv_input.fieldnames}",
+            )
 
         # 3. Extract Data
         students_to_add = []
@@ -373,11 +503,12 @@ async def enroll_students_csv(
 async def upload_files(
     files: List[UploadFile] = File(...),
     content_length: Optional[int] = Header(None),
+    section_id: Optional[int] = Form(None),
     db=Depends(database.get_db),
 ):
     """
-    Handles uploading multiple files. Includes size validation and full transactional rollback.
-    File type validation is currently disabled but can be re-enabled in the config.
+    Handles uploading multiple files. Supports strictly scoped section uploads.
+    If section_id is provided, files are saved to instructor_files/{section_id}/.
     """
     if content_length is None:
         raise HTTPException(
@@ -401,9 +532,23 @@ async def upload_files(
                     detail=f"File extension '{original_ext}' for file '{file.filename}' is not allowed.",
                 )
 
-            # File processing logic is the same...
-            stored_filename = f"{uuid.uuid4()}{original_ext}"
-            file_path = os.path.join(UPLOAD_DIRECTORY, stored_filename)
+            # --- NEW: Section-Aware Directory Logic ---
+            uuid_name = f"{uuid.uuid4()}{original_ext}"
+
+            if section_id:
+                # Create section-specific subfolder (e.g., instructor_files/101/)
+                section_dir = os.path.join(UPLOAD_DIRECTORY, str(section_id))
+                os.makedirs(section_dir, exist_ok=True)
+
+                # Physical path on disk
+                file_path = os.path.join(section_dir, uuid_name)
+
+                # Relative path for DB (e.g., "101/uuid.pdf") - Ensures download URL works
+                stored_filename = f"{section_id}/{uuid_name}"
+            else:
+                # Global file (Legacy behavior or intentional global share)
+                file_path = os.path.join(UPLOAD_DIRECTORY, uuid_name)
+                stored_filename = uuid_name
 
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
@@ -423,6 +568,7 @@ async def upload_files(
                 stored_filename=stored_filename,
                 file_type=file.content_type,
                 file_size=file_size,
+                section_id=section_id,  # Pass section_id to DB
             )
 
             if not new_file_id:
@@ -453,6 +599,7 @@ async def upload_files(
             },
         )
     except Exception as e:
+        # ...
         for record in saved_file_records:
             if os.path.exists(record["path"]):
                 os.remove(record["path"])
@@ -468,37 +615,62 @@ async def upload_files(
 
 
 @app.get("/api/files")
-def list_files(db=Depends(database.get_db)):
-    files = database.get_all_shared_files(db)
-    if files is None:
+def list_files(section_id: Optional[int] = Query(None), db=Depends(database.get_db)):
+    """
+    Lists shared files.
+    If section_id is provided, strictly returns only [Global Files] + [Section Specific Files].
+    """
+    all_files = database.get_all_shared_files(db)
+    if all_files is None:
         raise HTTPException(
             status_code=500, detail="Could not fetch files from database."
         )
-    return files
+
+    # Server-Side Filtering for Students
+    if section_id:
+        filtered_files = [
+            f
+            for f in all_files
+            if f.get("section_id") is None  # Global
+            or str(f.get("section_id")) == str(section_id)  # Specific to this section
+        ]
+        return filtered_files
+
+    # If no section_id is provided (e.g. Instructor View), return everything
+    return all_files
 
 
 # --- STUDENT SPECIFIC ENDPOINTS ---
 
 
 @app.get("/api/files/student")
-def list_student_files(db=Depends(database.get_db)):
-    """Returns all submission records; client filters by their email."""
-    # This View handles both the Student Page (filtered on client)
-    # and Instructor Page (shows all).
-    return database.get_student_submissions_view(db)
+def list_student_files(
+    section_id: Optional[int] = Query(None),
+    db=Depends(database.get_db),
+):
+    """
+    Returns submission records for a SPECIFIC section.
+    Gracefully handles missing section_id (returns empty list)
+    to prevent the frontend from crashing on initial load.
+    """
+    if not section_id:
+        return []
+    return database.get_student_submissions_view(db, section_id=section_id)
 
 
 @app.post("/api/upload/student")
 async def upload_student_files(
     files: List[UploadFile] = File(...),
     email: str = Form(...),
+    section_id: int = Form(...),
     db=Depends(database.get_db),
 ):
     """
     Handles student assignment submissions.
-    Links the file to the user_id corresponding to the email.
+    Saves files into strict section-based subdirectories:
+    student_submissions/{section_id}/{uuid}.ext
     """
-    # 1. Lookup User ID based on Email (Using Database Helper)
+    # 1. Lookup User ID based on Email
     user_id = database.get_student_gwid_by_email(db, email)
 
     if not user_id:
@@ -507,31 +679,45 @@ async def upload_student_files(
             detail="Student email not found (or user is not a student).",
         )
 
-    # 2. Save Files
+    # 2. Save Files with Strict Directory Structure
     try:
         saved_count = 0
+
+        # Create section-specific directory (e.g., student_submissions/101/)
+        section_dir = os.path.join(STUD_UPLOAD_DIRECTORY, str(section_id))
+        os.makedirs(section_dir, exist_ok=True)
+
         for file in files:
             ext = os.path.splitext(file.filename)[1].lower()
-            stored_filename = f"{uuid.uuid4()}{ext}"
-            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, stored_filename)
+            filename_only = f"{uuid.uuid4()}{ext}"
+
+            # Physical path on disk (OS dependent separators)
+            file_path = os.path.join(section_dir, filename_only)
 
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
 
             file_size = os.path.getsize(file_path)
 
-            # Insert with USER ID linkage
+            # Store the RELATIVE path in the DB so downloads work
+            # We force forward slashes for the DB record to ensure URLs work universally
+            stored_relative_path = f"{section_id}/{filename_only}"
+
             database.add_file_record_and_get_id(
                 conn=db,
                 original_filename=file.filename,
-                stored_filename=stored_filename,
+                stored_filename=stored_relative_path,
                 file_type=file.content_type,
                 file_size=file_size,
                 user_id=user_id,
+                section_id=section_id,
             )
             saved_count += 1
 
-        return {"message": f"Successfully submitted {saved_count} assignment(s)."}
+        return {
+            "message": f"Successfully submitted {saved_count} assignment(s) to Section {section_id}.",
+            "section_id": section_id,
+        }
 
     except Exception as e:
         print(f"Student Upload Error: {e}")
@@ -565,15 +751,17 @@ def download_zip(request: ZipFileRequest, db=Depends(database.get_db)):
 
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
         for filename in request.filenames:
-            clean_stored = os.path.basename(filename)
-            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, clean_stored)
+            # We trust the filename from the DB (e.g. "1/uuid.pdf")
+            # Do NOT strip the directory with basename, or we lose the section folder.
+            file_path = os.path.join(STUD_UPLOAD_DIRECTORY, filename)
 
             if os.path.exists(file_path):
                 # Use the friendly name if available, else the UUID
-                arcname = name_map.get(clean_stored, clean_stored)
+                # (We map based on the full stored path "1/uuid.pdf")
+                arcname = name_map.get(filename, os.path.basename(filename))
                 zip_file.write(file_path, arcname=arcname)
             else:
-                print(f"Skipping missing file: {clean_stored}")
+                print(f"Skipping missing file: {filename}")
 
     zip_buffer.seek(0)
 
@@ -599,13 +787,16 @@ def delete_all_files(db=Depends(database.get_db)):
         # and our startup sync can clean the disk later if needed.
         database.clear_all_shared_files_records(conn=db)
 
-        # Step 2: Delete all files from the upload directory.
+        # Step 2: Delete all files AND directories from the upload directory.
         cleared_files_count = 0
         for filename in os.listdir(UPLOAD_DIRECTORY):
             file_path = os.path.join(UPLOAD_DIRECTORY, filename)
             try:
                 if os.path.isfile(file_path) or os.path.islink(file_path):
                     os.unlink(file_path)
+                    cleared_files_count += 1
+                elif os.path.isdir(file_path):
+                    shutil.rmtree(file_path)  # Recursively delete directories
                     cleared_files_count += 1
             except Exception as e:
                 # Log an error but continue trying to delete other files
@@ -683,10 +874,34 @@ def get_student_activity(db=Depends(database.get_db)):
     return online_students
 
 
-@app.get("/api/download/{filename}")
+# --- STRICT SECTION DOWNLOAD (New Standard) ---
+@app.get("/api/download/student/{section_id}/{filename}")
+async def download_student_file_strict(section_id: str, filename: str):
+    """
+    Strictly downloads a file from 'student_submissions/{section_id}/{filename}'.
+    This prevents cross-section leakage and enforces directory structure.
+    """
+    # 1. Security: Prevent traversal
+    if ".." in filename or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename security check")
+
+    # 2. Construct Path
+    file_path = os.path.join(STUD_UPLOAD_DIRECTORY, section_id, filename)
+
+    # 3. Verify Existence
+    if not os.path.exists(file_path):
+        print(f"[DEBUG] 404 Not Found: {file_path}")
+        raise HTTPException(status_code=404, detail="File not found in section storage")
+
+    # 4. Serve
+    return FileResponse(path=file_path, filename=filename)
+
+
+@app.get("/api/download/{filename:path}")
 async def download_file(filename: str):
     """
     Dynamic download handler. Checks both Instructor and Student directories.
+    Note: {filename:path} allows slashes, supporting section subfolders (e.g. '1/file.pdf').
     """
     # 1. Check Instructor Directory
     path_instructor = os.path.join(UPLOAD_DIRECTORY, filename)
@@ -832,6 +1047,7 @@ def get_admin_table_data(table_name: str, db=Depends(database.get_db)):
         "active_connections",
         "shared_files",
         "layout_tables",
+        "audit_logs",
     ]
 
     if table_name not in ALLOWED_TABLES:
@@ -846,83 +1062,20 @@ def get_admin_table_data(table_name: str, db=Depends(database.get_db)):
     return data
 
 
-# --- NEW: Admin User Management Router ---
-admin_user_router = APIRouter(
-    prefix="/api/admin/users",
-    tags=["Admin - User Management"],
-    # dependencies=[Depends(get_current_admin_user)] # TODO: Add security dependency
-)
+@app.post("/api/dev/seed")
+def seed_dev_env(db=Depends(database.get_db)):
+    """
+    DEV MODE ONLY: Wipes the DB and creates a full class setup.
+    Instructor: prof@test.com / password
+    Students: student_a@test.com / password
+    """
+    if not IS_DEV:
+        raise HTTPException(status_code=403, detail="Not in Development Mode")
 
-
-@admin_user_router.get("/")
-def get_all_users(db=Depends(database.get_db)):
-    """Fetches a list of all users in the system."""
-    users = database.get_all_users(conn=db)
-    return users
-
-
-@admin_user_router.post("/", status_code=201)
-def create_new_user(user: UserCreate, db=Depends(database.get_db)):
-    """Creates a new user account."""
-    # Basic validation (partially handled by Pydantic, but good for enums)
-    if user.user_type not in ["student", "instructor", "admin"]:
-        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
-
-    result = database.create_user(
-        conn=db,
-        gwid=user.gwid,
-        first_name=user.first_name,
-        last_name=user.last_name,
-        email=user.email,
-        user_type=user.user_type,
-        password=user.password,
-    )
-    if not result["success"]:
-        raise HTTPException(
-            status_code=409, detail=result["message"]
-        )  # 409 Conflict for duplicates
-    return result
-
-
-@admin_user_router.put("/{user_gwid}")
-def update_user(user_gwid: str, user_update: UserUpdate, db=Depends(database.get_db)):
-    """Updates an existing user's details."""
-    # Convert Pydantic model to a dictionary, excluding any fields that were not sent
-    update_data = user_update.dict(exclude_unset=True)
-
-    if "user_type" in update_data and update_data["user_type"] not in [
-        "student",
-        "instructor",
-        "admin",
-    ]:
-        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
-
-    result = database.update_user_details(
-        conn=db, gwid=user_gwid, update_data=update_data
-    )
-    if not result["success"]:
-        # Use 404 for not found, 409 for duplicate email conflict
-        status_code = 404 if "not found" in result["message"] else 409
-        raise HTTPException(status_code=status_code, detail=result["message"])
-    return result
-
-
-@admin_user_router.delete("/{user_gwid}")
-def delete_existing_user(user_gwid: str, db=Depends(database.get_db)):
-    """Deletes a user account."""
-    # Prevent admin from deleting themselves (simple safeguard)
-    # Protected GWIDs: Gustavo, Aaron, Evelina, Joe
-    protected_admins = ["G49871837", "G33870729", "G28681910", "G26778511"]
-
-    if user_gwid in protected_admins:
-        raise HTTPException(
-            status_code=403, detail="Cannot delete a primary admin account."
-        )
-
-    result = database.delete_user(conn=db, gwid=user_gwid)
-    if not result["success"]:
-        raise HTTPException(status_code=404, detail=result["message"])
-    return result
+    database.seed_development_data(db)
+    return {
+        "message": "Development environment seeded. Login with prof@test.com (pass: password)"
+    }
 
 
 # --- ADMIN ACTION ENDPOINTS ---
@@ -962,6 +1115,9 @@ def purge_all_files(db=Depends(database.get_db)):
                 if os.path.isfile(file_path) or os.path.islink(file_path):
                     os.unlink(file_path)
                     fs_inst_deleted_count += 1
+                elif os.path.isdir(file_path):
+                    shutil.rmtree(file_path)
+                    fs_inst_deleted_count += 1
             except Exception as e:
                 print(f"Failed to delete instructor file {file_path}. Reason: {e}")
 
@@ -972,6 +1128,9 @@ def purge_all_files(db=Depends(database.get_db)):
             try:
                 if os.path.isfile(file_path) or os.path.islink(file_path):
                     os.unlink(file_path)
+                    fs_stud_deleted_count += 1
+                elif os.path.isdir(file_path):
+                    shutil.rmtree(file_path)
                     fs_stud_deleted_count += 1
             except Exception as e:
                 print(f"Failed to delete student file {file_path}. Reason: {e}")
@@ -1031,6 +1190,7 @@ def read_root():
     return {"message": "Welcome to the Testing Facility API"}
 
 
+# --- NEW LOCATION FOR STATIC MOUNTS ---
 # --- Static File Mounting (Place at the very end) ---
 # CRITICAL: Mount specific sub-paths BEFORE general paths to prevent route shadowing.
 
@@ -1044,8 +1204,6 @@ app.mount(
 # 2. Instructor Materials (/api/downloads/...)
 app.mount("/api/downloads", StaticFiles(directory=UPLOAD_DIRECTORY), name="downloads")
 
-# 3. Include the new Admin User Management Router
-app.include_router(admin_user_router)
 
 # [Fix] Guard against double-execution when using 'uvicorn main:app --reload'
 if __name__ == "__main__":

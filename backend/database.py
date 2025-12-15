@@ -25,6 +25,8 @@ DB_CONFIG = {
     "password": os.getenv("SQL_PASS", ""),
     "database": os.getenv("SQL_DB", "testing_facility_database"),
     "autocommit": False,
+    "charset": "utf8mb4",  # <-- FIX: Prevents ENUM-related encoding errors
+    "collation": "utf8mb4_unicode_ci",  # <-- FIX: Ensures consistent string comparison
 }
 
 print(f"[DB CONFIG] Connecting to {DB_CONFIG['host']} as {DB_CONFIG['user']}")
@@ -68,324 +70,192 @@ def get_db():
             conn.close()
 
 
-def initialize_database():
+def log_audit_action(
+    conn,
+    actor_gwid: str,
+    action_type: str,
+    target_gwid: str = None,
+    details: str = None,
+):
     """
-    PHASE 12 REFACTOR: ALPHA DEMO CLEAN SLATE
-    - Drops/Recreates Tables.
-    - Seeds ONLY the 4 Admin Accounts.
-    - Seeds the 40 Physical Devices (Empty).
-    - Seeds 1 Developer Sandbox Section (Empty).
-    - NO fake students. NO fake activity.
+    Logs administrative or critical actions to the audit_logs table.
     """
-    conn = get_db_connection()
     if not conn:
+        return
+
+    try:
+        # Default to SYSTEM if no actor provided (e.g. automated tasks)
+        final_actor = actor_gwid if actor_gwid else "SYSTEM"
+
+        query = """
+            INSERT INTO audit_logs (actor_gwid, target_gwid, action_type, details)
+            VALUES (%s, %s, %s, %s)
+        """
+        with conn.cursor() as cursor:
+            cursor.execute(query, (final_actor, target_gwid, action_type, details))
+            conn.commit()
+    except Error as e:
+        print(f"AUDIT LOG FAILURE: {e}")
+
+
+def _recreate_tables(cursor):
+    """
+    PRIVATE HELPER: Contains only the DDL to drop and recreate the entire schema.
+    """
+    print("Executing Schema Reset (DROP/CREATE)...")
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
+
+    tables_to_drop = [
+        "audit_logs",  # <--- Added
+        "layout_tables",
+        "layout_zones",
+        "active_connections",
+        "enrollments",  # Order matters for foreign keys
+        "sections",
+        "users",
+        "devices",
+        "shared_files",
+    ]
+    for table in tables_to_drop:
+        cursor.execute(f"DROP TABLE IF EXISTS {table}")
+    # --- 1. RECREATE TABLES ---
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            actor_gwid VARCHAR(50) NOT NULL,
+            target_gwid VARCHAR(50),
+            action_type VARCHAR(50) NOT NULL,
+            details TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users(
+            gwid VARCHAR(20) PRIMARY KEY, 
+            email VARCHAR(100) NOT NULL UNIQUE, 
+            password VARCHAR(255) NOT NULL,
+            first_name VARCHAR(50) NOT NULL, 
+            last_name VARCHAR(50) NOT NULL,
+            role ENUM('admin', 'instructor', 'student') NOT NULL
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sections (
+            section_id INT AUTO_INCREMENT PRIMARY KEY,
+            course_name VARCHAR(255) NOT NULL,
+            section_number VARCHAR(50) NOT NULL,
+            instructor_id VARCHAR(20) NOT NULL,
+            FOREIGN KEY (instructor_id) REFERENCES users(gwid) ON DELETE CASCADE
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS devices (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(50) NOT NULL,
+            mac_address VARCHAR(50) NOT NULL UNIQUE
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS enrollments (
+            enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id VARCHAR(20) NOT NULL,
+            section_id INT NOT NULL,
+            role ENUM('student', 'ta') NOT NULL DEFAULT 'student',
+            FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE CASCADE,
+            FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE CASCADE
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS active_connections (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id VARCHAR(20) NOT NULL,
+            section_id INT NOT NULL,
+            device_id VARCHAR(50) NOT NULL,
+            is_active TINYINT DEFAULT 1,
+            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(gwid),
+            FOREIGN KEY (section_id) REFERENCES sections(section_id),
+            FOREIGN KEY (device_id) REFERENCES devices(mac_address)
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS shared_files (
+            id INT AUTO_INCREMENT PRIMARY KEY, 
+            user_id VARCHAR(20) DEFAULT NULL,
+            section_id INT DEFAULT NULL,
+            original_filename VARCHAR(255) NOT NULL,
+            stored_filename VARCHAR(255) NOT NULL,
+            file_type VARCHAR(100) DEFAULT 'application/octet-stream',
+            file_size BIGINT DEFAULT 0,
+            upload_timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE SET NULL,
+            FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE SET NULL
+        )
+    """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS layout_tables (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            label VARCHAR(50) NOT NULL,
+            start_device_id INT NOT NULL,
+            end_device_id INT NOT NULL,
+            ui_x INT DEFAULT 50,
+            ui_y INT DEFAULT 50,
+            width INT DEFAULT 200,
+            height INT DEFAULT 120,
+            rotation INT DEFAULT 0,
+            grid_rows INT DEFAULT 2,
+            grid_cols INT DEFAULT 5
+        )
+    """
+    )
+    cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
+    print("Schema Reset Complete.")
+
+
+def initialize_database(conn):
+    """
+    REFACTORED: Sets up the database for an ALPHA DEMO (real admins, empty lab).
+    """
+    if not conn:
+        print("Initialize DB called with no connection.")
         return
 
     print("Initializing Phase 12 (Alpha Demo Clean Slate)...")
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
+            _recreate_tables(cursor)  # Call the private helper
 
-            tables_to_drop = [
-                "layout_tables",
-                "layout_zones",
-                "active_connections",
-                "sections",
-                "users",
-                "devices",
-                "shared_files",
-                "enrollments",
+            # --- SEED ALPHA DEMO DATA ---
+            print("Seeding 4 Alpha Admin Accounts...")
+            admins = [
+                ("G49871837", "londonogustavo@gwmail.gwu.edu", "Gustavo", "Londono"),
+                ("G33870729", "aguo890@gwmail.gwu.edu", "Aaron", "Guo"),
+                ("G28681910", "enaumovich@gwmail.gwu.edu", "Evelina", "Naumovich"),
+                ("G26778511", "joe.staller@gwmail.gwu.edu", "Joe", "Staller"),
             ]
-            for table in tables_to_drop:
-                cursor.execute(f"DROP TABLE IF EXISTS {table}")
-
-            # --- 1. RECREATE TABLES ---
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS layout_tables (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    label VARCHAR(50) NOT NULL,
-                    start_device_id INT NOT NULL,
-                    end_device_id INT NOT NULL,
-                    ui_x INT DEFAULT 50,
-                    ui_y INT DEFAULT 50,
-                    width INT DEFAULT 200,
-                    height INT DEFAULT 120,
-                    rotation INT DEFAULT 0,
-                    grid_rows INT DEFAULT 2,
-                    grid_cols INT DEFAULT 5
-                )
-            """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS users(
-                    posix_uid INT AUTO_INCREMENT UNIQUE,
-                    gwid VARCHAR(20) PRIMARY KEY,
-                    email VARCHAR(100) NOT NULL UNIQUE, 
-                    password VARCHAR(255) NOT NULL,
-                    first_name VARCHAR(50) NOT NULL, 
-                    last_name VARCHAR(50) NOT NULL,
-                    role ENUM('student', 'instructor', 'admin') NOT NULL
-                ) AUTO_INCREMENT = 1000
-                """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS sections (
-                    section_id INT AUTO_INCREMENT PRIMARY KEY,
-                    course_name VARCHAR(255) NOT NULL,
-                    section_number VARCHAR(50) NOT NULL,
-                    instructor_id VARCHAR(20) NOT NULL,
-                    FOREIGN KEY (instructor_id) REFERENCES users(gwid) ON DELETE CASCADE
-                )
-            """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS devices (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    name VARCHAR(50) NOT NULL,
-                    mac_address VARCHAR(50) NOT NULL UNIQUE
-                )
-            """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS enrollments (
-                    enrollment_id INT AUTO_INCREMENT PRIMARY KEY,
-                    user_id VARCHAR(20) NOT NULL,
-                    section_id INT NOT NULL,
-                    role ENUM('student', 'ta') NOT NULL DEFAULT 'student',
-                    FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE CASCADE,
-                    FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE CASCADE
-                )
-            """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS active_connections (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    user_id VARCHAR(20) NOT NULL,
-                    section_id INT NOT NULL,
-                    device_id VARCHAR(50) NOT NULL,
-                    is_active TINYINT DEFAULT 1,
-                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY (user_id) REFERENCES users(gwid),
-                    FOREIGN KEY (section_id) REFERENCES sections(section_id),
-                    FOREIGN KEY (device_id) REFERENCES devices(mac_address)
-                )
-            """
-            )
-
-            cursor.execute(
-                """
-                CREATE TABLE IF NOT EXISTS shared_files (
-                    id INT AUTO_INCREMENT PRIMARY KEY, 
-                    user_id VARCHAR(20) DEFAULT NULL,
-                    original_filename VARCHAR(255) NOT NULL,
-                    stored_filename VARCHAR(255) NOT NULL,
-                    file_type VARCHAR(100) DEFAULT 'application/octet-stream',
-                    file_size BIGINT DEFAULT 0,
-                    upload_timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                    FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE SET NULL
-                )
-            """
-            )
-            cursor.execute("SET FOREIGN_KEY_CHECKS = 1;")
-
-            # --- 2. SEED DATA ---
-
-            # --- FIX: Ensure Critical Admins Exist BEFORE Sections (FK Constraint 1452) ---
-            # 1. Gustavo (Admin)
-            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G49871837'")
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Admin Account (Gustavo)...")
+            hashed_pwd = security.hash_password("hardtoguesspassword")
+            for gwid, email, first, last in admins:
                 cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G49871837",
-                        "londonogustavo@gwmail.gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Gustavo",
-                        "Londono",
-                        "admin",
-                    ),
+                    """INSERT IGNORE INTO users (gwid, email, password, first_name, last_name, role) 
+                       VALUES (%s, %s, %s, %s, %s, 'admin')""",
+                    (gwid, email, hashed_pwd, first, last),
                 )
 
-            # 2. Aaron (Developer - Required for Sandbox Section)
-            cursor.execute("SELECT COUNT(*) FROM users WHERE gwid='G33870729'")
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Developer Account (Aaron)...")
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G33870729",
-                        "aguo890@gwmail.gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Aaron",
-                        "Guo",
-                        "admin",
-                    ),
-                )
-            conn.commit()
-
-            # --- PHASE 11.1: Admin Sandbox Section ---
-            # Now safe to run because G33870729 is guaranteed to exist
-            cursor.execute(
-                "SELECT COUNT(*) FROM sections WHERE instructor_id = 'G33870729'"
-            )
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Admin Sandbox Section...")
-                cursor.execute(
-                    "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                    ("System Diagnostics", "ADMIN-001", "G33870729"),
-                )
-                conn.commit()
-
-                # A. Instructors
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G99999991",
-                        "prof@gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Alan",
-                        "Turing",
-                        "instructor",
-                    ),
-                )
-                prof_id = "G99999991"
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G99999992",
-                        "ta@gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Grace",
-                        "Hopper",
-                        "student",
-                    ),
-                )
-                ta_id = "G99999992"
-
-                # B. Sections
-                sections_data = [
-                    ("Intro to Software Development", "CSCI 1111", prof_id),
-                    ("Operating Systems", "CS 3411", prof_id),
-                    ("Senior Capstone Project", "CSCI 424W/4244", prof_id),
-                    # Removed duplicate TA section; TA will be added to Section 2 via enrollments
-                ]
-                cursor.executemany(
-                    "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                    sections_data,
-                )
-
-                # C. Devices (40 Fixed Machines)
-                device_list = [
-                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 38)
-                ]
-
-                #FOR TESTING ONLY
-                #This hardcodes the two student laptops from the test environment
-                
-                #Student1
-                device_list.append(("LAB-38", "10:65:30:2E:D8:20"))
-                #Student2
-                device_list.append(("LAB-39", "10:65:30:25:84:18"))
-                #Student3
-                device_list.append(("LAB-40", "C8:F7:50:27:BD:FF"))
-
-                cursor.executemany(
-                    "INSERT INTO devices (name, mac_address) VALUES (%s, %s)",
-                    device_list,
-                )
-
-                # D. Students & Enrollment
-                student_names = [
-                    ("Alice", "Anderson"),
-                    ("Bob", "Brown"),
-                    ("Charlie", "Clark"),
-                    ("David", "Davis"),
-                    ("Eva", "Edwards"),
-                    ("Frank", "Foster"),
-                    ("George", "Green"),
-                    ("Hannah", "Harris"),
-                    ("Ian", "Ingram"),
-                    ("Julia", "Jones"),
-                    ("Kevin", "King"),
-                    ("Liam", "Lewis"),
-                    ("Mia", "Moore"),
-                    ("Noah", "Nelson"),
-                    ("Olivia", "Owens"),
-                    ("Paul", "Parker"),
-                    ("Quinn", "Quincy"),
-                    ("Rachel", "Roberts"),
-                    ("Sam", "Smith"),
-                    ("Tina", "Turner"),
-                    ("Ursula", "Underwood"),
-                    ("Victor", "Vance"),
-                    ("Wendy", "Wilson"),
-                    ("Xander", "Xavier"),
-                    ("Yara", "Young"),
-                    ("Zach", "Zimmerman"),
-                ]
-
-                enroll_pairs = []
-
-                for i, (first, last) in enumerate(student_names):
-                    email = f"{first.lower()}.{last.lower()}@gwu.edu"
-                    gwid_gen = f"G{12340000 + i}"  # G followed by 8 integers
-                    cursor.execute(
-                        "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, 'student')",
-                        (
-                            gwid_gen,
-                            email,
-                            security.hash_password("hardtoguesspassword"),
-                            first,
-                            last,
-                        ),
-                    )
-
-                    # Enrollment logic
-                    if i <= 19:
-                        enroll_pairs.append((gwid_gen, 2))  # Intro (20 Students)
-                    if i <= 10:
-                        enroll_pairs.append((gwid_gen, 3))  # OS (11 Students)
-                    if i >= 8:
-                        enroll_pairs.append((gwid_gen, 4))  # Capstone (18 Students)
-
-                if enroll_pairs:
-                    cursor.executemany(
-                        "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
-                        enroll_pairs,
-                    )
-
-            # --- DEVELOPER ACCOUNT INJECTION ---
-            cursor.execute(
-                "SELECT COUNT(*) FROM users WHERE email='aguo890@gwmail.gwu.edu'"
-            )
-            if cursor.fetchone()[0] == 0:
-                print("Seeding Developer Account (aguo890)...")
-                cursor.execute(
-                    "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        "G33870729",
-                        "aguo890@gwmail.gwu.edu",
-                        security.hash_password("hardtoguesspassword"),
-                        "Aaron",
-                        "Guo",
-                        "admin",
-                    ),
-                )
-                conn.commit()
-
-            # --- 3. SEED DEVICES (Required for Hardware) ---
             print("Seeding 40 Physical Devices...")
             device_list = [
                 (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
@@ -394,24 +264,18 @@ def initialize_database():
                 "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
                 device_list,
             )
-            conn.commit()
 
-            # --- 4. SEED DEVELOPER SANDBOX (Empty) ---
-            # Creates ONE empty section for Aaron so he can test "Import Roster"
             print("Seeding Developer Sandbox Section (Empty)...")
             cursor.execute(
                 "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
                 ("Alpha Diagnostics", "SANDBOX-001", "G33870729"),
             )
+
             conn.commit()
-
             print("Database Initialized: Clean Slate. Admins Ready. Lab Empty.")
-
     except Error as e:
         print(f"Error initializing database schema: {e}")
-    finally:
-        if conn and conn.is_connected():
-            conn.close()
+        conn.rollback()
 
 
 # --- ENDPOINT HELPERS ---
@@ -680,7 +544,9 @@ def get_user_for_auth(conn, email: str):
         return user
 
 
-def promote_student_to_ta(conn, section_id: int, student_gwid: str):
+def promote_student_to_ta(
+    conn, section_id: int, student_gwid: str, actor_gwid: str = None
+):
     """
     INSTRUCTOR ACTION: Promotes a student to a TA for a SPECIFIC section.
     """
@@ -706,6 +572,15 @@ def promote_student_to_ta(conn, section_id: int, student_gwid: str):
             """
             cursor.execute(update_query, (student_gwid, section_id))
             conn.commit()
+
+            # 3. Audit Log
+            log_audit_action(
+                conn,
+                actor_gwid,
+                "TA_PROMOTE",
+                student_gwid,
+                f"Promoted to TA in Section {section_id}",
+            )
 
             return {"success": True, "message": "Student promoted to TA successfully."}
 
@@ -780,7 +655,7 @@ def get_all_shared_files(conn):
         with conn.cursor(dictionary=True) as cursor:
             # Filter: Only return files where user_id IS NULL (Instructor uploads)
             cursor.execute(
-                "SELECT id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
+                "SELECT id, section_id, original_filename, stored_filename, file_type, file_size, upload_timestamp FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
             )
             files = cursor.fetchall()
             return files
@@ -790,13 +665,26 @@ def get_all_shared_files(conn):
 
 
 def add_file_record_and_get_id(
-    conn, original_filename, stored_filename, file_type, file_size, user_id=None
+    conn,
+    original_filename,
+    stored_filename,
+    file_type,
+    file_size,
+    user_id=None,
+    section_id=None,
 ):
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size, user_id) VALUES (%s, %s, %s, %s, %s)",
-                (original_filename, stored_filename, file_type, file_size, user_id),
+                "INSERT INTO shared_files (original_filename, stored_filename, file_type, file_size, user_id, section_id) VALUES (%s, %s, %s, %s, %s, %s)",
+                (
+                    original_filename,
+                    stored_filename,
+                    file_type,
+                    file_size,
+                    user_id,
+                    section_id,
+                ),
             )
             uid = cursor.lastrowid
             conn.commit()
@@ -807,25 +695,26 @@ def add_file_record_and_get_id(
         return None
 
 
-def get_student_submissions_view(conn):
-    """Combined view for StudentSubmissionPage and Instructor view"""
+def get_student_submissions_view(conn, section_id: int):
+    """
+    Combined view for StudentSubmissionPage and Instructor view.
+    NOW FILTERS BY A REQUIRED section_id.
+    """
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # Added sf.stored_filename
-            # REFACTOR: Fixed missing quotes and ensured join uses gwid (u.gwid)
             query = """
                 SELECT u.gwid as user_id, u.gwid, u.first_name, u.last_name, u.email, 
-                       sf.id as file_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp
+                       sf.id as file_id, sf.section_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp
                 FROM users u
-                LEFT JOIN shared_files sf ON u.gwid = sf.user_id
-                WHERE u.role = 'student' AND sf.id IS NOT NULL
+                JOIN shared_files sf ON u.gwid = sf.user_id
+                WHERE sf.section_id = %s
                 ORDER BY sf.upload_timestamp DESC
             """
-            cursor.execute(query)
+            cursor.execute(query, (section_id,))
             submissions = cursor.fetchall()
             return submissions
     except Exception as e:
-        print(f"Error fetching submissions: {e}")
+        print(f"Error fetching submissions for section {section_id}: {e}")
         return []
 
 
@@ -1360,6 +1249,11 @@ def create_user(
             # 3. Commit transaction
             conn.commit()
 
+            # AUDIT LOG
+            log_audit_action(
+                conn, "ADMIN", "USER_CREATE", gwid, f"Created new {user_type} account"
+            )
+
             return {
                 "success": True,
                 "message": "User created successfully.",
@@ -1409,24 +1303,17 @@ def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data
             if cursor.rowcount == 0:
                 return {"success": False, "message": "User not found."}
 
-            #Check if the LDAP flag is enabled
-            if TOGGLE_LDAP:
-                # Update LDAP user
-                ldap_result = ldap_control.update_ldap_user(
-                    gwid,
-                    first_name=update_data.get("first_name"),
-                    last_name=update_data.get("last_name"),
-                    email=update_data.get("email"),
-                    password=update_data.get("password"),
-                )
-                if not ldap_result["success"]:
-                    #rollback database changes to maintain consistency
-                    conn.rollback()
-                    return ldap_result
-            else:
-                pass
-            
-            conn.commit()
+            # AUDIT LOGGING LOGIC
+            audit_details = []
+            if "role" in update_data or "user_type" in update_data:
+                new_role = update_data.get("role") or update_data.get("user_type")
+                audit_details.append(f"Role changed to {new_role}")
+            if "password" in update_data:
+                audit_details.append("Password reset")
+
+            if audit_details:
+                log_msg = "; ".join(audit_details)
+                log_audit_action(conn, "ADMIN", "USER_UPDATE", gwid, log_msg)
 
             return {"success": True, "message": "User updated successfully."}
 
@@ -1440,7 +1327,7 @@ def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data
         return {"success": False, "message": str(e)}
 
 
-def delete_user(conn: mysql.connector.MySQLConnection, gwid):
+def delete_user(conn: mysql.connector.MySQLConnection, gwid, actor_gwid: str = None):
     """ADMIN ACTION: Deletes a user from the system."""
     try:
         with conn.cursor() as cursor:
@@ -1462,6 +1349,9 @@ def delete_user(conn: mysql.connector.MySQLConnection, gwid):
             if cursor.rowcount == 0:
                 return {"success": False, "message": "User not found."}
 
+            log_audit_action(
+                conn, actor_gwid, "USER_DELETE", gwid, "Admin deleted user."
+            )
             return {"success": True, "message": "User deleted successfully."}
     except Error as e:
         conn.rollback()
@@ -1540,7 +1430,7 @@ def force_room_flush(conn):
         raise e  # Re-raise the exception to be handled by the API endpoint
 
 
-def purge_instructor_files(conn):
+def purge_instructor_files(conn, actor_gwid: str = None):
     """
     ADMIN ACTION: Deletes all instructor file records and returns the count of deleted rows.
     """
@@ -1551,71 +1441,79 @@ def purge_instructor_files(conn):
             cursor.execute("DELETE FROM shared_files WHERE user_id IS NULL")
             count = cursor.rowcount
             conn.commit()
+            if count > 0:
+                log_audit_action(
+                    conn,
+                    actor_gwid,
+                    "PURGE_FILES",
+                    None,
+                    f"Purged {count} instructor files.",
+                )
             return count
     except Error as e:
         conn.rollback()
         raise e
 
 
-# PASTE THIS ENTIRE NEW FUNCTION INTO database.py
-def import_roster_data(conn, section_id: int, students_data: list):
+# In backend/database.py
+
+
+def import_roster_data(
+    conn, section_id: int, students_data: list, actor_gwid: str = None
+):
     """
-    Handles CSV Import logic:
-    1. Upsert User: Create account if new, update name/email if exists.
-    2. Upsert Enrollment: Link to section if not linked.
+    Handles CSV Import logic securely:
+    1. Verifies a user exists with the given GWID and has the 'student' role.
+    2. Enrolls the verified student into the section, ignoring duplicates.
+    3. Skips any records for users who do not exist or are not students.
     """
-    created_count = 0
     enrolled_count = 0
+    skipped_count = 0
 
     try:
         with conn.cursor() as cursor:
-            # 1. Upsert Users
-            # We use ON DUPLICATE KEY UPDATE to ensure if the GWID exists,
-            # we just update their contact info (in case they changed names/email).
-            user_upsert_query = """
-                INSERT INTO users (gwid, first_name, last_name, email, password, role)
-                VALUES (%s, %s, %s, %s, %s, 'student')
-                ON DUPLICATE KEY UPDATE 
-                    first_name = VALUES(first_name),
-                    last_name = VALUES(last_name),
-                    email = VALUES(email)
-            """
-
-            # 2. Enroll Users
-            # INSERT IGNORE ensures we don't crash if they are ALREADY in this section.
             enroll_query = """
                 INSERT IGNORE INTO enrollments (user_id, section_id, role)
                 VALUES (%s, %s, 'student')
             """
 
-            # Default password for new accounts (Students reset via Forgot Password or Admin)
-            default_password_hash = security.hash_password("hardtoguesspassword")
-
             for student in students_data:
-                # A. Handle User Account
+                # Step 1: Verify the user exists AND is a student.
                 cursor.execute(
-                    user_upsert_query,
-                    (
-                        student["gwid"],
-                        student["first_name"],
-                        student["last_name"],
-                        student["email"],
-                        default_password_hash,
-                    ),
+                    "SELECT gwid FROM users WHERE gwid = %s AND role = 'student'",
+                    (student["gwid"],),
                 )
-                # If a NEW row was inserted, rowcount is 1. If updated, it's 2.
-                if cursor.rowcount == 1:
-                    created_count += 1
+                user_record = cursor.fetchone()
 
-                # B. Handle Enrollment
-                cursor.execute(enroll_query, (student["gwid"], section_id))
-                if cursor.rowcount > 0:
-                    enrolled_count += 1
+                if user_record:
+                    # Step 2: If they exist, attempt to enroll them.
+                    # INSERT IGNORE handles cases where they are already enrolled.
+                    cursor.execute(enroll_query, (student["gwid"], section_id))
+                    if cursor.rowcount > 0:
+                        enrolled_count += 1
+                else:
+                    # Step 3: If user not found or not a student, skip them.
+                    skipped_count += 1
 
             conn.commit()
+
+            message = f"Roster processed. Enrolled {enrolled_count} new students."
+            if skipped_count > 0:
+                message += f" Skipped {skipped_count} students because they were not found in the system."
+
+            # AUDIT LOG
+            log_details = f"Bulk Enrolled {enrolled_count} students."
+            if skipped_count > 0:
+                log_details += f" (Skipped {skipped_count})"
+            log_audit_action(
+                conn, "ADMIN", "ROSTER_IMPORT", f"Section {section_id}", log_details
+            )
+
             return {
                 "success": True,
-                "message": f"Processed {len(students_data)} rows. Created {created_count} new accounts. Added {enrolled_count} enrollments.",
+                "message": message,
+                "newly_enrolled": enrolled_count,
+                "skipped_or_invalid": skipped_count,
             }
 
     except Error as e:
@@ -1624,7 +1522,7 @@ def import_roster_data(conn, section_id: int, students_data: list):
         return {"success": False, "message": str(e)}
 
 
-def purge_student_submissions(conn):
+def purge_student_submissions(conn, actor_gwid: str = None):
     """
     ADMIN ACTION: Deletes all student submission records and returns the count of deleted rows.
     """
@@ -1635,7 +1533,144 @@ def purge_student_submissions(conn):
             cursor.execute("DELETE FROM shared_files WHERE user_id IS NOT NULL")
             count = cursor.rowcount
             conn.commit()
+            if count > 0:
+                log_audit_action(
+                    conn,
+                    actor_gwid,
+                    "PURGE_SUBMISSIONS",
+                    None,
+                    f"Purged {count} student submissions.",
+                )
             return count
     except Error as e:
         conn.rollback()
         raise e
+
+
+def seed_development_data(conn):
+    """
+    REFACTORED: Wipes DB and creates the "GWU Simulation" Test Environment.
+    Now independent of initialize_database.
+    """
+    print("Seeding 'GWU Simulation' Development Data...")
+    try:
+        with conn.cursor() as cursor:
+            _recreate_tables(cursor)  # Call the private helper for a truly clean slate
+
+            # --- SEED GWU SIMULATION DATA ---
+            common_pass = security.hash_password("hardtoguesspassword")
+            user_gwids = {}
+
+            # 2. Create Test Users
+            print("  - Creating test user accounts...")
+            users_to_create = [
+                ("G99999999", "admin@test.com", "Super", "Admin", "admin"),
+                ("G88888888", "prof@test.com", "Jega", "Capstone", "instructor"),
+                ("G77777777", "other_prof@test.com", "John", "Doe", "instructor"),
+                # Ensure the Real Admin exists even after a Dev Seed wipe
+                ("G33870729", "aguo890@gwmail.gwu.edu", "Aaron", "Guo", "admin"),
+            ]
+            for i, char in enumerate("abcdefghijklmnopqrstuvwxyz"):
+                gwid = f"G{10000000 + i}"
+                email = f"student_{char}@test.com"
+                first_name = char.upper()
+                last_name = f"Student_{char.upper()}"
+                users_to_create.append((gwid, email, first_name, last_name, "student"))
+                user_gwids[f"student_{char}"] = gwid
+
+            user_gwids["admin"] = "G99999999"
+            user_gwids["prof"] = "G88888888"
+            user_gwids["other_prof"] = "G77777777"
+
+            user_insert_query = "INSERT INTO users (gwid, email, password, first_name, last_name, role) VALUES (%s, %s, %s, %s, %s, %s)"
+            # FIX: Rebuild tuples to insert password into the correct position (3rd)
+            # The old code was appending it to the end, causing the ENUM error.
+            user_data_with_passwords = [
+                (user[0], user[1], common_pass, user[2], user[3], user[4])
+                for user in users_to_create
+            ]
+            cursor.executemany(user_insert_query, user_data_with_passwords)
+
+            # 3. Seed Devices
+            print("  - Seeding 40 physical devices for test env...")
+            device_list = [
+                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
+            ]
+            cursor.executemany(
+                "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
+                device_list,
+            )
+
+            # 4. Create Courses and Sections
+            print("  - Creating courses and sections...")
+            section_ids = {}
+            sections = [
+                ("CSCI 1111", "CSCI 1111-10", user_gwids["prof"]),
+                ("CSCI 1111", "CSCI 1111-11", user_gwids["prof"]),
+                ("CSCI 2113", "CSCI 2113-10", user_gwids["prof"]),
+                ("CSCI 4531", "CSCI 4531-10", user_gwids["other_prof"]),
+            ]
+            for name, number, prof_id in sections:
+                cursor.execute(
+                    "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
+                    (name, number, prof_id),
+                )
+                section_ids[number] = cursor.lastrowid
+
+            # 5. Create Enrollments
+            print("  - Creating complex enrollments...")
+            enrollment_data = []
+
+            enrollment_data.append(
+                (user_gwids["student_a"], section_ids["CSCI 1111-10"], "ta")
+            )
+            for char in "bcdefghijklm":
+                enrollment_data.append(
+                    (
+                        user_gwids[f"student_{char}"],
+                        section_ids["CSCI 1111-10"],
+                        "student",
+                    )
+                )
+            enrollment_data.append(
+                (user_gwids["student_n"], section_ids["CSCI 1111-11"], "ta")
+            )
+            for char in "aopqrstuvwxyz":
+                enrollment_data.append(
+                    (
+                        user_gwids[f"student_{char}"],
+                        section_ids["CSCI 1111-11"],
+                        "student",
+                    )
+                )
+            enrollment_data.append(
+                (user_gwids["student_c"], section_ids["CSCI 2113-10"], "ta")
+            )
+            for char in "adefg":
+                enrollment_data.append(
+                    (
+                        user_gwids[f"student_{char}"],
+                        section_ids["CSCI 2113-10"],
+                        "student",
+                    )
+                )
+            enrollment_data.append(
+                (user_gwids["prof"], section_ids["CSCI 4531-10"], "student")
+            )
+            for char in "xyz":
+                enrollment_data.append(
+                    (
+                        user_gwids[f"student_{char}"],
+                        section_ids["CSCI 4531-10"],
+                        "student",
+                    )
+                )
+
+            enroll_query = "INSERT INTO enrollments (user_id, section_id, role) VALUES (%s, %s, %s)"
+            cursor.executemany(enroll_query, enrollment_data)
+
+            conn.commit()
+            print("GWU Simulation Data Seeded Successfully.")
+    except Error as e:
+        print(f"Dev Seed Error: {e}")
+        conn.rollback()

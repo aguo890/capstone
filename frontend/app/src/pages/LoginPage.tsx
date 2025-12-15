@@ -19,29 +19,39 @@ export const LoginPage = () => {
     const [otpCode, setOtpCode] = useState(''); //Empty by default
 
 
-    // Step 1: Validate Username/Password via API (Bypasses Global State)
+    // Step 1: Validate Username/Password via API (Handles Dev Bypass)
     const handleLoginStep1 = async (event: React.FormEvent) => {
         event.preventDefault();
         setError(null);
         setIsLoading(true);
 
-
         try {
-            // Check credentials directly against backend
             const response = await fetch('http://localhost:8000/api/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password }),
             });
 
+            const data = await response.json(); // Always parse JSON
+
             if (!response.ok) {
-                const data = await response.json();
                 throw new Error(data.detail || 'Invalid credentials');
             }
 
-            // Credentials OK -> Show 2FA Screen (Do not redirect yet)
-            setIsLoading(false);
-            setIs2FAStep(true);
+            // --- NEW: DEV MODE BYPASS CHECK ---
+            // If the response contains a 'gwid', the backend has bypassed 2FA
+            // and sent us the complete user object.
+            if (data.gwid) {
+                console.log("DEV MODE: 2FA Bypassed. Logging in directly.");
+                // We have the full user object, so we can finalize the login
+                // without the user needing to do anything else.
+                // NOTE: This assumes a function `loginWithUserObject` exists in your AuthContext.
+                auth.loginWithUserObject(data);
+            } else {
+                // Production Flow: Credentials OK -> Show 2FA Screen
+                setIsLoading(false);
+                setIs2FAStep(true);
+            }
 
         } catch (err: any) {
             setIsLoading(false);

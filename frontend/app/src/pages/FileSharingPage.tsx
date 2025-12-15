@@ -1,7 +1,8 @@
 // frontend/app/src/pages/FileSharingPage.tsx (COMPLETE REPLACEMENT)
 import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
-import axios, { CancelTokenSource } from 'axios'; // Import Axios
-import './FileSharingPage.css'; // We'll be updating this file extensively
+import axios, { CancelTokenSource } from 'axios';
+import { useNavigate } from 'react-router-dom'; // NEW: For navigation
+import './FileSharingPage.css';
 
 
 // SVG Icon for the upload area
@@ -27,9 +28,32 @@ interface SharedFile {
 const API_BASE_URL = 'http://localhost:8000';
 
 
+// --- Type Definition for a Submission Requirement ---
+interface SubmissionRequirement {
+    id: number;       // Unique ID for React key and stable updates
+    filename: string; // e.g., "final_report"
+    filetype: string; // e.g., ".pdf"
+}
+
+// --- NEW: Validation function for file extensions ---
+const isValidExtension = (ext: string): boolean => {
+    // Must start with a dot, followed by 1 or more alphanumeric characters.
+    return /^\.[a-zA-Z0-9]+$/.test(ext);
+};
+
+
 export const FileSharingPage = () => {
+    // --- Navigation & Context Hooks ---
+    const navigate = useNavigate();
+    const [courseName, setCourseName] = useState<string>("");
     // --- State Management ---
-    const [selectedFiles, setSelectedFiles] = useState<File[]>([]); // MODIFIED: Handle an array of files
+    const [isConfigPanelOpen, setIsConfigPanelOpen] = useState(false);
+
+    // --- NEW: State for Submission Configuration ---
+    const [isConfigurationActive, setIsConfigurationActive] = useState(false); // Master switch
+    const [requirements, setRequirements] = useState<SubmissionRequirement[]>([]);
+
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
     const [files, setFiles] = useState<SharedFile[]>([]);
     const [isDragging, setIsDragging] = useState(false);
     const [uploadProgress, setUploadProgress] = useState(0);
@@ -39,13 +63,36 @@ export const FileSharingPage = () => {
     const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+    // --- Context Validation Effect ---
+    useEffect(() => {
+        const sid = localStorage.getItem('activeSectionId');
+        const cName = localStorage.getItem('activeCourseName');
+
+        if (!sid) {
+            // If no section is active, the instructor shouldn't be here.
+            // Redirect them to the dashboard to select a course first.
+            console.warn("No active section ID found. Redirecting to dashboard.");
+            navigate('/instructor/dashboard');
+            return;
+        }
+        // Set the course name for display in the header
+        setCourseName(cName || "Selected Course");
+    }, [navigate]);
+
+
     // --- Data Fetching & Handling ---
     const fetchFiles = async () => {
         setIsLoading(true); // Set loading to true at the start of the fetch
         setError(null);     // Clear any previous errors
 
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/files`);
+            // RETRIEVE SECTION ID
+            const activeSectionId = localStorage.getItem('activeSectionId');
+
+            // SEND SECTION ID IN PARAMS
+            const response = await axios.get(`${API_BASE_URL}/api/files`, {
+                params: { section_id: activeSectionId }
+            });
             // Assuming the backend returns the array of files directly
             setFiles(response.data);
         } catch (err) {
@@ -58,6 +105,38 @@ export const FileSharingPage = () => {
         }
     };
     useEffect(() => { fetchFiles(); }, []);
+
+
+    // --- Submission Requirement Handlers ---
+    const handleAddRequirement = () => {
+        const newRequirement: SubmissionRequirement = {
+            id: Date.now(), // Simple unique ID
+            filename: '',
+            filetype: '.pdf', // A sensible default
+        };
+        setRequirements(prev => [...prev, newRequirement]);
+    };
+
+    const handleRemoveRequirement = (idToRemove: number) => {
+        setRequirements(prev => prev.filter(req => req.id !== idToRemove));
+    };
+
+    const handleRequirementChange = (id: number, field: 'filename' | 'filetype', value: string) => {
+        setRequirements(prev =>
+            prev.map(req =>
+                req.id === id ? { ...req, [field]: value } : req
+            )
+        );
+    };
+
+    const handleSaveConfiguration = () => {
+        // This is where the API call to the backend will go.
+        // For now, we'll log the data to the console to verify it.
+        console.log("Saving configuration:", requirements);
+        alert("Configuration saved! (See console for data)");
+        // You might want to close the panel after saving
+        // setIsConfigPanelOpen(false); 
+    };
 
 
     // --- File Selection Handlers ---
@@ -105,11 +184,17 @@ export const FileSharingPage = () => {
 
         cancelTokenSourceRef.current = axios.CancelToken.source();
         const formData = new FormData();
+
         // MODIFIED: Append all selected files to the form data.
-        // The key 'files' must match the argument name in the FastAPI endpoint.
         selectedFiles.forEach(file => {
             formData.append('files', file);
         });
+
+        // ADD SECTION ID TO UPLOAD
+        const activeSectionId = localStorage.getItem('activeSectionId');
+        if (activeSectionId) {
+            formData.append('section_id', activeSectionId);
+        }
 
         try {
             await axios.post(`${API_BASE_URL}/api/upload`, formData, {
@@ -203,130 +288,226 @@ export const FileSharingPage = () => {
         const i = Math.floor(Math.log(bytes) / Math.log(k));
         return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
     };
-
     return (
-        <div className="content-card">
-            {/* <h1>File Sharing</h1> */}
-
-            <div className="file-uploader-card">
-                {/* <h3>Upload Files</h3> */}
-
-                {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
-                {selectedFiles.length === 0 ? (
-                    <div
-                        className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
-                        onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
-                    >
-                        <FileIcon />
-                        <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
-                        {/* MODIFIED: Added `multiple` attribute */}
-                        <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
-                    </div>
-                ) : (
-                    <div className="file-selected-info-list">
-                        {/* <h4>Files Ready for Upload:</h4> */}
-                        <ul>
-                            {selectedFiles.map((file, index) => (
-                                <li key={index}>
-                                    <div className="file-details">
-                                        <span className="file-name" title={file.name}>{file.name}</span>
-                                        <span className="file-size">{formatBytes(file.size)}</span>
-                                    </div>
-                                    <button
-                                        onClick={() => handleRemoveFile(index)}
-                                        className="remove-file-btn"
-                                        title="Remove file"
-                                    >
-                                        &times;
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-
-                <div className="upload-info">
-                    <span>Supported formats: All </span>
-                    <span>Maximum size: 50MB (per file)</span>
+        <div className="content-card" style={{ padding: '1.5rem' }}>
+            {/* PHASE 1 REFACTOR: Header now uses flexbox for future actions */}
+            <div className="page-header">
+                <div className="header-title-group">
+                    <h2>Share Class Files</h2>
+                    <p>Uploading to: <strong>{courseName}</strong></p>
                 </div>
-
-                {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
-                {selectedFiles.length > 0 && (
-                    <>
-                        {/* ADD THIS LINE for displaying upload-specific errors */}
-                        {error && <div className="error-message upload-error">{error}</div>}
-                        <div className="progress-bar-container">
-                            <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
-                        </div>
-                        <div className="action-buttons">
-                            <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
-                            <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
-                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : `Upload ${selectedFiles.length} File(s)`}
-                            </button>
-                        </div>
-                    </>
-                )}
+                <div className="header-actions">
+                    {/* NEW: Button to toggle the configuration panel */}
+                    <button className="btn btn-tertiary" onClick={() => setIsConfigPanelOpen(!isConfigPanelOpen)}>
+                        {isConfigPanelOpen ? 'Close Configuration' : 'Configure Submissions'}
+                    </button>
+                </div>
             </div>
 
+            {/* PHASE 1 REFACTOR: Main content wrapped for future two-column layout */}
+            <div className={`main-content-area ${isConfigPanelOpen ? 'panel-open' : ''}`}>
+                {/* This new div acts as the left column for existing content */}
+                <div className="content-column">
+                    <div className="file-uploader-card">
 
-
-
-            {/* Existing File List Section (largely unchanged) */}
-            <div className="file-list-section">
-                <div className="file-list-header">
-                    <h3>Currently Shared Files</h3>
-                    {/* NEW: Wrapper for action buttons */}
-                    <div className="file-list-actions">
-                        {files.length > 0 && !isLoading && (
-                            <button className="btn btn-danger" onClick={handleClearAll}>
-                                Clear All Files
-                            </button>
+                        {/* --- 1. Drop Zone & Selected File Display (MODIFIED LOGIC) --- */}
+                        {selectedFiles.length === 0 ? (
+                            <div
+                                className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
+                                onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
+                            >
+                                <FileIcon />
+                                <p>Drag and Drop files here or <strong onClick={chooseFile} className="file-browse-link"><u>Choose Files</u></strong></p>
+                                {/* MODIFIED: Added `multiple` attribute */}
+                                <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
+                            </div>
+                        ) : (
+                            <div className="file-selected-info-list">
+                                {/* <h4>Files Ready for Upload:</h4> */}
+                                <ul>
+                                    {selectedFiles.map((file, index) => (
+                                        <li key={index}>
+                                            <div className="file-details">
+                                                <span className="file-name" title={file.name}>{file.name}</span>
+                                                <span className="file-size">{formatBytes(file.size)}</span>
+                                            </div>
+                                            <button
+                                                onClick={() => handleRemoveFile(index)}
+                                                className="remove-file-btn"
+                                                title="Remove file"
+                                            >
+                                                &times;
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
                         )}
-                        {/* Future buttons can be added here */}
+
+                        <div className="upload-info">
+                            <span>Supported formats: All </span>
+                            <span>Maximum size: 50MB (per file)</span>
+                        </div>
+
+                        {/* --- 3. Progress Bar & Action Buttons (MODIFIED CONDITION) --- */}
+                        {selectedFiles.length > 0 && (
+                            <>
+                                {/* ADD THIS LINE for displaying upload-specific errors */}
+                                {error && <div className="error-message upload-error">{error}</div>}
+                                <div className="progress-bar-container">
+                                    <div className="progress-bar" style={{ width: `${uploadProgress}%` }} />
+                                </div>
+                                <div className="action-buttons">
+                                    <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
+                                    <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
+                                        {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : `Upload ${selectedFiles.length} File(s)`}
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+
+                    {/* Existing File List Section (largely unchanged) */}
+                    <div className="file-list-section">
+                        <div className="file-list-header">
+                            <h3>Currently Shared Files</h3>
+                            {/* NEW: Wrapper for action buttons */}
+                            <div className="file-list-actions">
+                                {files.length > 0 && !isLoading && (
+                                    <button className="btn btn-danger" onClick={handleClearAll}>
+                                        Clear All Files
+                                    </button>
+                                )}
+                                {/* Future buttons can be added here */}
+                            </div>
+                        </div>
+                        {isLoading && <p>Loading files...</p>}
+                        {/* {error && <p className="error-message">{error}</p>} */}
+
+                        {!isLoading && !error && files.length === 0 && (
+                            <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
+                                <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
+                                <p>No files have been shared yet</p>
+                            </div>
+                        )}
+
+                        {files.length > 0 && (
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th className="col-name">File Name</th>
+                                        <th className="col-center col-size">Size</th>
+                                        <th className="col-center col-date">Uploaded On</th>
+                                        <th className="col-center col-actions">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {files.map((file) => (
+                                        <tr key={file.id}>
+                                            <td className="filename-cell" title={file.original_filename}>{file.original_filename}</td>
+                                            <td className="col-center">{formatBytes(file.file_size)}</td>
+                                            <td className="col-center">{new Date(file.upload_timestamp).toLocaleString()}</td>
+                                            <td className="col-center">
+                                                <a href={`${API_BASE_URL}/api/downloads/${file.stored_filename}`}
+                                                    className="download-link" target="_blank" rel="noopener noreferrer">
+                                                    Download
+                                                </a>
+                                                <button className="delete-button" onClick={() => handleDelete(file.id, file.original_filename)}>
+                                                    Delete
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
                     </div>
                 </div>
-                {isLoading && <p>Loading files...</p>}
-                {/* {error && <p className="error-message">{error}</p>} */}
 
-                {!isLoading && !error && files.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
-                        <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
-                        <p>No files have been shared yet</p>
+                {/* This panel is now ALWAYS in the DOM. Its visibility is controlled by CSS. */}
+                <div className="config-panel-placeholder">
+                    {/* Header */}
+                    <div className="config-header">
+                        <div>
+                            <h3>Submission Configuration</h3>
+                            <p>Enforce specific file submissions from students.</p>
+                        </div>
+                        {/* NEW: Segmented Control for Activation */}
+                        <div className={`config-toggle-group ${isConfigurationActive ? 'is-active' : ''}`}>
+                            {/* The background now gets a class to change its color */}
+                            <div className={`toggle-active-bg ${isConfigurationActive ? 'enforced' : 'disabled'}`}></div>
+                            <button
+                                className={!isConfigurationActive ? 'active' : ''}
+                                onClick={() => setIsConfigurationActive(false)}
+                            >
+                                <i className="fa-solid fa-lock-open"></i> Disabled
+                            </button>
+                            <button
+                                className={isConfigurationActive ? 'active' : ''}
+                                onClick={() => setIsConfigurationActive(true)}
+                            >
+                                <i className="fa-solid fa-lock"></i> Enforced
+                            </button>
+                        </div>
                     </div>
-                )}
 
-                {files.length > 0 && (
-                    <table>
-                        <thead>
-                            <tr>
-                                <th className="col-name">File Name</th>
-                                <th className="col-center col-size">Size</th>
-                                <th className="col-center col-date">Uploaded On</th>
-                                <th className="col-center col-actions">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {files.map((file) => (
-                                <tr key={file.id}>
-                                    <td className="filename-cell" title={file.original_filename}>{file.original_filename}</td>
-                                    <td className="col-center">{formatBytes(file.file_size)}</td>
-                                    <td className="col-center">{new Date(file.upload_timestamp).toLocaleString()}</td>
-                                    <td className="col-center">
-                                        <a href={`${API_BASE_URL}/api/downloads/${file.stored_filename}`}
-                                            className="download-link" target="_blank" rel="noopener noreferrer">
-                                            Download
-                                        </a>
-                                        <button className="delete-button" onClick={() => handleDelete(file.id, file.original_filename)}>
-                                            Delete
+                    {/* NEW: Wrapper to disable form area when inactive */}
+                    <div className={`config-form-area ${!isConfigurationActive ? 'is-disabled' : ''}`}>
+                        {/* List of Requirement Rows */}
+                        <div className="requirement-rows-list">
+                            {requirements.length === 0 ? (
+                                <div className="empty-state-message">
+                                    <p>No requirements defined. Click "Add Requirement" to begin.</p>
+                                </div>
+                            ) : (
+                                requirements.map((req) => (
+                                    <div className="requirement-row" key={req.id}>
+                                        <input
+                                            type="text"
+                                            placeholder="Required Filename (no extension)"
+                                            value={req.filename}
+                                            onChange={(e) => handleRequirementChange(req.id, 'filename', e.target.value)}
+                                        />
+                                        {/* MODIFIED: Changed from <select> to <input> */}
+                                        <input
+                                            type="text"
+                                            placeholder=".ext"
+                                            value={req.filetype}
+                                            onChange={(e) => handleRequirementChange(req.id, 'filetype', e.target.value)}
+                                            className={`extension-input ${!isValidExtension(req.filetype) ? 'input-invalid' : ''}`}
+                                            title="Must start with a '.' and contain only letters/numbers."
+                                        />
+                                        <button
+                                            className="remove-row-btn"
+                                            onClick={() => handleRemoveRequirement(req.id)}
+                                            title="Remove requirement"
+                                        >
+                                            &times;
                                         </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        {/* Panel Actions */}
+                        <div className="panel-actions">
+                            <button className="btn btn-secondary" onClick={handleAddRequirement}>
+                                + Add Requirement
+                            </button>
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleSaveConfiguration}
+                                disabled={
+                                    requirements.length === 0 ||
+                                    requirements.some(req => !isValidExtension(req.filetype) || req.filename.trim() === '')
+                                }
+                            >
+                                Save Configuration
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
     );
 };
-

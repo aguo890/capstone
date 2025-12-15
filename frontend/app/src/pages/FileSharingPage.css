@@ -4,7 +4,7 @@
     padding: 2rem;
     border-radius: 12px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-    margin-bottom: 2rem;
+    margin-bottom: 1rem;
 }
 
 .file-uploader-card h3 {
@@ -266,6 +266,20 @@
     text-align: center;
 }
 
+.submission-instruction {
+    text-align: center;
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+    margin-top: 1rem;
+    background-color: #fffbe6;
+    /* A soft yellow for info messages */
+    border: 1px solid #ffe58f;
+    border-radius: 6px;
+    color: #664d03;
+    /* A dark yellow/brown for good contrast */
+    font-size: 0.9rem;
+}
+
 /* 
 ==================================================
 --- NEW: Sleek Selected File List Styles ---
@@ -415,4 +429,426 @@
 .file-list-actions {
     display: flex;
     gap: 0.75rem;
+}
+
+/* For the selected file list items */
+.file-selected-info-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.file-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn-preview {
+    background-color: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 5px 10px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: background-color 0.2s;
+}
+
+.btn-preview:hover {
+    background-color: #5a6268;
+}
+
+.preview-checkmark {
+    color: #28a745;
+    /* A pleasant green */
+    font-weight: bold;
+    margin-right: 12px;
+    font-size: 1.2em;
+}
+
+.file-details {
+    display: flex;
+    align-items: center;
+}
+
+/*
+=====================================================
+--- Phase 16: Submission Structuring UI Foundation ---
+=====================================================
+*/
+
+/* New Page Header Layout */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    /* margin-bottom: 20px; */
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+}
+
+.header-title-group h2 {
+    margin: 0;
+    font-size: 1.8rem;
+    /* A bit larger for a main title */
+}
+
+.header-title-group p {
+    color: #666;
+    margin-top: 5px;
+    margin-bottom: 0;
+}
+
+/* Placeholder for future buttons */
+.header-actions {
+    display: flex;
+    gap: 0.75rem;
+}
+
+/* New wrapper for main content area */
+.main-content-area {
+    /* This class is currently for structure only.
+       It will be used later for grid/flex layouts. */
+}
+
+/*
+=====================================================
+--- Phase 16.1: Config Panel Layout & Toggle ---
+=====================================================
+*/
+
+/* New button style for secondary actions like 'Configure' */
+.btn-tertiary {
+    background-color: #f0f0f0;
+    color: #333;
+    border: 1px solid #ddd;
+}
+
+.btn-tertiary:hover {
+    background-color: #e0e0e0;
+    border-color: #ccc;
+}
+
+/* --- Main Content Grid Layout --- */
+.main-content-area {
+    display: grid;
+    /* Default to a primary column and a zero-width secondary column */
+    grid-template-columns: 1fr 0fr;
+    gap: 0;
+    /* The gap also starts at zero */
+    /* Animate both the columns and the gap for a smooth transition */
+    transition: grid-template-columns 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+        gap 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* When the panel is open, switch to a two-column layout */
+.main-content-area.panel-open {
+    /* Left column takes 2 parts, right takes 1 part */
+    grid-template-columns: 2fr 1fr;
+    gap: 2rem;
+    /* Re-introduce the gap when open */
+}
+
+.content-column {
+    /* This wrapper for the left column might need styling later,
+       but for now, it just serves as a grid container. */
+}
+
+/* --- Configuration Panel Styling --- */
+.config-panel-placeholder {
+    background-color: white;
+    border: 1px solid #e9ecef;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+    /* Crucial: Prevents content overflow during animation */
+
+    /* --- Collapsed State Properties --- */
+    padding: 0;
+    /* THE FIX: Padding must be zero in all directions */
+    border-width: 0;
+    opacity: 0;
+
+    /* --- Animation --- */
+    /* Animate everything in sync with the grid's own transition */
+    transition: padding 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+        border-width 0.4s cubic-bezier(0.25, 1, 0.5, 1),
+        opacity 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+.config-panel-placeholder h3 {
+    margin-top: 0;
+    color: #333;
+}
+
+.config-panel-placeholder p {
+    color: #555;
+    line-height: 1.6;
+}
+
+.config-panel-placeholder ul {
+    list-style-type: none;
+    padding-left: 0;
+}
+
+.config-panel-placeholder li {
+    background-color: #fff;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    font-family: 'Courier New', Courier, monospace;
+    color: #c7254e;
+    /* A common color for code snippets */
+    background-color: #f9f2f4;
+}
+
+/* --- State: When the panel is open --- */
+.main-content-area.panel-open .config-panel-placeholder {
+    padding: 2rem;
+    /* Restore full padding */
+    border-width: 1px;
+    /* Restore the border */
+    opacity: 1;
+}
+
+/* === Submission Configuration Panel Styles === */
+
+/*
+ * The base placeholder is just a flex container.
+ * All visual styles (padding, border, etc.) are moved to the
+ * '.panel-open' rule below to prevent them from rendering
+ * when the panel is in its closed/animated state.
+*/
+.config-panel-placeholder {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Apply visual styles ONLY when the panel is explicitly open */
+.main-content-area.panel-open .config-panel-placeholder {
+    gap: 1.5rem;
+    padding: 1.5rem;
+    background-color: #fcfcfc;
+    border-left: 1px solid #ddd;
+    /* A subtle separator */
+}
+
+.config-panel-placeholder h3 {
+    margin-top: 0;
+    margin-bottom: 0.25rem;
+}
+
+.config-panel-placeholder p {
+    margin-top: 0;
+    color: #555;
+    font-size: 0.9rem;
+}
+
+/* List container for all requirement rows */
+.requirement-rows-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    /* Space between each row */
+    max-height: 400px;
+    overflow-y: auto;
+    /* padding-right: 8px; */
+    /* Space for the scrollbar */
+}
+
+/* A single requirement row */
+.requirement-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.requirement-row input[type="text"] {
+    flex-grow: 1;
+    padding: 8px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9rem;
+}
+
+.requirement-row select {
+    padding: 8px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background-color: #fff;
+    cursor: pointer;
+}
+
+/* The 'X' button to remove a row */
+.remove-row-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    background-color: #f0f0f0;
+    color: #888;
+    border-radius: 50%;
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.remove-row-btn:hover {
+    background-color: #e44d2e;
+    color: #fff;
+}
+
+/* Message shown when no requirements are defined */
+.empty-state-message {
+    text-align: center;
+    padding: 2rem;
+    border: 2px dashed #ddd;
+    border-radius: 6px;
+    color: #777;
+}
+
+/* Container for the action buttons at the bottom */
+.panel-actions {
+    display: flex;
+    justify-content: space-between;
+    /* This is the key change */
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid #eee;
+}
+
+/* === NEW Styles for Configuration Panel Enhancements === */
+
+/* Header with Toggle Switch */
+.config-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Wrapper for the form that can be disabled */
+.config-form-area.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    transition: opacity 0.3s ease-in-out;
+}
+
+/* Custom Extension Input Field */
+.requirement-row .extension-input {
+    flex-grow: 0;
+    flex-shrink: 0;
+    width: 80px;
+    /* Fixed width for the extension */
+    padding: 8px 12px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.9rem;
+}
+
+/* Invalid Input State */
+.requirement-row input.input-invalid {
+    border-color: #e44d2e;
+    box-shadow: 0 0 0 2px rgba(228, 77, 46, 0.2);
+}
+
+/* NEW: Segmented Toggle Button (Robust Version) */
+.config-toggle-group {
+    display: flex;
+    position: relative;
+    border-radius: 8px;
+    background-color: #f0f0f0;
+    padding: 3px;
+    /* THE FIX: Create a stable inner boundary */
+    border: 1px solid #ddd;
+}
+
+.config-toggle-group button {
+    flex: 1;
+    padding: 0.5rem 1rem;
+    border: none;
+    background-color: transparent;
+    color: #555;
+    font-weight: 500;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+    /* Animate multiple properties for full feedback */
+    transition: color 0.3s ease-in-out, background-color 0.2s ease, transform 0.1s ease;
+}
+
+/* --- Micro-interaction States --- */
+/* 1. Hover state for INACTIVE buttons */
+.config-toggle-group button:not(.active):hover {
+    background-color: #e9ecef;
+    border-radius: 6px;
+    /* Match the active background's radius for a clean look */
+}
+
+/* 2. Pressed state for ANY button */
+.config-toggle-group button:active {
+    transform: scale(0.98);
+}
+
+.config-toggle-group .toggle-active-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 50%;
+    /* Clean 50% width */
+    height: 100%;
+    /* Clean 100% height */
+    border-radius: 6px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    z-index: 1;
+    /* Animate BOTH transform and color for a smooth transition */
+    transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1),
+        background-color 0.3s ease-in-out;
+    transform: translateX(0);
+}
+
+/* --- NEW: Semantic Color States --- */
+.toggle-active-bg.disabled {
+    background-color: #6c757d;
+    /* A neutral, 'off' grey */
+}
+
+.toggle-active-bg.enforced {
+    background-color: #28a745;
+    /* A clear, 'success' green */
+}
+
+/* --- NEW: Icon Styling --- */
+.config-toggle-group button i {
+    margin-right: 0.5rem;
+    vertical-align: middle;
+    /* Aligns icon with text */
+    margin-bottom: 2px;
+    /* Fine-tune vertical alignment */
+    width: 1em;
+    /* Ensures consistent spacing for different icons */
+}
+
+/* --- State Change --- */
+
+/* Move the background exactly its own width to the right */
+.config-toggle-group.is-active .toggle-active-bg {
+    transform: translateX(100%);
+}
+
+/* Style the text of the currently active button */
+.config-toggle-group button.active {
+    color: white;
+}
+
+.fa-solid.fa-lock {
+    margin-right: 0px;
+}
+
+.fa-solid.fa-lock-open {
+    margin-right: 0px;
 }
