@@ -21,10 +21,13 @@ export interface UserUpdatePayload extends Partial<Omit<User, 'gwid' | 'created_
 
 export interface Section {
     section_id: number;
-    course_name: string;
-    section_number: string;
+    crn: string;           // Course Registration Number (e.g., "43685")
+    subject: string;       // Subject code (e.g., "CSCI 1111")
+    section_number: string; // Section number (e.g., "10")
+    course_name: string;   // Full course name
     instructor_first: string;
     instructor_last: string;
+    instructor_id: string; // Add this for completeness
 }
 // Admin Dashboard Analytics Interface
 export interface SystemHealthStats {

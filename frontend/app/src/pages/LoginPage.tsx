@@ -78,8 +78,11 @@ export const LoginPage = () => {
                 throw new Error(d.detail);
             }
 
-            // If we reach here — OTP correct
-            await auth.login(email, password);
+            // Get the full user object from OTP verification
+            const userData = await resp.json();
+
+            // Use loginWithUserObject to set auth state
+            await auth.loginWithUserObject(userData);
 
         } catch (err: any) {
             setError(err.message);

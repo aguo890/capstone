@@ -439,3 +439,108 @@
         transform: translateY(0) scale(1);
     }
 }
+
+/* Section Management Styles */
+.section-management-wrapper {
+    padding: 20px;
+}
+
+.section-description {
+    color: #666;
+    margin-bottom: 20px;
+    font-size: 0.95rem;
+}
+
+.sections-table-container {
+    overflow-x: auto;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    padding: 15px;
+}
+
+.sections-table-container .data-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.sections-table-container .data-table th {
+    background: #f8f9fa;
+    padding: 12px 15px;
+    text-align: left;
+    font-weight: 600;
+    color: #333;
+    border-bottom: 2px solid #e9ecef;
+}
+
+.sections-table-container .data-table td {
+    padding: 12px 15px;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.sections-table-container .data-table tr:hover {
+    background: #f8f9fa;
+}
+
+.delete-btn-danger {
+    background: #dc3545;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: background 0.2s;
+}
+
+.delete-btn-danger:hover {
+    background: #c82333;
+}
+
+.delete-btn-danger:disabled {
+    background: #e0a0a7;
+    cursor: not-allowed;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 40px;
+    color: #6c757d;
+    background: #f8f9fa;
+    border-radius: 8px;
+    border: 1px dashed #dee2e6;
+}
+
+.sections-table-container .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.sections-table-container .data-table th {
+    background: #f8f9fa;
+    padding: 12px 8px;
+    text-align: left;
+    font-weight: 600;
+    color: #333;
+    border-bottom: 2px solid #e9ecef;
+    white-space: nowrap;
+}
+
+.sections-table-container .data-table td {
+    padding: 10px 8px;
+    border-bottom: 1px solid #e9ecef;
+    vertical-align: top;
+}
+
+/* Make course name column wider */
+.sections-table-container .data-table td:nth-child(4) {
+    /* Course Name column */
+    min-width: 200px;
+    max-width: 300px;
+}
+
+/* Make CRN column narrower */
+.sections-table-container .data-table td:first-child {
+    width: 80px;
+}

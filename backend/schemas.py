@@ -1,3 +1,4 @@
+# backend/schemas.py
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
@@ -19,16 +20,23 @@ class PromoteRequest(BaseModel):
 
 
 class CreateSectionRequest(BaseModel):
-    course_name: str
+    crn: str  # Add this
+    subject: str  # Add this
     section_number: str
+    course_name: str  # This now holds the full course title
     instructor_id: str
 
 
+# In backend/schemas.py, update the Section class:
 class Section(BaseModel):
     section_id: int
+    crn: str  # Add this
+    subject: str  # Add this
     course_name: str
     section_number: str
     instructor_id: str
+    instructor_first: Optional[str] = None
+    instructor_last: Optional[str] = None
     student_count: int = 0
 
 
