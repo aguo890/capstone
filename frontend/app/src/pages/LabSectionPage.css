@@ -200,7 +200,7 @@
 }
 
 .current-section-container {
-    overflow: hidden;
+    /* overflow: hidden; */
     /* We KEEP animation here because the Top Card physically enters the DOM
        so it always needs to expand. */
     animation: drawerOpen 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
@@ -268,6 +268,7 @@
     /* Gives space between text and button */
 }
 
+
 /* Specific style for the 'Active/Live' button (Replaces the inline style) */
 .enter-section-btn.live-btn {
     background-color: white;
@@ -284,6 +285,7 @@
     background-color: #2ecc71;
     color: white;
 }
+
 
 /* ... existing styles ... */
 

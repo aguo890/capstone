@@ -9,6 +9,7 @@ from ..schemas import (
     PromoteRequest,
     SectionListResponse,
     EnrollRequest,
+    StudentSectionResponse,
 )
 
 router = APIRouter(
@@ -57,7 +58,9 @@ async def get_instructor_sections(instructor_id: str, db=Depends(get_db)):
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-@router.get("/api/student/{gwid}/sections")
+@router.get(
+    "/api/student/{gwid}/sections", response_model=List[StudentSectionResponse]
+)  # ADD response_model
 def get_student_sections_route(gwid: str, db=Depends(get_db)):
     return section_crud.get_student_sections(db, gwid)
 

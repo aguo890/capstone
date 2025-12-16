@@ -36,8 +36,13 @@ def get_student_sections(conn, student_gwid: str):
     with conn.cursor(dictionary=True) as cursor:
         query = """
             SELECT 
-                s.section_id, s.course_name, s.section_number,
-                u.first_name as instructor_first, u.last_name as instructor_last
+                s.section_id, 
+                s.crn,                -- ADD THIS
+                s.subject,            -- ADD THIS
+                s.course_name, 
+                s.section_number,
+                u.first_name as instructor_first, 
+                u.last_name as instructor_last
             FROM sections s
             JOIN enrollments e ON s.section_id = e.section_id
             JOIN users u ON s.instructor_id = u.gwid

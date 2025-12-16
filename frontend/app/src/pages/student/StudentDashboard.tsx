@@ -10,6 +10,9 @@ interface Section {
     section_number: string;
     instructor_first: string;
     instructor_last: string;
+    // Add these fields if available in API response
+    subject?: string;
+    crn?: string;
 }
 
 const StudentDashboard = () => {
@@ -28,6 +31,7 @@ const StudentDashboard = () => {
                 if (storedId) setActiveId(parseInt(storedId));
 
                 const response = await axios.get(`http://localhost:8000/api/student/${user.gwid}/sections`);
+                console.log('API Response:', response.data); // Log to check structure
                 setSections(response.data);
             } catch (err) {
                 console.error("Failed to load sections", err);
@@ -38,15 +42,31 @@ const StudentDashboard = () => {
         fetchSections();
     }, [user]);
 
+    // Helper function to extract subject from course_name or use provided subject
+    const getFormattedHeader = (section: Section): string => {
+        // Use subject from API response
+        if (section.subject && section.subject.trim() !== '') {
+            return `${section.subject}-${section.section_number}`;
+        }
+        // Fallback during transition
+        return `Section ${section.section_number}`;
+    };
+
+    // Helper function to get clean course name (without subject code)
+    const getCleanCourseName = (courseName: string) => {
+        // Remove subject code prefix if present
+        return courseName.replace(/^[A-Z]+\s*\d+\s*[-–]\s*/, '');
+    };
+
     const handleSwitchContext = (section: Section) => {
-        // 1. Set Global Client State
+        // 1. Set Global Client State with formatted name
         localStorage.setItem('activeSectionId', section.section_id.toString());
-        localStorage.setItem('activeCourseName', section.section_number);
+        localStorage.setItem('activeCourseName', getFormattedHeader(section));
 
         // 2. Dispatch Event so Sidebar updates immediately
         window.dispatchEvent(new Event("section-change"));
 
-        // 3. Update local state to trigger UI refresh (Moves card to top, does NOT navigate)
+        // 3. Update local state to trigger UI refresh
         setActiveId(section.section_id);
     };
 
@@ -66,10 +86,10 @@ const StudentDashboard = () => {
                         <h2>Current Session</h2>
                         <div className="section-card active" key={activeSectionData.section_id}>
                             <div className="section-card-header">
-                                <h3>{activeSectionData.section_number}</h3>
+                                <h3>{getFormattedHeader(activeSectionData)}</h3>
                                 <span className="active-badge">SELECTED</span>
                             </div>
-                            <p className="course-name">{activeSectionData.course_name}</p>
+                            <p className="course-name">{getCleanCourseName(activeSectionData.course_name)}</p>
                             <div className="section-details">
                                 <span>
                                     <i className="fa-solid fa-chalkboard-user"></i> Prof. {activeSectionData.instructor_last}
@@ -88,17 +108,17 @@ const StudentDashboard = () => {
                 {/* 2. Available Sections Grid */}
                 <div className="other-sections-container">
                     <h2>{activeSectionData ? "Switch Class" : "Select a Class"}</h2>
-                    <p style={{ marginBottom: '20px', color: '#666' }}>
+                    {/* <p style={{ marginBottom: '20px', color: '#666' }}>
                         Select a course below to view its files and submit work.
-                    </p>
+                    </p> */}
 
                     <div className="sections-grid intro-sequence">
                         {availableSections.map(section => (
                             <div key={section.section_id} className="section-card">
                                 <div className="section-card-header">
-                                    <h3>{section.section_number}</h3>
+                                    <h3>{getFormattedHeader(section)}</h3>
                                 </div>
-                                <p className="course-name">{section.course_name}</p>
+                                <p className="course-name">{getCleanCourseName(section.course_name)}</p>
                                 <div className="section-details">
                                     <span>
                                         Prof. {section.instructor_last}
