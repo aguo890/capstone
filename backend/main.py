@@ -12,11 +12,11 @@ from fastapi import (
     FastAPI,
     UploadFile,
     File,
+    Request,
     Form,
     HTTPException,
     Header,
     Depends,
-    APIRouter,
     Query,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,26 +27,43 @@ import zipfile
 import io
 from contextlib import asynccontextmanager
 from pydantic import BaseModel
-import database
+from . import database
 from typing import Optional, List
-import security
-from schemas import (
+from . import security
+from .schemas import (
     LogInRequest,
-    EnrollRequest,
-    SectionListResponse,
     LayoutTableUpdate,
     DeviceUplinkRequest,
     SystemHealthStats,
-    User,
-    UserCreate,
-    UserUpdate,
     OTPPayload,
-    CreateSectionRequest,
-    PromoteRequest,
     ZipFileRequest,
 )
-from otp_service import generate_otp, store_otp, verify_otp
-from email_service import send_email
+from datetime import datetime, timedelta
+from jose import JWTError, jwt
+
+
+# Update imports to reflect the new services directory structure (Law 1)
+from .services.otp_service import (
+    generate_otp,
+    store_otp,
+    verify_otp,
+    get_stored_otp,
+)  # <-- Added get_stored_otp
+from .services.email_service import send_email
+
+
+# JWT Configuration
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-here-change-in-production")
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
 
 
 # --- LOCALLY DEFINED MODELS ---
@@ -56,12 +73,29 @@ UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
 STUD_UPLOAD_DIRECTORY = "./student_submissions"  # Student Homework
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 os.makedirs(STUD_UPLOAD_DIRECTORY, exist_ok=True)
+
 # --- CONFIGURATION ---
-IS_DEV = os.getenv("JEGA_ENV") == "development"
+# Industry Standard: Only check for 'development', default everything else to production-like
+JEGA_ENV = os.getenv("JEGA_ENV", "").lower()  # Default to empty string if not set
+IS_DEV = JEGA_ENV == "development"
+
 if IS_DEV:
     print("⚠️  RUNNING IN DEVELOPMENT MODE ⚠️")
     print(" - 2FA bypassed for @test.com emails")
     print(" - Seed endpoint active at /api/dev/seed")
+    print(" - Unlimited admin accounts can be created")
+else:
+    # This includes: production, staging, testing, or if JEGA_ENV is not set
+    env_name = JEGA_ENV if JEGA_ENV else "production (default)"
+    print(f"🚀 RUNNING IN {env_name.upper()} MODE 🚀")
+    print(" - 2FA required for all users")
+    print(" - 4 system administrator accounts only (hardcoded)")
+    print(" - Cannot create new admin accounts")
+    print(" - Cannot modify/delete system admin accounts")
+
+    # Optional: Warn if JEGA_ENV is not explicitly set
+    if not JEGA_ENV:
+        print("   ⚠️  JEGA_ENV not set, defaulting to production mode")
 
 
 # --- NEW: Lifespan Context Manager ---
@@ -72,30 +106,9 @@ async def lifespan(app: FastAPI):
     approach instead of the older @app.on_event decorators.
     """
     # --- Startup Logic ---
-    print("--- Running Application Startup Logic ---")
-
-    # 1. Initialize database schema and populate with dummy data if needed
-    # REFACTORED: Manually create/close a connection for the startup process
-    conn = None
-    try:
-        conn = database.get_db_connection()
-        if conn:
-            database.initialize_database(conn)
-    finally:
-        if conn and conn.is_connected():
-            conn.close()
-
-    # 2. Synchronize the database with the actual files on disk to remove orphans
-    # FOR STABILITY TESTING: We skip this to prevent startup hangs.
-    # print("--- Syncing Filesystem... ---")
-    # try:
-    #     database.sync_db_with_filesystem(UPLOAD_DIRECTORY)
-    #     print("--- Filesystem Sync Complete ---")
-    # except Exception as e:
-    #     print(
-    #         f"⚠️ Warning: Filesystem sync failed, but starting server anyway. Error: {e}"
-    #     )
-    print("--- SKIPPING Filesystem Sync for Stability ---")
+    print("--- Running Application Startup Logic (JEGA Capstone Server) ---")
+    # Database Initialization and Filesystem Sync are now delegated to external health checks
+    # or explicit /dev/seed endpoints for faster, more stable server startup.
 
     print("--- Startup Complete. Application is ready. ---", flush=True)
 
@@ -119,92 +132,22 @@ app.add_middleware(
 )
 
 
-# --- NEW: Admin User Management Router ---
-admin_user_router = APIRouter(
-    prefix="/api/admin/users",
-    tags=["Admin - User Management"],
-    # dependencies=[Depends(get_current_admin_user)] # TODO: Add security dependency
-)
+# The Admin User Management Router has been moved to backend/routers/admin.py
+# --- Modular Routers ---
+from .routers import admin as admin_router
+from .routers import sections as sections_router
 
 
-@admin_user_router.get("/")
-def get_all_users(db=Depends(database.get_db)):
-    """Fetches a list of all users in the system."""
-    users = database.get_all_users(conn=db)
-    return users
+# Include the router in the main FastAPI application
+app.include_router(admin_router.router)
+app.include_router(sections_router.router)
 
-
-@admin_user_router.post("/", status_code=201)
-def create_new_user(user: UserCreate, db=Depends(database.get_db)):
-    """Creates a new user account."""
-    # Basic validation (partially handled by Pydantic, but good for enums)
-    if user.user_type not in ["student", "instructor", "admin"]:
-        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
-
-    result = database.create_user(
-        conn=db,
-        gwid=user.gwid,
-        first_name=user.first_name,
-        last_name=user.last_name,
-        email=user.email,
-        user_type=user.user_type,
-        password=user.password,
-    )
-    if not result["success"]:
-        raise HTTPException(
-            status_code=409, detail=result["message"]
-        )  # 409 Conflict for duplicates
-    return result
-
-
-@admin_user_router.put("/{user_gwid}")
-def update_user(user_gwid: str, user_update: UserUpdate, db=Depends(database.get_db)):
-    """Updates an existing user's details."""
-    # Convert Pydantic model to a dictionary, excluding any fields that were not sent
-    update_data = user_update.dict(exclude_unset=True)
-
-    if "user_type" in update_data and update_data["user_type"] not in [
-        "student",
-        "instructor",
-        "admin",
-    ]:
-        raise HTTPException(status_code=400, detail="Invalid user_type specified.")
-
-    result = database.update_user_details(
-        conn=db, gwid=user_gwid, update_data=update_data
-    )
-    if not result["success"]:
-        # Use 404 for not found, 409 for duplicate email conflict
-        status_code = 404 if "not found" in result["message"] else 409
-        raise HTTPException(status_code=status_code, detail=result["message"])
-    return result
-
-
-@admin_user_router.delete("/{user_gwid}")
-def delete_existing_user(user_gwid: str, db=Depends(database.get_db)):
-    """Deletes a user account."""
-    # Prevent admin from deleting themselves (simple safeguard)
-    # Protected GWIDs: Gustavo, Aaron, Evelina, Joe
-    protected_admins = ["G49871837", "G33870729", "G28681910", "G26778511"]
-
-    if user_gwid in protected_admins:
-        raise HTTPException(
-            status_code=403, detail="Cannot delete a primary admin account."
-        )
-
-    result = database.delete_user(conn=db, gwid=user_gwid)
-    if not result["success"]:
-        raise HTTPException(status_code=404, detail=result["message"])
-    return result
-
-
-# --- NEW LOCATION FOR ROUTER ---
-# 3. Include the new Admin User Management Router
-app.include_router(admin_user_router)
+# --- END Modular Routers ---
 
 # --- Configuration (Best Practice) ---
 # Move constraints to the top to make them easy to change
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
+
 
 # Set ALLOWED_EXTENSIONS to None to accept ALL file types.
 # To re-enable validation, replace 'None' with a set of extensions.
@@ -215,6 +158,49 @@ MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB
 #     ".cs", ".yml", ".toml", ".json"
 # }
 ALLOWED_EXTENSIONS = None
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
+
+
+@app.get("/api/mode")
+def get_application_mode():
+    """DEPRECATED: Use /api/config instead."""
+    return get_config()
+
+
+@app.get("/api/config")
+async def get_config():
+    """
+    Returns the current configuration mode.
+    Frontend can use this to show/hide dev-only features.
+    """
+    return {
+        "environment": "development" if IS_DEV else "production",
+        "is_development": IS_DEV,
+        "features": {
+            "allow_admin_creation": IS_DEV,
+            "allow_seed_endpoint": IS_DEV,
+            "allow_2fa_bypass": IS_DEV,
+            "allow_admin_creation": IS_DEV,
+            "allow_otp_testing": IS_DEV,
+        },
+        "restrictions": {
+            "max_admin_accounts": 4 if not IS_DEV else None,
+            "protected_admin_gwids": (
+                ["G49871837", "G33870729", "G28681910", "G26778511"]
+                if not IS_DEV
+                else []
+            ),
+        },
+        "server_info": {
+            "startup_time": datetime.now().isoformat(),
+            "jega_env": os.getenv("JEGA_ENV", "not set"),
+            "mode": "development" if IS_DEV else "production",
+        },
+    }
 
 
 #
@@ -265,9 +251,35 @@ def login(request: LogInRequest, db=Depends(database.get_db)):
 
 
 @app.post("/api/verify-otp")
-async def verify(payload: OTPPayload):
+async def verify(payload: OTPPayload, db=Depends(database.get_db)):
+    """
+    Step 2 of 2FA: Verify OTP code and return complete user data.
+    """
     if verify_otp(payload.email, payload.otp):
-        return {"message": "Login success"}
+        # Get the user from database after successful OTP verification
+        user = database.get_user_by_email(db, payload.email)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        # Create JWT token (for future API auth if needed)
+        access_token = create_access_token(data={"sub": user["email"]})
+
+        # Get full user data including permissions
+        full_user = database.get_user_for_auth(db, payload.email)
+        if not full_user:
+            raise HTTPException(status_code=404, detail="User details not found")
+
+        return {
+            "token": access_token,
+            "email": full_user["email"],
+            "gwid": full_user["gwid"],
+            "first_name": full_user.get("first_name", ""),
+            "last_name": full_user.get("last_name", ""),
+            "user_type": full_user["user_type"],
+            "is_ta": full_user.get("is_ta", False),
+            "permissions": full_user.get("permissions", []),
+            "message": "Login successful",
+        }
     raise HTTPException(status_code=401, detail="Invalid or expired code")
 
 
@@ -297,99 +309,6 @@ async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
         f"Auth Success: {user['email']} (Role: {user['user_type']}, TA: {user['is_ta']})"
     )
     return user_data_to_return
-
-
-@app.post("/api/sections")
-def create_section(request: CreateSectionRequest, db=Depends(database.get_db)):
-    """
-    Creates a new academic section.
-    """
-    result = database.create_new_section(
-        db, request.course_name, request.section_number, request.instructor_id
-    )
-
-    if not result["success"]:
-        raise HTTPException(status_code=500, detail=result["message"])
-
-    return result
-
-
-# FIX: Change 'section' to 'sections' to match frontend and other endpoints
-@app.post("/api/sections/{section_id}/promote")
-def promote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get_db)):
-    """
-    Promotes a student to TA for the given section.
-    """
-    result = database.promote_student_to_ta(db, section_id, request.student_gwid)
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    return result
-
-
-@app.post("/api/sections/{section_id}/demote")
-def demote_ta(section_id: int, request: PromoteRequest, db=Depends(database.get_db)):
-    """
-    Demotes a TA back to a student.
-    """
-    result = database.demote_ta_to_student(db, section_id, request.student_gwid)
-    if not result["success"]:
-        raise HTTPException(status_code=400, detail=result["message"])
-    return result
-
-
-@app.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
-async def get_instructor_sections(instructor_id: str, db=Depends(database.get_db)):
-    """
-    Fetches all sections assigned to a specific instructor.
-    Uses the shared database logic to ensure static counts are accurate.
-    """
-    try:
-        # The 'db' session is injected by FastAPI.
-        # Pass it to the refactored database function.
-        results = database.get_instructor_sections(db, instructor_id)
-
-        return {
-            "instructor_id": instructor_id,
-            "sections": results,
-        }
-
-    except Exception as e:
-        print(f"Error fetching sections: {e}")
-        raise HTTPException(
-            status_code=500, detail="Internal Server Error fetching sections"
-        )
-
-
-# ADD THIS NEW ENDPOINT IMMEDIATELY AFTER
-@app.get("/api/student/{gwid}/sections")
-def get_student_sections_route(gwid: str, db=Depends(database.get_db)):
-    """
-    Fetches the list of sections a student is enrolled in.
-    """
-    return database.get_student_sections(db, gwid)
-
-
-@app.get("/api/sections/{section_id}/roster")
-def get_roster(section_id: int, db=Depends(database.get_db)):
-    """
-    Returns list of students in a class.
-    """
-    return database.get_section_roster(db, section_id)
-
-
-@app.post("/api/sections/{section_id}/enroll")
-def enroll_student(
-    section_id: int, request: EnrollRequest, db=Depends(database.get_db)
-):
-    """
-    Adds a student to a class by email.
-    """
-    result = database.enroll_student_by_email(db, section_id, request.email)
-    if not result["success"]:
-        # We return 400 for logic errors (not found/duplicate) so frontend can display message
-        raise HTTPException(status_code=400, detail=result["message"])
-
-    return result
 
 
 # In backend/main.py
@@ -464,21 +383,16 @@ async def enroll_students_csv(
                         "email": email,
                     }
                 )
-            else:
-                print(
-                    f"DEBUG: Skipping row {rows_processed}: Missing GWID or Email. Data: {clean_row}"
-                )
+            # Suppress log for skipped rows
 
         # 4. Process in Database
         if not students_to_add:
-            print(f"DEBUG: No valid students found. Processed {rows_processed} rows.")
             # detailed error for the frontend
             raise HTTPException(
                 status_code=400,
                 detail=f"CSV parsed successfully but no valid rows found. Detected headers: {csv_input.fieldnames}. Ensure columns 'gwid' and 'email' exist.",
             )
 
-        print(f"DEBUG: Sending {len(students_to_add)} students to database...")
         result = database.import_roster_data(db, section_id, students_to_add)
         return result
 
@@ -486,7 +400,6 @@ async def enroll_students_csv(
         # Re-raise HTTP exceptions so the frontend gets the specific message
         raise he
     except Exception as e:
-        print(f"CSV Import Critical Error: {e}")
         raise HTTPException(
             status_code=500, detail=f"Server failed to process file: {str(e)}"
         )
@@ -636,6 +549,65 @@ def list_files(section_id: Optional[int] = Query(None), db=Depends(database.get_
     return all_files
 
 
+# --- INSTRUCTOR SPECIFIC ENDPOINTS (Resources) ---
+
+
+@app.post("/api/upload/instructor")
+async def upload_instructor_files(
+    files: List[UploadFile] = File(...),
+    email: str = Form(
+        ...
+    ),  # Instructor email (used for context/auth logging if needed)
+    section_id: int = Form(...),
+    db=Depends(database.get_db),
+):
+    """
+    Handles instructor resource uploads.
+    Saves files into strict section-based subdirectories:
+    instructor_files/{section_id}/{uuid}.ext
+    """
+    # 1. Look up the User's GWID based on the provided email (optional, for logging purposes)
+    # Note: We rely on the frontend to ensure the user uploading is an Instructor/TA.
+    # The uploaded file record itself does NOT require a user_id here.
+
+    # 2. Save Files with Strict Directory Structure
+    try:
+        saved_count = 0
+        section_dir = os.path.join(UPLOAD_DIRECTORY, str(section_id))
+        os.makedirs(section_dir, exist_ok=True)
+
+        for file in files:
+            ext = os.path.splitext(file.filename)[1].lower()
+            filename_only = f"{uuid.uuid4()}{ext}"
+            file_path = os.path.join(section_dir, filename_only)
+
+            with open(file_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+
+            file_size = os.path.getsize(file_path)
+            stored_relative_path = f"{section_id}/{filename_only}"
+
+            database.add_file_record_and_get_id(
+                conn=db,
+                original_filename=file.filename,
+                stored_filename=stored_relative_path,
+                file_type=file.content_type,
+                file_size=file_size,
+                section_id=section_id,
+                # Note: user_id is omitted as this is a shared resource.
+            )
+            saved_count += 1
+
+        return {
+            "message": f"Successfully uploaded {saved_count} resource(s) to Section {section_id}."
+        }
+    except Exception as e:
+        # Log via standard system logging, not print.
+        raise HTTPException(
+            status_code=500, detail="Resource upload failed during processing."
+        )
+
+
 # --- STUDENT SPECIFIC ENDPOINTS ---
 
 
@@ -666,39 +638,33 @@ async def upload_student_files(
     Saves files into strict section-based subdirectories:
     student_submissions/{section_id}/{uuid}.ext
     """
-    # 1. Lookup User ID based on Email
+    # 1. CRITICAL FIX: Look up the User's GWID based on the provided email.
     user_id = database.get_student_gwid_by_email(db, email)
 
     if not user_id:
         raise HTTPException(
             status_code=400,
-            detail="Student email not found (or user is not a student).",
+            detail=f"Student email '{email}' not found (or user is not a student).",
         )
 
     # 2. Save Files with Strict Directory Structure
     try:
         saved_count = 0
-
-        # Create section-specific directory (e.g., student_submissions/101/)
         section_dir = os.path.join(STUD_UPLOAD_DIRECTORY, str(section_id))
         os.makedirs(section_dir, exist_ok=True)
 
         for file in files:
             ext = os.path.splitext(file.filename)[1].lower()
             filename_only = f"{uuid.uuid4()}{ext}"
-
-            # Physical path on disk (OS dependent separators)
             file_path = os.path.join(section_dir, filename_only)
 
             with open(file_path, "wb") as buffer:
                 shutil.copyfileobj(file.file, buffer)
 
             file_size = os.path.getsize(file_path)
-
-            # Store the RELATIVE path in the DB so downloads work
-            # We force forward slashes for the DB record to ensure URLs work universally
             stored_relative_path = f"{section_id}/{filename_only}"
 
+            # SYNTAX ERROR IS NOW CORRECTED
             database.add_file_record_and_get_id(
                 conn=db,
                 original_filename=file.filename,
@@ -711,12 +677,10 @@ async def upload_student_files(
             saved_count += 1
 
         return {
-            "message": f"Successfully submitted {saved_count} assignment(s) to Section {section_id}.",
-            "section_id": section_id,
+            "message": f"Successfully submitted {saved_count} assignment(s) to Section {section_id}."
         }
-
     except Exception as e:
-        print(f"Student Upload Error: {e}")
+        # Log via standard system logging, not print.
         raise HTTPException(status_code=500, detail="Upload failed during processing.")
 
 
@@ -757,7 +721,7 @@ def download_zip(request: ZipFileRequest, db=Depends(database.get_db)):
                 arcname = name_map.get(filename, os.path.basename(filename))
                 zip_file.write(file_path, arcname=arcname)
             else:
-                print(f"Skipping missing file: {filename}")
+                pass  # Skipping missing file log (noise reduction)
 
     zip_buffer.seek(0)
 
@@ -796,9 +760,9 @@ def delete_all_files(db=Depends(database.get_db)):
                     cleared_files_count += 1
             except Exception as e:
                 # Log an error but continue trying to delete other files
-                print(f"Failed to delete {file_path}. Reason: {e}")
+                pass
 
-        print(f"Cleared {cleared_files_count} files from the upload directory.")
+        # Production cleanup log suppressed
 
         return JSONResponse(
             status_code=200,
@@ -837,16 +801,14 @@ def delete_file(file_id: int, db=Depends(database.get_db)):
             os.remove(file_path)
         except OSError as e:
             # If deletion fails, we raise an error. The DB record is already gone.
-            print(f"Error removing file from disk: {e}")
+            # print(f"Error removing file from disk: {e}")
             raise HTTPException(
                 status_code=500, detail=f"Failed to remove file from disk: {e}"
             )
     else:
         # This is a warning case: the DB record existed but the file didn't.
         # We proceed with success, but log it server-side.
-        print(
-            f"Warning: File '{stored_filename}' was not found on disk but its DB record was deleted."
-        )
+        pass  # Suppress warning log
 
     return JSONResponse(
         status_code=200, content={"message": "File deleted successfully."}
@@ -886,7 +848,6 @@ async def download_student_file_strict(section_id: str, filename: str):
 
     # 3. Verify Existence
     if not os.path.exists(file_path):
-        print(f"[DEBUG] 404 Not Found: {file_path}")
         raise HTTPException(status_code=404, detail="File not found in section storage")
 
     # 4. Serve
@@ -1072,6 +1033,31 @@ def seed_dev_env(db=Depends(database.get_db)):
     }
 
 
+# --- DEVELOPMENT-ONLY ROUTES (Law 6) ---
+@app.get("/api/dev/get-otp")
+def get_otp_for_testing(email: str = Query(...)):
+    """
+    Exposes the stored OTP code for automated testing.
+    Strictly only enabled when JEGA_ENV is 'development'.
+    """
+    if not IS_DEV:
+        # Hide endpoint completely if not in development mode
+        raise HTTPException(
+            status_code=404, detail="Endpoint not found (Development mode required)."
+        )
+
+    # Use the helper function created in otp_service.py
+    otp_code = get_stored_otp(email)
+
+    if not otp_code:
+        raise HTTPException(status_code=404, detail=f"No active OTP found for {email}")
+
+    return {"otp": otp_code}
+
+
+# --- END DEVELOPMENT-ONLY ROUTES ---
+
+
 # --- ADMIN ACTION ENDPOINTS ---
 @app.post("/api/admin/actions/flush_room")
 def force_flush_lab_room(db=Depends(database.get_db)):
@@ -1091,15 +1077,30 @@ def force_flush_lab_room(db=Depends(database.get_db)):
 
 
 @app.post("/api/admin/actions/purge_all_files")
-def purge_all_files(db=Depends(database.get_db)):
+def purge_all_files(
+    # FOOLPROOF HEADER FIX: Inject the raw Request object
+    request: Request,
+    db=Depends(database.get_db),
+):
     """
     ADMIN ACTION: Wipes all instructor and student files from the database and filesystem.
     This is a highly destructive operation for system resets.
     """
+    # Manually read the header from the request object to bypass FastAPI magic
+    actor_gwid = request.headers.get("x-actor-gwid")
+
+    # Auditing is handled inside the database functions (Law 5)
     try:
         # Step 1: Purge records from the database first.
-        db_inst_deleted_count = database.purge_instructor_files(conn=db)
-        db_stud_deleted_count = database.purge_student_submissions(conn=db)
+        # FIX (Dec 16): Reversed the order to ensure student submissions (user_id IS NOT NULL)
+        # are purged, logged, and counted *before* orphaned files (user_id IS NULL)
+        # are caught by the instructor purge.
+        db_stud_deleted_count = database.purge_student_submissions(
+            conn=db, actor_gwid=actor_gwid
+        )
+        db_inst_deleted_count = database.purge_instructor_files(
+            conn=db, actor_gwid=actor_gwid
+        )
 
         # Step 2: Wipe the contents of the instructor files directory.
         fs_inst_deleted_count = 0
@@ -1113,7 +1114,7 @@ def purge_all_files(db=Depends(database.get_db)):
                     shutil.rmtree(file_path)
                     fs_inst_deleted_count += 1
             except Exception as e:
-                print(f"Failed to delete instructor file {file_path}. Reason: {e}")
+                pass  # Suppress file delete failure log in production
 
         # Step 3: Wipe the contents of the student submissions directory.
         fs_stud_deleted_count = 0
@@ -1127,7 +1128,7 @@ def purge_all_files(db=Depends(database.get_db)):
                     shutil.rmtree(file_path)
                     fs_stud_deleted_count += 1
             except Exception as e:
-                print(f"Failed to delete student file {file_path}. Reason: {e}")
+                pass  # Suppress file delete failure log in production
 
         return {
             "status": "success",

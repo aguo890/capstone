@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import axios from 'axios';
-import { SystemHealthStats, User, UserUpdatePayload } from '../../types'; // Centralized types
-import { UserManagement } from '../../components/admin/UserManagement'; // Import the new component
-import { AuditLogViewer } from '../../components/admin/AuditLogViewer'; // Import Audit Viewer
-import { AdminCharts } from '../../components/admin/AdminCharts'; // Import Charts
+import { SystemHealthStats, User, UserUpdatePayload, Section } from '../../types';
+import { UserManagement } from '../../components/admin/UserManagement';
+import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
+import { AdminCharts } from '../../components/admin/AdminCharts';
 import './AdminDashboard.css';
 
 // Configuration: Adjust this to change the visual progress bar scale
@@ -23,7 +23,7 @@ export const AdminDashboard: React.FC = () => {
     const [isPurging, setIsPurging] = useState<boolean>(false);
 
     // Data Explorer State
-    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'audit'>('stats');
+    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'sections' | 'audit'>('stats');
     const [selectedTable, setSelectedTable] = useState<string>('users');
     const [tableData, setTableData] = useState<Record<string, any>[]>([]);
     const [tableLoading, setTableLoading] = useState<boolean>(false);
@@ -33,6 +33,11 @@ export const AdminDashboard: React.FC = () => {
     const [usersLoading, setUsersLoading] = useState<boolean>(false);
     const [usersError, setUsersError] = useState<string | null>(null);
     const [activeGwids, setActiveGwids] = useState<Set<string>>(new Set());
+
+    // Section Management State
+    const [sections, setSections] = useState<Section[]>([]);
+    const [sectionsLoading, setSectionsLoading] = useState<boolean>(false);
+    const [sectionsError, setSectionsError] = useState<string | null>(null);
 
     // Auto-Dismiss Toast Notification after 4 seconds
     useEffect(() => {
@@ -54,11 +59,10 @@ export const AdminDashboard: React.FC = () => {
     };
 
     const fetchStats = async () => {
-        // Now a reusable function
         try {
             const response = await axios.get('http://localhost:8000/api/admin/stats');
             setStats(response.data);
-            setLastUpdated(new Date()); // Update timestamp on success
+            setLastUpdated(new Date());
             setError(null);
         } catch (err) {
             console.error("Admin Stats Error:", err);
@@ -67,8 +71,8 @@ export const AdminDashboard: React.FC = () => {
             setLoading(false);
         }
     };
+
     const handleForceFlush = async () => {
-        // Use a window.confirm to prevent accidental clicks on a destructive action
         if (!window.confirm("Are you sure you want to clear ALL active lab sessions? This will immediately log out every user.")) {
             return;
         }
@@ -78,7 +82,6 @@ export const AdminDashboard: React.FC = () => {
         try {
             const response = await axios.post('http://localhost:8000/api/admin/actions/flush_room');
             setActionStatus({ message: response.data.message, type: 'success' });
-            // On success, refresh the stats to show the updated numbers
             await fetchStats();
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || "An unexpected error occurred.";
@@ -90,7 +93,6 @@ export const AdminDashboard: React.FC = () => {
     };
 
     const handlePurgeAllFiles = async () => {
-        // A more severe, double confirmation for this highly destructive action
         if (!window.confirm("ARE YOU ABSOLUTELY SURE? This will permanently delete ALL instructor-shared files and ALL student submissions. This action cannot be undone.")) {
             return;
         }
@@ -105,7 +107,6 @@ export const AdminDashboard: React.FC = () => {
             const { db_records_deleted } = response.data;
             const totalDeleted = (db_records_deleted?.instructor || 0) + (db_records_deleted?.student || 0);
             setActionStatus({ message: `Purge complete. ${totalDeleted} file records deleted.`, type: 'success' });
-            // Refresh stats to show storage usage is now zero
             await fetchStats();
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || "An unexpected error occurred during file purge.";
@@ -117,13 +118,10 @@ export const AdminDashboard: React.FC = () => {
     };
 
     // --- User Management API Handlers ---
-
-    // Now accepts a 'silent' flag to prevent UI flickering during background updates
     const fetchUsers = useCallback(async (silent = false) => {
         if (!silent) setUsersLoading(true);
         setUsersError(null);
         try {
-            // Parallel Fetch: Get Users AND Active Connections to determine who is online
             const [usersResponse, activeResponse] = await Promise.all([
                 axios.get<User[]>('http://localhost:8000/api/admin/users/'),
                 axios.get<any[]>('http://localhost:8000/api/admin/data/active_connections')
@@ -131,11 +129,9 @@ export const AdminDashboard: React.FC = () => {
 
             setUsers(usersResponse.data);
 
-            // Process active connections into a Set of GWIDs for O(1) lookup
             const onlineSet = new Set<string>();
             if (Array.isArray(activeResponse.data)) {
                 activeResponse.data.forEach((conn: any) => {
-                    // Handle potential column naming differences (gwid vs user_gwid)
                     if (conn.user_gwid) onlineSet.add(conn.user_gwid);
                     else if (conn.gwid) onlineSet.add(conn.gwid);
                 });
@@ -150,33 +146,31 @@ export const AdminDashboard: React.FC = () => {
         }
     }, []);
 
-    // handleExportCSV moved to UserManagement component
-
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
             await axios.post('http://localhost:8000/api/admin/users/', userData);
-            await fetchUsers(true); // SILENT REFRESH (No flicker)
+            await fetchUsers(true);
             setActionStatus({ message: `User ${userData.gwid} created successfully.`, type: 'success' });
             return true;
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
             console.error("Create User Error:", err);
             setActionStatus({ message: `Create failed: ${errorMessage}`, type: 'error' });
-            return false; // Indicate failure
+            return false;
         }
     };
 
     const handleUpdateUser = async (gwid: string, userData: UserUpdatePayload) => {
         try {
             await axios.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
-            await fetchUsers(true); // SILENT REFRESH
+            await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} updated successfully.`, type: 'success' });
             return true;
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
             console.error("Update User Error:", err);
             setActionStatus({ message: `Update failed: ${errorMessage}`, type: 'error' });
-            return false; // Indicate failure
+            return false;
         }
     };
 
@@ -186,11 +180,47 @@ export const AdminDashboard: React.FC = () => {
         }
         try {
             await axios.delete(`http://localhost:8000/api/admin/users/${gwid}`);
-            await fetchUsers(true); // SILENT REFRESH
+            await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} deleted successfully.`, type: 'success' });
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || 'An unexpected server error occurred.';
             console.error("Delete User Error:", err);
+            setActionStatus({ message: `Delete failed: ${errorMessage}`, type: 'error' });
+        }
+    };
+
+    // Section Management API Handlers
+    const fetchSections = useCallback(async () => {
+        setSectionsLoading(true);
+        setSectionsError(null);
+        try {
+            const response = await axios.get('http://localhost:8000/api/admin/data/sections');
+            setSections(response.data);
+        } catch (err) {
+            console.error("Fetch Sections Error:", err);
+            setSectionsError("Failed to load sections data. Please try again.");
+        } finally {
+            setSectionsLoading(false);
+        }
+    }, []);
+
+    // Section Delete Handler
+    const handleDeleteSection = async (sectionId: number, courseName: string, sectionNumber: string) => {
+        if (!window.confirm(`⚠️ DESTRUCTIVE ACTION ⚠️\n\nAre you sure you want to delete "${courseName} - ${sectionNumber}"?\n\nThis will permanently:\n• Delete the section record\n• Remove all student enrollments\n• Delete ALL associated files (instructor and student)\n• This action cannot be undone!`)) {
+            return;
+        }
+
+        try {
+            await axios.delete(`http://localhost:8000/api/admin/sections/${sectionId}`);
+            setSections(prev => prev.filter(section => section.section_id !== sectionId));
+            await fetchStats();
+            setActionStatus({
+                message: `Section "${courseName} - ${sectionNumber}" deleted successfully. All associated files and records have been removed.`,
+                type: 'success'
+            });
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || "An unexpected error occurred while deleting the section.";
+            console.error("Delete Section Error:", err);
             setActionStatus({ message: `Delete failed: ${errorMessage}`, type: 'error' });
         }
     };
@@ -202,7 +232,7 @@ export const AdminDashboard: React.FC = () => {
         }
     }, [viewMode]);
 
-    // Effect: Fetch data for the active view (Data Explorer or User Management)
+    // Effect: Fetch data for the active view
     useEffect(() => {
         if (viewMode === 'data') {
             const fetchTable = async () => {
@@ -212,7 +242,6 @@ export const AdminDashboard: React.FC = () => {
                     setTableData(response.data);
                 } catch (err) {
                     console.error("Table Fetch Error:", err);
-                    // Non-blocking error for table view
                 } finally {
                     setTableLoading(false);
                 }
@@ -220,8 +249,10 @@ export const AdminDashboard: React.FC = () => {
             fetchTable();
         } else if (viewMode === 'users') {
             fetchUsers();
+        } else if (viewMode === 'sections') {
+            fetchSections();
         }
-    }, [viewMode, selectedTable, fetchUsers]);
+    }, [viewMode, selectedTable, fetchUsers, fetchSections]);
 
     if (loading) return <div className="admin-dashboard">Loading Admin Analytics...</div>;
     if (error) return <div className="admin-dashboard text-orange">{error}</div>;
@@ -262,30 +293,11 @@ export const AdminDashboard: React.FC = () => {
                         </p>
                     </div>
                     <div className="admin-tabs">
-                        <button
-                            className={`tab-btn ${viewMode === 'stats' ? 'active' : ''}`}
-                            onClick={() => setViewMode('stats')}
-                        >
-                            Analytics
-                        </button>
-                        <button
-                            className={`tab-btn ${viewMode === 'data' ? 'active' : ''}`}
-                            onClick={() => setViewMode('data')}
-                        >
-                            Data Explorer
-                        </button>
-                        <button
-                            className={`tab-btn ${viewMode === 'users' ? 'active' : ''}`}
-                            onClick={() => setViewMode('users')}
-                        >
-                            User Management
-                        </button>
-                        <button
-                            className={`tab-btn ${viewMode === 'audit' ? 'active' : ''}`}
-                            onClick={() => setViewMode('audit')}
-                        >
-                            Audit Logs
-                        </button>
+                        <button className={`tab-btn ${viewMode === 'stats' ? 'active' : ''}`} onClick={() => setViewMode('stats')}>Analytics</button>
+                        <button className={`tab-btn ${viewMode === 'data' ? 'active' : ''}`} onClick={() => setViewMode('data')}>Data Explorer</button>
+                        <button className={`tab-btn ${viewMode === 'users' ? 'active' : ''}`} onClick={() => setViewMode('users')}>User Management</button>
+                        <button className={`tab-btn ${viewMode === 'sections' ? 'active' : ''}`} onClick={() => setViewMode('sections')}>Section Management</button>
+                        <button className={`tab-btn ${viewMode === 'audit' ? 'active' : ''}`} onClick={() => setViewMode('audit')}>Audit Logs</button>
                     </div>
                 </div>
             </header>
@@ -293,77 +305,43 @@ export const AdminDashboard: React.FC = () => {
             {viewMode === 'stats' ? (
                 /* ANALYTICS VIEW */
                 <>
-                    {/* Visual Analytics */}
                     <AdminCharts stats={stats} />
-
-                    {/* Top Level Metric Cards Grid */}
                     <div className="stats-grid">
-
                         <div className="stat-card border-blue">
                             <span className="stat-label">Total Enrollment</span>
                             <span className="stat-value text-blue">{stats?.count_students || 0}</span>
                             <span className="stat-hint">Active Student Accounts</span>
                         </div>
-
                         <div className="stat-card border-green">
                             <span className="stat-label">Live Activity</span>
                             <span className="stat-value text-green">{stats?.online_sessions || 0}</span>
                             <span className="stat-hint">Currently Logged In Sessions</span>
                         </div>
-
                         <div className="stat-card border-purple">
                             <span className="stat-label">Infrastructure</span>
                             <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
                                 <span className="stat-value">{stats?.total_devices}</span>
                                 <span className="stat-hint">PCs Configured</span>
                             </div>
-                            <span className="stat-hint text-purple">
-                                <b>{stats?.active_sections}</b> Active Classes
-                            </span>
+                            <span className="stat-hint text-purple"><b>{stats?.active_sections}</b> Active Classes</span>
                         </div>
-
                         <div className="stat-card border-orange">
                             <span className="stat-label">Storage Consumption</span>
-                            <span className="stat-value text-orange">
-                                {formatStorage(stats?.storage_bytes || 0)}
-                            </span>
-
-                            {/* Visual Storage Bar */}
+                            <span className="stat-value text-orange">{formatStorage(stats?.storage_bytes || 0)}</span>
                             <div style={{ width: '100%', height: '8px', background: '#eee', borderRadius: '4px', marginTop: '10px', overflow: 'hidden' }}>
-                                <div
-                                    style={{
-                                        height: '100%',
-                                        background: '#ff9800',
-                                        // Use STORAGE_QUOTA_BYTES here
-                                        width: `${Math.min(((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES) * 100, 100)}%`,
-                                        transition: 'width 0.5s ease-in-out'
-                                    }}
-                                />
+                                <div style={{ height: '100%', background: '#ff9800', width: `${Math.min(((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES) * 100, 100)}%`, transition: 'width 0.5s ease-in-out' }} />
                             </div>
-                            <span className="stat-hint" style={{ marginTop: '5px' }}>
-                                {/* Use STORAGE_QUOTA_BYTES for calc, and STORAGE_QUOTA_GB for display */}
-                                {((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES * 100).toFixed(1)}% of {STORAGE_QUOTA_GB}GB quota
-                            </span>
+                            <span className="stat-hint" style={{ marginTop: '5px' }}>{((stats?.storage_bytes || 0) / STORAGE_QUOTA_BYTES * 100).toFixed(1)}% of {STORAGE_QUOTA_GB}GB quota</span>
                         </div>
                     </div>
-
-                    {/* Section 2: Administrative Overview */}
                     <div className="admin-section-container">
                         <h2 className="admin-section-title">User Directory Overview</h2>
                         <div className="role-pills">
-                            <div className="role-pill">
-                                Instructors <b>{stats?.count_instructors}</b>
-                            </div>
-                            <div className="role-pill">
-                                Teaching Assistants <b>{stats?.count_tas}</b>
-                            </div>
-                            <div className="role-pill">
-                                System Admins <b>{stats?.count_admins}</b>
-                            </div>
+                            <div className="role-pill">Instructors <b>{stats?.count_instructors}</b></div>
+                            <div className="role-pill">Teaching Assistants <b>{stats?.count_tas}</b></div>
+                            <div className="role-pill">System Admins <b>{stats?.count_admins}</b></div>
                         </div>
                     </div>
-
-                    {/* Section 3: Administrative Actions */}
                     <div className="admin-section-container">
                         <h2 className="admin-section-title">Administrative Actions</h2>
                         <div className="action-card">
@@ -372,14 +350,9 @@ export const AdminDashboard: React.FC = () => {
                                 <p>Immediately clears all active sessions from the lab. Use this action if the simulation state appears stuck or unresponsive. This will log out all currently active users.</p>
                             </div>
                             <div className="action-controls">
-                                <button
-                                    className="action-btn-danger"
-                                    onClick={handleForceFlush}
-                                    disabled={isFlushing || isPurging}
-                                >
+                                <button className="action-btn-danger" onClick={handleForceFlush} disabled={isFlushing || isPurging}>
                                     {isFlushing ? 'Flushing...' : 'Flush Active Sessions'}
                                 </button>
-                                {/* Notification now handled by global toast */}
                             </div>
                         </div>
                         <div className="action-card">
@@ -388,11 +361,7 @@ export const AdminDashboard: React.FC = () => {
                                 <p>Permanently deletes ALL instructor-shared files and ALL student submissions from the server. This is a hard reset for the file system, ideal for preparing for a new semester.</p>
                             </div>
                             <div className="action-controls">
-                                <button
-                                    className="action-btn-danger"
-                                    onClick={handlePurgeAllFiles}
-                                    disabled={isFlushing || isPurging}
-                                >
+                                <button className="action-btn-danger" onClick={handlePurgeAllFiles} disabled={isFlushing || isPurging}>
                                     {isPurging ? 'Purging...' : 'Purge All Files'}
                                 </button>
                             </div>
@@ -400,7 +369,6 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                 </>
             ) : viewMode === 'users' ? (
-                /* USER MANAGEMENT VIEW */
                 <div className="user-management-wrapper">
                     <UserManagement
                         users={users}
@@ -411,12 +379,67 @@ export const AdminDashboard: React.FC = () => {
                         onDeleteUser={handleDeleteUser}
                         actionStatus={actionStatus}
                         clearActionStatus={() => setActionStatus(null)}
-                        // @ts-ignore
                         activeGwids={activeGwids}
                     />
                 </div>
+            ) : viewMode === 'sections' ? (
+                /* SECTION MANAGEMENT VIEW */
+                <div className="section-management-wrapper">
+                    <div className="admin-section-container">
+                        <h2 className="admin-section-title">Section Management</h2>
+                        <p className="section-description">
+                            Manage academic sections. Deleting a section will permanently remove all associated data including student enrollments and uploaded files.
+                        </p>
+
+                        {sectionsLoading ? (
+                            <div className="loading-spinner">Loading sections...</div>
+                        ) : sectionsError ? (
+                            <div className="error-message">{sectionsError}</div>
+                        ) : sections.length === 0 ? (
+                            <div className="empty-state">No sections found.</div>
+                        ) : (
+                            <div className="sections-table-container">
+                                <table className="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>CRN</th>
+                                            <th>Subject</th>
+                                            <th>Section</th>
+                                            <th>Course Name</th>
+                                            <th>Instructor</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {sections.map((section) => (
+                                            <tr key={section.section_id}>
+                                                <td>{section.crn}</td>
+                                                <td>{section.subject}</td>
+                                                <td>{section.section_number}</td>
+                                                <td>{section.course_name}</td>
+                                                <td>{section.instructor_first} {section.instructor_last}</td>
+                                                <td>
+                                                    <button
+                                                        className="delete-btn-danger"
+                                                        onClick={() => handleDeleteSection(
+                                                            section.section_id,
+                                                            section.course_name,
+                                                            section.section_number
+                                                        )}
+                                                        title="Delete Section"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </div>
             ) : viewMode === 'audit' ? (
-                /* AUDIT LOG VIEW */
                 <AuditLogViewer />
             ) : (
                 /* DATA EXPLORER VIEW */

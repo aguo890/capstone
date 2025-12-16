@@ -4,65 +4,18 @@ from mysql.connector import Error
 from fastapi import HTTPException
 from datetime import datetime
 import os
-from dotenv import load_dotenv  # Import load_dotenv
-import mimetypes
-from typing import Set, Optional
-import random  # <--- Make sure to add this at the top of the file
-import security  # <-- IMPORT THE NEW MODULE
+from dotenv import load_dotenv
+from typing import Optional
+from . import security
+
+# Import connectivity functions from the new modular connector
+from .db_connector import get_db, get_db_connection
+
 
 # Load environment variables from .env file
 load_dotenv()
 
-# --- Environment Configuration ---
-DB_CONFIG = {
-    "host": os.getenv("SQL_HOST", "localhost"),
-    "user": os.getenv("SQL_USER", "root"),
-    "password": os.getenv("SQL_PASS", ""),
-    "database": os.getenv("SQL_DB", "testing_facility_database"),
-    "autocommit": False,
-    "charset": "utf8mb4",  # <-- FIX: Prevents ENUM-related encoding errors
-    "collation": "utf8mb4_unicode_ci",  # <-- FIX: Ensures consistent string comparison
-}
-
-print(f"[DB CONFIG] Connecting to {DB_CONFIG['host']} as {DB_CONFIG['user']}")
-
-
-def get_db_connection():
-    """Establishes and returns a database connection."""
-    try:
-        conn_init = mysql.connector.connect(
-            host=DB_CONFIG["host"],
-            user=DB_CONFIG["user"],
-            password=DB_CONFIG["password"],
-        )
-        cursor_init = conn_init.cursor()
-        cursor_init.execute(f"CREATE DATABASE IF NOT EXISTS {DB_CONFIG['database']}")
-        cursor_init.close()
-        conn_init.close()
-
-        connection = mysql.connector.connect(**DB_CONFIG)
-        return connection
-    except Error as e:
-        print(f"Error connecting to MySQL database: {e}")
-        return None
-
-
-# --- NEW: FastAPI Dependency for Database Sessions ---
-def get_db():
-    """
-    FastAPI dependency that provides a database connection per request.
-    Crucially, it guarantees the connection is closed using a `finally` block.
-    """
-    conn = get_db_connection()
-    if not conn:
-        raise HTTPException(
-            status_code=503, detail="Database connection could not be established."
-        )
-    try:
-        yield conn
-    finally:
-        if conn and conn.is_connected():
-            conn.close()
+# --- CORE LOGIC START ---
 
 
 def log_audit_action(
@@ -142,8 +95,10 @@ def _recreate_tables(cursor):
         """
         CREATE TABLE IF NOT EXISTS sections (
             section_id INT AUTO_INCREMENT PRIMARY KEY,
-            course_name VARCHAR(255) NOT NULL,
-            section_number VARCHAR(50) NOT NULL,
+            crn VARCHAR(10) NOT NULL UNIQUE,  -- Course Registration Number (e.g., 44900)
+            subject VARCHAR(20) NOT NULL,     -- Subject code (e.g., "CSCI 1012")
+            section_number VARCHAR(10) NOT NULL,  -- Section number (e.g., "10")
+            course_name VARCHAR(255) NOT NULL,    -- Full course name
             instructor_id VARCHAR(20) NOT NULL,
             FOREIGN KEY (instructor_id) REFERENCES users(gwid) ON DELETE CASCADE
         )
@@ -227,31 +182,28 @@ def initialize_database(conn):
     REFACTORED: Sets up the database for an ALPHA DEMO (real admins, empty lab).
     """
     if not conn:
-        print("Initialize DB called with no connection.")
         return
 
-    print("Initializing Phase 12 (Alpha Demo Clean Slate)...")
     try:
         with conn.cursor() as cursor:
             _recreate_tables(cursor)  # Call the private helper
 
-            # --- SEED ALPHA DEMO DATA ---
-            print("Seeding 4 Alpha Admin Accounts...")
-            admins = [
+            # --- PRODUCTION ADMIN ACCOUNTS (Always Created) ---
+            production_admins = [
                 ("G49871837", "londonogustavo@gwmail.gwu.edu", "Gustavo", "Londono"),
                 ("G33870729", "aguo890@gwmail.gwu.edu", "Aaron", "Guo"),
                 ("G28681910", "enaumovich@gwmail.gwu.edu", "Evelina", "Naumovich"),
                 ("G26778511", "joe.staller@gwmail.gwu.edu", "Joe", "Staller"),
             ]
             hashed_pwd = security.hash_password("hardtoguesspassword")
-            for gwid, email, first, last in admins:
+            for gwid, email, first, last in production_admins:
                 cursor.execute(
                     """INSERT IGNORE INTO users (gwid, email, password, first_name, last_name, role) 
                        VALUES (%s, %s, %s, %s, %s, 'admin')""",
                     (gwid, email, hashed_pwd, first, last),
                 )
 
-            print("Seeding 40 Physical Devices...")
+            # Don't seed devices in production - they're static
             device_list = [
                 (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
             ]
@@ -260,155 +212,20 @@ def initialize_database(conn):
                 device_list,
             )
 
-            print("Seeding Developer Sandbox Section (Empty)...")
-            cursor.execute(
-                "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                ("Alpha Diagnostics", "SANDBOX-001", "G33870729"),
-            )
+            # Create a default section only if needed
+            cursor.execute("SELECT COUNT(*) FROM sections")
+            if cursor.fetchone()[0] == 0:
+                cursor.execute(
+                    "INSERT INTO sections (crn, subject, section_number, course_name, instructor_id) VALUES (%s, %s, %s, %s, %s)",
+                    ("00000", "ALPHA", "001", "Alpha Diagnostics", "G33870729"),
+                )
 
             conn.commit()
-            print("Database Initialized: Clean Slate. Admins Ready. Lab Empty.")
     except Error as e:
-        print(f"Error initializing database schema: {e}")
         conn.rollback()
 
 
 # --- ENDPOINT HELPERS ---
-
-
-# In backend/database.py
-
-
-def get_instructor_sections(conn, user_id):
-    """
-    Returns sections where the user is either the primary instructor
-    OR is enrolled with a 'ta' role.
-    """
-    # The 'conn' object is now passed in and managed by FastAPI's dependency injection.
-    # No need for get_db_connection() or conn.close() here.
-    with conn.cursor(dictionary=True) as cursor:
-        query = """
-            SELECT DISTINCT
-                s.section_id, 
-                s.course_name, 
-                s.section_number, 
-                s.instructor_id,
-                (SELECT COUNT(*) FROM enrollments e_count 
-                 WHERE e_count.section_id = s.section_id AND e_count.role = 'student') as student_count
-            FROM sections s
-            LEFT JOIN enrollments e ON s.section_id = e.section_id
-            WHERE s.instructor_id = %s OR (e.user_id = %s AND e.role = 'ta')
-        """
-        cursor.execute(query, (user_id, user_id))
-        sections_list = cursor.fetchall()
-        return sections_list
-
-
-# ADD THIS NEW FUNCTION AFTER get_instructor_sections
-def get_student_sections(conn, student_gwid):
-    """
-    Returns sections where the user is specifically enrolled as a STUDENT.
-    Excludes sections where they are a TA (they access those via Admin Sidebar).
-    """
-    with conn.cursor(dictionary=True) as cursor:
-        query = """
-            SELECT 
-                s.section_id, 
-                s.course_name, 
-                s.section_number,
-                u.first_name as instructor_first,
-                u.last_name as instructor_last
-            FROM sections s
-            JOIN enrollments e ON s.section_id = e.section_id
-            JOIN users u ON s.instructor_id = u.gwid
-            WHERE e.user_id = %s AND e.role = 'student'
-            ORDER BY s.course_name ASC
-        """
-        cursor.execute(query, (student_gwid,))
-        return cursor.fetchall()
-
-
-def get_section_roster(conn, section_id: int):
-    """
-    Fetches the specific students enrolled in a section.
-    """
-    # Connection is now passed in. No more get_db_connection() or conn.close().
-    with conn.cursor(dictionary=True) as cursor:
-        # Alias GWID as id for compatibility with frontend components expecting 'id'
-        # FIX: Include 'ta' role and sort by role DESC (so 'ta' comes before 'student')
-        query = """
-            SELECT u.gwid as id, u.gwid, u.first_name, u.last_name, u.email, e.role
-            FROM users u
-            JOIN enrollments e ON u.gwid = e.user_id
-            WHERE e.section_id = %s AND (e.role = 'student' OR e.role = 'ta')
-            ORDER BY e.role DESC, u.last_name ASC
-        """
-        cursor.execute(query, (section_id,))
-        roster = cursor.fetchall()
-        return roster
-
-
-def enroll_student_by_email(conn, section_id: int, student_email: str):
-    """
-    Finds a student by email and adds an enrollment record.
-    """
-    try:
-        with conn.cursor() as cursor:
-            # 1. Verify User Exists
-            cursor.execute(
-                "SELECT gwid FROM users WHERE email = %s AND role='student'",
-                (student_email,),
-            )
-            user_row = cursor.fetchone()
-
-            if not user_row:
-                return {
-                    "success": False,
-                    "message": "Student email not found in system.",
-                }
-
-            user_id = user_row[0]
-
-            # 2. Check for Duplicate
-            cursor.execute(
-                "SELECT enrollment_id FROM enrollments WHERE user_id = %s AND section_id = %s",
-                (user_id, section_id),
-            )
-            if cursor.fetchone():
-                return {"success": False, "message": "Student is already enrolled."}
-
-            # 3. Enroll
-            cursor.execute(
-                "INSERT INTO enrollments (user_id, section_id) VALUES (%s, %s)",
-                (user_id, section_id),
-            )
-            conn.commit()
-            return {"success": True, "message": "Student successfully enrolled."}
-
-    except Exception as e:
-        conn.rollback()  # Good practice to rollback on error
-        return {"success": False, "message": str(e)}
-
-
-def create_new_section(conn, course_name, section_number, instructor_id):
-    """
-    Creates a new section in the database and returns the generated section_id.
-    """
-    try:
-        with conn.cursor() as cursor:
-            query = "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)"
-            cursor.execute(query, (course_name, section_number, instructor_id))
-            section_id = cursor.lastrowid
-            conn.commit()
-
-            return {
-                "success": True,
-                "section_id": section_id,
-                "message": "Section created successfully.",
-            }
-    except Error as e:
-        conn.rollback()
-        return {"success": False, "message": str(e)}
 
 
 # --- FRONTEND COMPATIBILITY LAYERS ---
@@ -537,6 +354,24 @@ def get_user_for_auth(conn, email: str):
         user["permissions"] = list(set(permissions))  # Unique list
 
         return user
+
+
+def get_user_by_email(conn, email: str):
+    """
+    Retrieve user by email address (for OTP verification).
+    Returns basic user info without sensitive data.
+    """
+    try:
+        with conn.cursor(dictionary=True) as cursor:
+            cursor.execute(
+                "SELECT gwid, email, role, first_name, last_name FROM users WHERE email = %s",
+                (email,),
+            )
+            result = cursor.fetchone()
+            return result
+    except Error as e:
+        print(f"Error retrieving user by email {email}: {e}")
+        return None
 
 
 def promote_student_to_ta(
@@ -1089,161 +924,6 @@ def update_lab_layout(conn, layout_tables):
         return {"success": False, "message": str(e)}
 
 
-# --- USER MANAGEMENT (ADMIN) ---
-
-
-def get_all_users(conn: mysql.connector.MySQLConnection):
-    """
-    ADMIN VIEW: Fetches all users in the system.
-    CRITICAL: Excludes the password hash from the result set for security.
-    """
-    try:
-        with conn.cursor(dictionary=True) as cursor:
-            query = "SELECT gwid, gwid AS id, email, first_name, last_name, role AS user_type FROM users ORDER BY last_name, first_name"
-            cursor.execute(query)
-            users = cursor.fetchall()
-            return users
-    except Error as e:
-        print(f"Error fetching all users: {e}")
-        return []
-
-
-def create_user(
-    conn: mysql.connector.MySQLConnection,
-    gwid,
-    first_name,
-    last_name,
-    email,
-    user_type,
-    password,
-):
-    """
-    ADMIN ACTION: Creates a new user account with a specific GWID.
-    Hashes the provided password.
-    """
-    try:
-        with conn.cursor() as cursor:
-            # 1. Check for duplicate email or GWID
-            cursor.execute(
-                "SELECT gwid FROM users WHERE email = %s OR gwid = %s", (email, gwid)
-            )
-            existing_user = cursor.fetchone()
-            if existing_user:
-                return {
-                    "success": False,
-                    "message": "An account with this GWID or email already exists.",
-                }
-
-            # 2. Hash password and insert user
-            hashed_password = security.hash_password(password)
-            query = """
-                INSERT INTO users (gwid, email, password, first_name, last_name, role)
-                VALUES (%s, %s, %s, %s, %s, %s)
-            """
-            cursor.execute(
-                query,
-                (gwid, email, hashed_password, first_name, last_name, user_type),
-            )
-            conn.commit()
-
-            # AUDIT LOG
-            log_audit_action(
-                conn, "ADMIN", "USER_CREATE", gwid, f"Created new {user_type} account"
-            )
-
-            return {
-                "success": True,
-                "message": "User created successfully.",
-                "gwid": gwid,
-            }
-
-    except Error as e:
-        conn.rollback()
-        return {"success": False, "message": str(e)}
-
-
-def update_user_details(conn: mysql.connector.MySQLConnection, gwid, update_data: dict):
-    """
-    ADMIN ACTION: Dynamically updates a user's details.
-    Can handle partial updates, including password changes.
-    """
-    if not update_data:
-        return {"success": True, "message": "No update data provided."}
-
-    set_clauses = []
-    values = []
-
-    # Map frontend field names to database column names
-    field_map = {"user_type": "role"}
-
-    for key, value in update_data.items():
-        db_column = field_map.get(key, key)
-
-        if key == "password":
-            # Hash the password before updating
-            set_clauses.append("password = %s")
-            values.append(security.hash_password(value))
-        else:
-            set_clauses.append(f"{db_column} = %s")
-            values.append(value)
-
-    if not set_clauses:
-        return {"success": False, "message": "No valid fields to update."}
-
-    values.append(gwid)  # Add gwid for the WHERE clause
-
-    try:
-        with conn.cursor() as cursor:
-            query = f"UPDATE users SET {', '.join(set_clauses)} WHERE gwid = %s"
-            cursor.execute(query, tuple(values))
-            conn.commit()
-
-            if cursor.rowcount == 0:
-                return {"success": False, "message": "User not found."}
-
-            # AUDIT LOGGING LOGIC
-            audit_details = []
-            if "role" in update_data or "user_type" in update_data:
-                new_role = update_data.get("role") or update_data.get("user_type")
-                audit_details.append(f"Role changed to {new_role}")
-            if "password" in update_data:
-                audit_details.append("Password reset")
-
-            if audit_details:
-                log_msg = "; ".join(audit_details)
-                log_audit_action(conn, "ADMIN", "USER_UPDATE", gwid, log_msg)
-
-            return {"success": True, "message": "User updated successfully."}
-
-    except Error as e:
-        conn.rollback()
-        if "Duplicate entry" in str(e) and "for key 'email'" in str(e):
-            return {
-                "success": False,
-                "message": "This email address is already in use by another account.",
-            }
-        return {"success": False, "message": str(e)}
-
-
-def delete_user(conn: mysql.connector.MySQLConnection, gwid, actor_gwid: str = None):
-    """ADMIN ACTION: Deletes a user from the system."""
-    try:
-        with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM users WHERE gwid = %s", (gwid,))
-            conn.commit()
-
-            if cursor.rowcount == 0:
-                return {"success": False, "message": "User not found."}
-
-            log_audit_action(
-                conn, actor_gwid, "USER_DELETE", gwid, "Admin deleted user."
-            )
-            return {"success": True, "message": "User deleted successfully."}
-    except Error as e:
-        conn.rollback()
-        return {"success": False, "message": f"An error occurred: {e}"}
-
-
 # --- ADMIN DASHBOARD & ANALYTICS ---
 
 
@@ -1272,7 +952,6 @@ def get_system_health_stats(conn):
             stats = cursor.fetchone()
             return stats
     except Error as e:
-        print(f"Admin Stats Error: {e}")
         return None
 
 
@@ -1318,20 +997,24 @@ def force_room_flush(conn):
 
 def purge_instructor_files(conn, actor_gwid: str = None):
     """
-    ADMIN ACTION: Deletes all instructor file records and returns the count of deleted rows.
+    ADMIN ACTION: Deletes all instructor file records (defined by having no section_id)
+    and returns the count of deleted rows.
     """
     if not conn:
         raise Exception("Database connection failed")
     try:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM shared_files WHERE user_id IS NULL")
+            # FIX (Dec 16): Target only files NOT associated with a section ID.
+            # This covers global instructor uploads and prevents deletion of orphaned student
+            # submissions that have section_id set.
+            cursor.execute("DELETE FROM shared_files WHERE section_id IS NULL")
             count = cursor.rowcount
             conn.commit()
             if count > 0:
                 log_audit_action(
                     conn,
                     actor_gwid,
-                    "PURGE_FILES",
+                    "PURGE_INSTRUCTOR_FILES",
                     None,
                     f"Purged {count} instructor files.",
                 )
@@ -1410,20 +1093,23 @@ def import_roster_data(
 
 def purge_student_submissions(conn, actor_gwid: str = None):
     """
-    ADMIN ACTION: Deletes all student submission records and returns the count of deleted rows.
+    ADMIN ACTION: Deletes all student submission records (defined by having a section_id)
+    and returns the count of deleted rows, regardless of user_id's NULL status (to catch orphans).
     """
     if not conn:
         raise Exception("Database connection failed")
     try:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM shared_files WHERE user_id IS NOT NULL")
+            # FIX (Dec 16): Target any file associated with a section ID.
+            # This captures both active student submissions and orphaned submissions (user_id IS NULL due to cascade).
+            cursor.execute("DELETE FROM shared_files WHERE section_id IS NOT NULL")
             count = cursor.rowcount
             conn.commit()
             if count > 0:
                 log_audit_action(
                     conn,
                     actor_gwid,
-                    "PURGE_SUBMISSIONS",
+                    "PURGE_STUDENT_SUBMISSIONS",
                     None,
                     f"Purged {count} student submissions.",
                 )
@@ -1431,6 +1117,75 @@ def purge_student_submissions(conn, actor_gwid: str = None):
     except Error as e:
         conn.rollback()
         raise e
+
+
+def count_admin_users(conn):
+    """
+    Returns the number of admin users in the system.
+    Used to enforce the 4-admin limit in production.
+    """
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) as admin_count FROM users WHERE role = 'admin'"
+            )
+            result = cursor.fetchone()
+            return result[0] if result else 0
+    except Error as e:
+        print(f"Error counting admin users: {e}")
+        return 0
+
+
+def create_production_admin(
+    conn,
+    email,
+    first_name,
+    last_name,
+    hashed_password,
+    user_type="admin",
+    permissions=None,
+    is_dev=False,  # Parameter for health check override
+):
+    """
+    Creates an admin user with environment-aware limits.
+    Health check can override with is_dev=True to test both modes.
+    """
+    # Determine if we're in development mode
+    import os
+
+    env = os.getenv("JEGA_ENV", "development")
+    is_development = (env == "development") or is_dev
+
+    if not is_development:  # Production mode
+        # Production mode: Check admin count
+        admin_count = count_admin_users(conn)
+        if admin_count >= 4:
+            print(
+                f"❌ PRODUCTION LIMIT: Cannot create admin {email}. Already have {admin_count}/4 admins."
+            )
+            return None
+
+    # Development mode or under limit - proceed with creation
+    try:
+        with conn.cursor() as cursor:
+            # Generate a GWID for the admin (format: Gxxxxxxx)
+            import random
+
+            gwid = f"G{random.randint(1000000, 9999999)}"
+
+            cursor.execute(
+                """INSERT INTO users (gwid, email, password, first_name, last_name, role) 
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (gwid, email, hashed_password, first_name, last_name, user_type),
+            )
+            conn.commit()
+            env_label = "development" if is_development else "production"
+            print(f"✅ Created admin user in {env_label} mode: {email} (GWID: {gwid})")
+            return gwid
+    except Error as e:
+        conn.rollback()
+        print(f"Error creating admin user {email}: {e}")
+        return None
 
 
 def seed_development_data(conn):
@@ -1491,17 +1246,75 @@ def seed_development_data(conn):
             print("  - Creating courses and sections...")
             section_ids = {}
             sections = [
-                ("CSCI 1111", "CSCI 1111-10", user_gwids["prof"]),
-                ("CSCI 1111", "CSCI 1111-11", user_gwids["prof"]),
-                ("CSCI 2113", "CSCI 2113-10", user_gwids["prof"]),
-                ("CSCI 4531", "CSCI 4531-10", user_gwids["other_prof"]),
+                # Format: (crn, subject, section_number, course_name, instructor_id)
+                (
+                    "43685",
+                    "CSCI 1111",
+                    "10",
+                    "Introduction to Software Development",
+                    user_gwids["prof"],
+                ),
+                (
+                    "43686",
+                    "CSCI 1111",
+                    "11",
+                    "Introduction to Software Development",
+                    user_gwids["prof"],
+                ),
+                (
+                    "44900",
+                    "CSCI 1012",
+                    "10",
+                    "Introduction to Programming with Python",
+                    user_gwids["prof"],
+                ),
+                (
+                    "46084",
+                    "CSCI 1012",
+                    "12",
+                    "Introduction to Programming with Python",
+                    user_gwids["prof"],
+                ),
+                (
+                    "43428",
+                    "CSCI 1022",
+                    "10",
+                    "Introduction to Internet Technology",
+                    user_gwids["prof"],
+                ),
+                (
+                    "43433",
+                    "CSCI 1023",
+                    "10",
+                    "Introduction to Web Software Development",
+                    user_gwids["prof"],
+                ),
+                (
+                    "43687",
+                    "CSCI 2113",
+                    "10",
+                    "Data Structures and Algorithms",
+                    user_gwids["prof"],
+                ),
+                (
+                    "43688",
+                    "CSCI 4531",
+                    "10",
+                    "Operating Systems",
+                    user_gwids["other_prof"],
+                ),
             ]
-            for name, number, prof_id in sections:
+
+            section_ids = {}  # Reset section_ids
+
+            for crn, subject, sect, course_name, prof_id in sections:
                 cursor.execute(
-                    "INSERT INTO sections (course_name, section_number, instructor_id) VALUES (%s, %s, %s)",
-                    (name, number, prof_id),
+                    "INSERT INTO sections (crn, subject, section_number, course_name, instructor_id) VALUES (%s, %s, %s, %s, %s)",
+                    (crn, subject, sect, course_name, prof_id),
                 )
-                section_ids[number] = cursor.lastrowid
+                # Use a unique key that includes subject and section number
+                section_key = f"{subject}-{sect}"
+                section_ids[section_key] = cursor.lastrowid
 
             # 5. Create Enrollments
             print("  - Creating complex enrollments...")
@@ -1560,3 +1373,30 @@ def seed_development_data(conn):
     except Error as e:
         print(f"Dev Seed Error: {e}")
         conn.rollback()
+
+
+def get_instructor_sections(conn, instructor_id: str):
+    """
+    Get all sections for an instructor with instructor names.
+    """
+    try:
+        with conn.cursor(dictionary=True) as cursor:
+            query = """
+                SELECT 
+                    s.section_id,
+                    s.crn,
+                    s.subject,
+                    s.section_number,
+                    s.course_name,
+                    s.instructor_id,
+                    u.first_name as instructor_first,
+                    u.last_name as instructor_last
+                FROM sections s
+                JOIN users u ON s.instructor_id = u.gwid
+                WHERE s.instructor_id = %s
+            """
+            cursor.execute(query, (instructor_id,))
+            return cursor.fetchall()
+    except Error as e:
+        print(f"Error fetching instructor sections: {e}")
+        return []
