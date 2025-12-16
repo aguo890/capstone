@@ -68,9 +68,12 @@ def create_access_token(data: dict):
 
 # --- LOCALLY DEFINED MODELS ---
 
-
-UPLOAD_DIRECTORY = "./instructor_files"  # Instructor Materials
-STUD_UPLOAD_DIRECTORY = "./student_submissions"  # Student Homework
+# Use absolute paths relative to this file's location
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_DIRECTORY = os.path.join(BASE_DIR, "instructor_files")  # Instructor Materials
+STUD_UPLOAD_DIRECTORY = os.path.join(
+    BASE_DIR, "student_submissions"
+)  # Student Homework
 os.makedirs(UPLOAD_DIRECTORY, exist_ok=True)
 os.makedirs(STUD_UPLOAD_DIRECTORY, exist_ok=True)
 

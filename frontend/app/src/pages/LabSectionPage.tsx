@@ -7,8 +7,11 @@ import { useNavigate } from 'react-router-dom';
 import './LabSectionPage.css';
 import { RosterModal } from '../components/RosterModal';
 
+// Replace the existing Section interface with:
 interface Section {
     section_id: number;
+    crn: string;           // Add this line
+    subject: string;       // Add this line
     course_name: string;
     section_number: string;
     instructor_id: string;
@@ -43,10 +46,11 @@ export const LabSectionPage = () => {
 
     // --- Create Section Modal State ---
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [newCRN, setNewCRN] = useState("");          // Add this line
+    const [newSubject, setNewSubject] = useState("");  // Add this line
     const [newCourseName, setNewCourseName] = useState("");
     const [newSectionNumber, setNewSectionNumber] = useState("");
     const [createMsg, setCreateMsg] = useState("");
-
     // --- Roster Modal State ---
     const [rosterSectionId, setRosterSectionId] = useState<number | null>(null);
 
@@ -90,12 +94,13 @@ export const LabSectionPage = () => {
     const handleCreateSectionClick = () => {
         setIsCreateModalOpen(true);
         setCreateMsg("");
+        setNewCRN("");          // Add this
+        setNewSubject("");      // Add this
         setNewCourseName("");
         setNewSectionNumber("");
     };
-
     const submitNewSection = async () => {
-        if (!user || !newCourseName || !newSectionNumber) {
+        if (!user || !newSubject || !newCRN || !newSectionNumber || !newCourseName) {
             setCreateMsg("Please fill out all fields.");
             return;
         }
@@ -103,20 +108,16 @@ export const LabSectionPage = () => {
         try {
             setCreateMsg("Creating...");
             const response = await axios.post("http://localhost:8000/api/sections", {
+                crn: newCRN,          // Add this
+                subject: newSubject,  // Add this
                 course_name: newCourseName,
                 section_number: newSectionNumber,
                 instructor_id: user.gwid
             });
 
             if (response.data.success) {
-                const newSection: Section = {
-                    section_id: response.data.section_id,
-                    course_name: newCourseName,
-                    section_number: newSectionNumber,
-                    instructor_id: user.gwid,
-                    student_count: 0
-                };
-                setSections([...sections, newSection]);
+                // Refresh the sections list to include the new one
+                await refreshSections();
                 setIsCreateModalOpen(false);
             }
         } catch (err) {
@@ -125,17 +126,19 @@ export const LabSectionPage = () => {
         }
     };
 
+    // Update handleSwitchSection to store the new format:
     const handleSwitchSection = (section: Section) => {
         localStorage.setItem('activeSectionId', section.section_id.toString());
-        localStorage.setItem('activeCourseName', section.section_number);
+        localStorage.setItem('activeCourseName', `${section.subject}-${section.section_number}`);  // Changed this line
         setActiveId(section.section_id);
         window.dispatchEvent(new Event("storage"));
     };
 
+    // Update navigateToDashboard to store the new format:
     const navigateToDashboard = (id: number) => {
         const targetSection = sections.find(s => s.section_id === id);
         if (targetSection) {
-            localStorage.setItem('activeCourseName', targetSection.section_number);
+            localStorage.setItem('activeCourseName', `${targetSection.subject}-${targetSection.section_number}`);  // Changed this line
             localStorage.setItem('activeSectionId', id.toString());
         }
         navigate(`/lab-overview/${id}`);
@@ -144,6 +147,12 @@ export const LabSectionPage = () => {
     // Simplified Roster Handler
     const handleOpenRoster = (id: number) => {
         setRosterSectionId(id);
+    };
+
+    // Create a helper function (add after your state declarations):
+    const formatSectionDisplay = (section: Section) => {
+        return `${section.subject} ${section.section_number}`; // With space
+        // OR if you want dash: return `${section.subject}-${section.section_number}`;
     };
 
     // --- Render Logic ---
@@ -163,7 +172,8 @@ export const LabSectionPage = () => {
                         <h2>In Progress</h2>
                         <div className="section-card active" key={activeSectionData.section_id}>
                             <div className="section-card-header">
-                                <h3>{activeSectionData.section_number}</h3>
+                                {/* Change from: <h3>{activeSectionData.section_number}</h3> */}
+                                <h3>{activeSectionData.subject}-{activeSectionData.section_number}</h3>
                                 <span className="active-badge">LIVE</span>
                             </div>
                             <p className="course-name">{activeSectionData.course_name}</p>
@@ -195,7 +205,8 @@ export const LabSectionPage = () => {
                         {availableSections.map(section => (
                             <div key={section.section_id} className="section-card">
                                 <div className="section-card-header">
-                                    <h3>{section.section_number}</h3>
+                                    {/* Change from: <h3>{section.section_number}</h3> */}
+                                    <h3>{section.subject}-{section.section_number}</h3>
                                 </div>
                                 <p className="course-name">{section.course_name}</p>
                                 <div className="section-details">
@@ -239,26 +250,39 @@ export const LabSectionPage = () => {
                             </div>
                             <div className="roster-body">
                                 <div className="enrollment-form" style={{ flexDirection: 'column', gap: '15px' }}>
+                                    {/* In the create modal section (around lines 250-290): */}
                                     <div>
-                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Course Code</label>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>CRN</label>
                                         <input
                                             type="text"
-                                            placeholder="e.g. CSCI 1111"
+                                            placeholder="e.g. 44900"
+                                            className="enrollment-input"
+                                            style={{ width: '100%' }}
+                                            value={newCRN}  // You'll need to add this state
+                                            onChange={e => setNewCRN(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Subject Code</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. CSCI 1012"
+                                            className="enrollment-input"
+                                            style={{ width: '100%' }}
+                                            value={newSubject}  // You'll need to add this state
+                                            onChange={e => setNewSubject(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Section Number</label>
+                                        {/* Change the label from "Course Code" to "Section Number" */}
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. 10"
                                             className="enrollment-input"
                                             style={{ width: '100%' }}
                                             value={newSectionNumber}
                                             onChange={e => setNewSectionNumber(e.target.value)}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Course Name</label>
-                                        <input
-                                            type="text"
-                                            placeholder="e.g. Intro to Java"
-                                            className="enrollment-input"
-                                            style={{ width: '100%' }}
-                                            value={newCourseName}
-                                            onChange={e => setNewCourseName(e.target.value)}
                                         />
                                     </div>
                                     <button onClick={submitNewSection} className="add-student-btn" style={{ width: '100%', marginTop: '10px' }}>

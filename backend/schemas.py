@@ -40,6 +40,20 @@ class Section(BaseModel):
     student_count: int = 0
 
 
+# Add this new schema to your schemas.py file
+class StudentSectionResponse(BaseModel):
+    section_id: int
+    crn: str
+    subject: str
+    course_name: str
+    section_number: str
+    instructor_first: str
+    instructor_last: str
+
+    class Config:
+        from_attributes = True
+
+
 class SectionListResponse(BaseModel):
     instructor_id: str
     sections: List[Section]
