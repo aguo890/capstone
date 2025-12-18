@@ -39,14 +39,11 @@ export const LoginPage = () => {
             }
 
             // --- NEW: DEV MODE BYPASS CHECK ---
-            // If the response contains a 'gwid', the backend has bypassed 2FA
-            // and sent us the complete user object.
-            if (data.gwid) {
-                console.log("DEV MODE: 2FA Bypassed. Logging in directly.");
-                // We have the full user object, so we can finalize the login
-                // without the user needing to do anything else.
-                // NOTE: This assumes a function `loginWithUserObject` exists in your AuthContext.
-                auth.loginWithUserObject(data);
+            // The dev bypass response from the server is now the full LoginPayload: { token, user }
+            if (data.token && data.user) {
+                console.log("DEV MODE: 2FA Bypassed. Finalizing login.");
+                // Use the new, correct function from AuthContext
+                auth.handleLoginSuccess(data);
             } else {
                 // Production Flow: Credentials OK -> Show 2FA Screen
                 setIsLoading(false);
@@ -73,16 +70,15 @@ export const LoginPage = () => {
                 body: JSON.stringify({ email, otp: otpCode })
             });
 
+            const loginPayload = await resp.json(); // The payload is { token, user }
+
             if (!resp.ok) {
-                const d = await resp.json();
-                throw new Error(d.detail);
+                // Use the detail from the payload, or a default message
+                throw new Error(loginPayload.detail || 'Invalid OTP code.');
             }
 
-            // Get the full user object from OTP verification
-            const userData = await resp.json();
-
-            // Use loginWithUserObject to set auth state
-            await auth.loginWithUserObject(userData);
+            // Use the new, correct function from AuthContext to set the global state
+            auth.handleLoginSuccess(loginPayload);
 
         } catch (err: any) {
             setError(err.message);

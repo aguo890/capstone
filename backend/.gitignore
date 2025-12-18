@@ -2,3 +2,6 @@
 ./env
 ./instructor_files
 ./student_submissions
+.env
+venv/
+.output.txt
