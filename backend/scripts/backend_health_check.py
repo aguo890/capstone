@@ -1,13 +1,23 @@
-# backend/backend_health_check.py
 import requests
 import sys
 import time
 import json
 import random
 import string
+import json
+import os
+
+# --- FIX: Add the project root to sys.path so we can import from 'app' ---
+current_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(current_dir)  # Go up one level to 'backend/'
+sys.path.append(project_root)
+# -------------------------------------------------------------------------
 
 # --- CONFIGURATION ---
 API_URL = "http://127.0.0.1:8000"
+# Create a session object to persist authentication headers
+session = requests.Session()
+
 
 # PHASE 1 ADMIN (The Real User - Aguo) - Not used in this test, but kept for context
 REAL_ADMIN = {
@@ -21,6 +31,13 @@ SEED_ADMIN = {
     "email": "prof@test.com",
     "password": "hardtoguesspassword",
     "gwid": "G88888888",
+}
+
+# THE TRUE ADMIN (For getting an admin-level token)
+TRUE_ADMIN = {
+    "email": "admin@test.com",
+    "password": "hardtoguesspassword",
+    "gwid": "G11111111",
 }
 
 # TEST ACTORS (Dynamically created and cleaned up by the script)
@@ -50,6 +67,22 @@ class Colors:
     WARNING = "\033[93m"
     FAIL = "\033[91m"
     ENDC = "\033[0m"
+
+
+# --- DATABASE IMPORTS (FOR SEEDING) ---
+try:
+    # Use the new Architecture paths (app.core)
+    from app.core import database
+    from app.core import db_connector
+except ImportError as e:
+    print(f"{Colors.FAIL}DEBUG ERROR: {e}{Colors.ENDC}")
+    print(
+        f"{Colors.FAIL}Could not import database modules. Seeding requires them.{Colors.ENDC}"
+    )
+    # Set to None so the script doesn't crash immediately, but will fail the seed step
+    database = None
+    db_connector = None
+# --------------------------------------
 
 
 def log_phase(title):
@@ -105,25 +138,29 @@ def test_connectivity_and_auth(user_creds):
         log_fail(f"Connection refused. Is the server running at {API_URL}?")
 
     user = get_auth_token(user_creds)
-    if user:
+    if user and "token" in user:
+        # Set the token on the session for all subsequent requests
+        session.headers.update({"Authorization": f"Bearer {user['token']}"})
         log_pass(f"Authenticated as: {user['first_name']} ({user['email']})")
-        return True
+        log_pass("Auth token captured and set for subsequent requests.")
+        return user  # Return the full user object
     else:
         log_fail(
             f"Login failed for {user_creds['email']}. Check credentials or server logs."
         )
+        return None
 
 
 def test_admin_router():
     log_section("TEST 2: Admin Router (`routers/admin.py`)")
 
     # Ensure a clean slate before creating
-    requests.delete(f"{API_URL}/api/admin/users/{TEST_STUDENT['gwid']}")
-    requests.delete(f"{API_URL}/api/admin/users/{TEST_TA['gwid']}")
+    session.delete(f"{API_URL}/api/admin/users/{TEST_STUDENT['gwid']}")
+    session.delete(f"{API_URL}/api/admin/users/{TEST_TA['gwid']}")
 
     # Test POST endpoint
-    r_s = requests.post(f"{API_URL}/api/admin/users/", json=TEST_STUDENT)
-    r_t = requests.post(f"{API_URL}/api/admin/users/", json=TEST_TA)
+    r_s = session.post(f"{API_URL}/api/admin/users/", json=TEST_STUDENT)
+    r_t = session.post(f"{API_URL}/api/admin/users/", json=TEST_TA)
 
     if r_s.status_code not in [200, 201] or r_t.status_code not in [200, 201]:
         log_fail(
@@ -133,7 +170,7 @@ def test_admin_router():
     log_pass("POST /api/admin/users/ -> User creation successful.")
 
     # Test GET endpoint
-    r_get = requests.get(f"{API_URL}/api/admin/users/")
+    r_get = session.get(f"{API_URL}/api/admin/users/")
     if r_get.status_code != 200:
         log_fail("Could not fetch user list from admin router.", r_get.text)
 
@@ -145,11 +182,42 @@ def test_admin_router():
     return True
 
 
+def test_admin_system_status():
+    log_section("TEST 2.5: Admin System Status Endpoint")
+    try:
+        r = session.get(f"{API_URL}/api/admin/system-status")
+        if r.status_code != 200:
+            log_fail("Failed to retrieve system status.", r.text)
+
+        data = r.json()
+        required_keys = [
+            "count_students",
+            "count_instructors",
+            "count_admins",
+            "active_sections",
+            "storage_bytes",
+        ]
+        missing_keys = [key for key in required_keys if key not in data]
+
+        if missing_keys:
+            log_fail(
+                f"System status response missing required keys: {', '.join(missing_keys)}"
+            )
+
+        log_pass(
+            "GET /api/admin/system-status -> Endpoint is working and returns correct schema."
+        )
+        return True
+    except Exception as e:
+        log_fail("An exception occurred during system status test.", str(e))
+        return False
+
+
 def test_sections_router(admin_gwid):
     log_section("TEST 3: Sections Router (`routers/sections.py`)")
 
     # Test GET instructor sections
-    r_get_sections = requests.get(f"{API_URL}/api/sections/{admin_gwid}")
+    r_get_sections = session.get(f"{API_URL}/api/sections/{admin_gwid}")
     sections = r_get_sections.json().get("sections", [])
     if not sections:
         log_fail(f"No sections found for instructor {admin_gwid}.")
@@ -161,13 +229,13 @@ def test_sections_router(admin_gwid):
 
     # Test POST enrollment
     enroll_payload_student = {"email": TEST_STUDENT["email"]}
-    r_enroll_s = requests.post(
+    r_enroll_s = session.post(
         f"{API_URL}/api/sections/{target_section_id}/enroll",
         json=enroll_payload_student,
     )
 
     enroll_payload_ta = {"email": TEST_TA["email"]}
-    r_enroll_t = requests.post(
+    r_enroll_t = session.post(
         f"{API_URL}/api/sections/{target_section_id}/enroll", json=enroll_payload_ta
     )
 
@@ -181,7 +249,7 @@ def test_sections_router(admin_gwid):
     )
 
     # Test GET roster
-    r_roster = requests.get(f"{API_URL}/api/sections/{target_section_id}/roster")
+    r_roster = session.get(f"{API_URL}/api/sections/{target_section_id}/roster")
     roster = r_roster.json()
     student_in_roster = any(s["gwid"] == TEST_STUDENT["gwid"] for s in roster)
     if not student_in_roster:
@@ -190,7 +258,7 @@ def test_sections_router(admin_gwid):
 
     # Test POST promotion (triggers an audit log)
     promote_payload = {"student_gwid": TEST_TA["gwid"]}
-    r_promote = requests.post(
+    r_promote = session.post(
         f"{API_URL}/api/sections/{target_section_id}/promote", json=promote_payload
     )
 
@@ -209,7 +277,7 @@ def test_file_router_and_io(section_id):
     files_s = {"files": (student_filename, "Student submission content", "text/plain")}
     data_s = {"email": TEST_STUDENT["email"], "section_id": section_id}
 
-    r_up_s = requests.post(f"{API_URL}/api/upload/student", files=files_s, data=data_s)
+    r_up_s = session.post(f"{API_URL}/api/upload/student", files=files_s, data=data_s)
     if r_up_s.status_code != 200:
         log_fail("Student file upload failed.", r_up_s.text)
     log_pass("POST /api/upload/student -> Student upload successful.")
@@ -224,7 +292,7 @@ def test_file_router_and_io(section_id):
         "section_id": section_id,
     }  # Instructor uploads use their own email
 
-    r_up_i = requests.post(
+    r_up_i = session.post(
         f"{API_URL}/api/upload/instructor", files=files_i, data=data_i
     )
     if r_up_i.status_code != 200:
@@ -232,7 +300,7 @@ def test_file_router_and_io(section_id):
     log_pass("POST /api/upload/instructor -> Instructor resource upload successful.")
 
     # 4c. Verify List (Check separation of concerns)
-    r_list_s = requests.get(f"{API_URL}/api/files/student?section_id={section_id}")
+    r_list_s = session.get(f"{API_URL}/api/files/student?section_id={section_id}")
     submissions = r_list_s.json()
     if not any(s["original_filename"] == student_filename for s in submissions):
         log_fail("Uploaded student file not visible in the student submissions list.")
@@ -240,14 +308,14 @@ def test_file_router_and_io(section_id):
 
     # 4c. Verify List (Check separation of concerns)
     # STUDENT verification (Uses the dedicated /api/files/student endpoint)
-    r_list_s = requests.get(f"{API_URL}/api/files/student?section_id={section_id}")
+    r_list_s = session.get(f"{API_URL}/api/files/student?section_id={section_id}")
     submissions = r_list_s.json()
     if not any(s["original_filename"] == student_filename for s in submissions):
         log_fail("Uploaded student file not visible in the student submissions list.")
     log_pass("GET /api/files/student -> Submission visible.")
 
     # INSTRUCTOR verification (Uses the general /api/files endpoint, filtered by section)
-    r_list_i = requests.get(f"{API_URL}/api/files?section_id={section_id}")
+    r_list_i = session.get(f"{API_URL}/api/files?section_id={section_id}")
     resources = r_list_i.json()
     # Check against the field that stores the user-provided name: original_filename
     if not any(r["original_filename"] == instructor_filename for r in resources):
@@ -263,7 +331,7 @@ def test_final_cleanup_and_audit(section_id):
     log_section("TEST 5: Final Cleanup (Testing Section Deletion & Audit)")
 
     # 5a. Delete the section (Triggers recursive file cleanup and SECTION_DELETE log)
-    r_del_section = requests.delete(f"{API_URL}/api/admin/sections/{section_id}")
+    r_del_section = session.delete(f"{API_URL}/api/admin/sections/{section_id}")
     if r_del_section.status_code != 200:
         log_fail(
             f"Section deletion failed for ID {section_id}.",
@@ -274,8 +342,8 @@ def test_final_cleanup_and_audit(section_id):
     )
 
     # 5b. Deleting users (Triggers USER_DELETE logs via the Admin Router)
-    r_del_s = requests.delete(f"{API_URL}/api/admin/users/{TEST_STUDENT['gwid']}")
-    r_del_t = requests.delete(f"{API_URL}/api/admin/users/{TEST_TA['gwid']}")
+    r_del_s = session.delete(f"{API_URL}/api/admin/users/{TEST_STUDENT['gwid']}")
+    r_del_t = session.delete(f"{API_URL}/api/admin/users/{TEST_TA['gwid']}")
     if r_del_s.status_code != 200 or r_del_t.status_code != 200:
         log_fail(
             "Cleanup failed during user deletion.",
@@ -287,7 +355,7 @@ def test_final_cleanup_and_audit(section_id):
 def test_audit_log_verification(target_section_id):
     log_section("TEST 6: AUDIT LOG VERIFICATION")
 
-    r = requests.get(f"{API_URL}/api/admin/data/audit_logs")
+    r = session.get(f"{API_URL}/api/admin/data/audit_logs")
     if r.status_code != 200:
         log_fail("Could not fetch audit logs via admin data explorer.", r.text)
 
@@ -425,8 +493,12 @@ def test_two_factor_auth():
     # Check for successful OTP verification (multiple possible successful responses)
     is_valid_response = False
 
-    # Format 1: Contains token and email (new format)
-    if "token" in final_user and final_user.get("email") == test_email:
+    # CORRECTED Format 1: Checks for the new nested structure { token: "...", user: { ... } }
+    if (
+        "token" in final_user
+        and "user" in final_user
+        and final_user.get("user", {}).get("email") == test_email
+    ):
         is_valid_response = True
 
     # Format 2: Has success message (old format)
@@ -452,19 +524,23 @@ def test_development_mode_features():
     log_section("DEVELOPMENT TEST: Dev Mode Features")
 
     # 1. Test that we're in development mode
-    r = requests.get(f"{API_URL}/api/config")
+    r = session.get(f"{API_URL}/api/config")
     if r.status_code != 200:
         log_fail("Cannot access /api/config endpoint")
 
     config = r.json()
 
+    # 2. Parse Environment (Root Level)
     if config.get("environment") != "development":
         log_fail(f"Expected development mode, got: {config.get('environment')}")
 
-    if not config.get("allow_admin_creation"):
+    # 3. Parse Features (Nested Level)
+    features = config.get("features", {})
+
+    if not features.get("allow_admin_creation"):
         log_fail("Admin creation should be allowed in development")
 
-    if not config.get("allow_seed_endpoint"):
+    if not features.get("allow_seed_endpoint"):
         log_fail("Seed endpoint should be allowed in development")
 
     log_pass(f"Running in {config['environment']} mode with dev features enabled")
@@ -486,7 +562,7 @@ def test_development_mode_features():
     log_pass("2FA bypass logic active for @test.com emails (in dev mode)")
 
     # 3. Test seed endpoint is accessible
-    r = requests.post(f"{API_URL}/api/dev/seed")
+    r = session.post(f"{API_URL}/api/dev/seed")
     if r.status_code not in [200, 403]:  # 200 if seeded, 403 if not in dev mode
         log_fail(f"Seed endpoint returned unexpected status: {r.status_code}")
 
@@ -505,13 +581,13 @@ def test_development_mode_features():
         "user_type": "admin",
     }
 
-    r = requests.post(f"{API_URL}/api/admin/users/", json=test_admin)
+    r = session.post(f"{API_URL}/api/admin/users/", json=test_admin)
 
     if r.status_code in [200, 201]:
         log_pass("Admin creation allowed in development mode")
 
         # Clean up
-        requests.delete(f"{API_URL}/api/admin/users/{test_admin['gwid']}")
+        session.delete(f"{API_URL}/api/admin/users/{test_admin['gwid']}")
     elif r.status_code == 403 and "production mode" in r.text.lower():
         log_fail("Admin creation should be allowed in development mode")
     else:
@@ -549,14 +625,14 @@ def test_section_academic_structure():
 
     try:
         # Try to create a section with new structure
-        r_create = requests.post(f"{API_URL}/api/sections", json=create_section_payload)
+        r_create = session.post(f"{API_URL}/api/sections", json=create_section_payload)
 
         if r_create.status_code == 201:
             created_section = r_create.json()
             log_pass(f"Created test section with CRN: {test_crn}")
 
             # Verify the section was created with correct structure
-            r_get = requests.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
+            r_get = session.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
             if r_get.status_code == 200:
                 sections = r_get.json().get("sections", [])
 
@@ -611,7 +687,7 @@ def test_section_academic_structure():
                         # Test section deletion (cleanup)
                         section_id = test_section.get("section_id")
                         if section_id:
-                            r_delete = requests.delete(
+                            r_delete = session.delete(
                                 f"{API_URL}/api/admin/sections/{section_id}"
                             )
                             if r_delete.status_code == 200:
@@ -631,7 +707,7 @@ def test_section_academic_structure():
                 "Section creation endpoint might not be fully implemented. Checking existing sections..."
             )
 
-            r_get = requests.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
+            r_get = session.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
             if r_get.status_code == 200:
                 sections = r_get.json().get("sections", [])
 
@@ -670,7 +746,7 @@ def test_section_creation_validation():
     # Get existing sections to find a truly duplicate CRN
     existing_sections = []
     try:
-        r = requests.get(f"{API_URL}/api/admin/data/sections")
+        r = session.get(f"{API_URL}/api/admin/data/sections")
         if r.status_code == 200:
             existing_sections = r.json()
     except:
@@ -768,7 +844,7 @@ def test_section_creation_validation():
 
     for test_case in test_cases:
         try:
-            r = requests.post(f"{API_URL}/api/sections", json=test_case["payload"])
+            r = session.post(f"{API_URL}/api/sections", json=test_case["payload"])
 
             if test_case["should_succeed"]:
                 if r.status_code in [200, 201]:
@@ -803,7 +879,7 @@ def test_section_creation_validation():
     # Cleanup created sections
     for section in created_sections:
         try:
-            requests.delete(f"{API_URL}/api/admin/sections/{section['section_id']}")
+            session.delete(f"{API_URL}/api/admin/sections/{section['section_id']}")
         except:
             pass  # Silent cleanup failure
 
@@ -819,7 +895,7 @@ def test_section_data_explorer():
 
     try:
         # Get sections table via data explorer
-        r = requests.get(f"{API_URL}/api/admin/data/sections")
+        r = session.get(f"{API_URL}/api/admin/data/sections")
 
         if r.status_code == 200:
             sections_data = r.json()
@@ -909,7 +985,7 @@ def test_section_audit_logging():
 
     try:
         # Create section
-        r_create = requests.post(f"{API_URL}/api/sections", json=create_payload)
+        r_create = session.post(f"{API_URL}/api/sections", json=create_payload)
         if r_create.status_code in [200, 201]:
             response_data = r_create.json()
             section_id = response_data.get("section_id")
@@ -921,9 +997,7 @@ def test_section_audit_logging():
                 )
 
                 # Get sections for instructor to find our new section
-                r_sections = requests.get(
-                    f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}"
-                )
+                r_sections = session.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
                 if r_sections.status_code == 200:
                     sections = r_sections.json().get("sections", [])
                     for section in sections:
@@ -943,7 +1017,7 @@ def test_section_audit_logging():
             time.sleep(1)
 
             # Get audit logs
-            r_audit = requests.get(f"{API_URL}/api/admin/data/audit_logs")
+            r_audit = session.get(f"{API_URL}/api/admin/data/audit_logs")
             if r_audit.status_code == 200:
                 audit_logs = r_audit.json()
 
@@ -964,7 +1038,7 @@ def test_section_audit_logging():
 
                 # Delete the section
                 if section_id:
-                    r_delete = requests.delete(
+                    r_delete = session.delete(
                         f"{API_URL}/api/admin/sections/{section_id}"
                     )
                     if r_delete.status_code == 200:
@@ -974,7 +1048,7 @@ def test_section_audit_logging():
                         time.sleep(1)
 
                         # Get updated audit logs
-                        r_audit2 = requests.get(f"{API_URL}/api/admin/data/audit_logs")
+                        r_audit2 = session.get(f"{API_URL}/api/admin/data/audit_logs")
                         if r_audit2.status_code == 200:
                             audit_logs2 = r_audit2.json()
 
@@ -1021,7 +1095,7 @@ def test_section_audit_logging():
         # Cleanup if something went wrong
         if section_id:
             try:
-                requests.delete(f"{API_URL}/api/admin/sections/{section_id}")
+                session.delete(f"{API_URL}/api/admin/sections/{section_id}")
             except:
                 pass
 
@@ -1085,7 +1159,7 @@ def test_section_field_validation():
 
     for test_case in test_cases:
         try:
-            r = requests.post(f"{API_URL}/api/sections", json=test_case["payload"])
+            r = session.post(f"{API_URL}/api/sections", json=test_case["payload"])
 
             if test_case["should_succeed"]:
                 if r.status_code in [200, 201]:
@@ -1113,7 +1187,7 @@ def test_section_field_validation():
     # Cleanup
     for section_id in created_sections:
         try:
-            requests.delete(f"{API_URL}/api/admin/sections/{section_id}")
+            session.delete(f"{API_URL}/api/admin/sections/{section_id}")
         except:
             pass
 
@@ -1139,7 +1213,7 @@ def test_backward_compatibility():
         }
 
         print(f"      [INFO] Attempting old format section creation...")
-        r = requests.post(f"{API_URL}/api/sections", json=old_format_payload)
+        r = session.post(f"{API_URL}/api/sections", json=old_format_payload)
 
         if r.status_code in [200, 201]:
             log_pass("Old format section created (backward compatibility working)")
@@ -1148,7 +1222,7 @@ def test_backward_compatibility():
             response_data = r.json()
             if "section_id" in response_data:
                 section_id = response_data["section_id"]
-                requests.delete(f"{API_URL}/api/admin/sections/{section_id}")
+                session.delete(f"{API_URL}/api/admin/sections/{section_id}")
 
             return True
         elif r.status_code >= 400:
@@ -1228,7 +1302,7 @@ def test_database_schema_validation():
         all_valid = True
 
         for table_name in tables_to_check:
-            r = requests.get(f"{API_URL}/api/admin/data/{table_name}")
+            r = session.get(f"{API_URL}/api/admin/data/{table_name}")
 
             if r.status_code == 200:
                 data = r.json()
@@ -1308,15 +1382,15 @@ def test_error_handling():
     for test_case in test_cases:
         try:
             if test_case["method"] == "GET":
-                r = requests.get(test_case["url"])
+                r = session.get(test_case["url"])
             elif test_case["method"] == "POST":
                 data = test_case.get("data", "{}")
                 headers = test_case.get("headers", {})
-                r = requests.post(test_case["url"], data=data, headers=headers)
+                r = session.post(test_case["url"], data=data, headers=headers)
             elif test_case["method"] == "PUT":
-                r = requests.put(test_case["url"])
+                r = session.put(test_case["url"])
             elif test_case["method"] == "DELETE":
-                r = requests.delete(test_case["url"])
+                r = session.delete(test_case["url"])
 
             if r.status_code == test_case["expected_status"]:
                 log_pass(f"{test_case['name']}: Correctly returned {r.status_code}")
@@ -1377,9 +1451,9 @@ def test_performance_basic():
             start_time = time.time()
 
             if endpoint["method"] == "GET":
-                r = requests.get(endpoint["url"])
+                r = session.get(endpoint["url"])
             elif endpoint["method"] == "POST":
-                r = requests.post(endpoint["url"])
+                r = session.post(endpoint["url"])
 
             end_time = time.time()
             response_time = end_time - start_time
@@ -1522,7 +1596,7 @@ def test_instructor_sections_academic_fields():
 
     # ... rest of the function remains the same ...
     try:
-        r = requests.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
+        r = session.get(f"{API_URL}/api/sections/{SEED_ADMIN['gwid']}")
         if r.status_code == 200:
             data = r.json()
             sections = data.get("sections", [])
@@ -1570,7 +1644,7 @@ def test_production_restrictions():
     log_section("PRODUCTION MODE TEST: 4-Admin Limit Enforcement")
 
     # First, get current environment
-    r = requests.get(f"{API_URL}/api/config")
+    r = session.get(f"{API_URL}/api/config")
     if r.status_code != 200:
         log_fail("Cannot access /api/config endpoint")
 
@@ -1590,10 +1664,10 @@ def test_production_restrictions():
         "user_type": "admin",
     }
 
-    r = requests.post(f"{API_URL}/api/admin/users/", json=test_admin)
+    r = session.post(f"{API_URL}/api/admin/users/", json=test_admin)
 
     # Get current admin count
-    r_count = requests.get(f"{API_URL}/api/admin/data/users")
+    r_count = session.get(f"{API_URL}/api/admin/data/users")
     if r_count.status_code == 200:
         users = r_count.json()
         admin_count = sum(1 for u in users if u.get("role") == "admin")
@@ -1611,7 +1685,7 @@ def test_production_restrictions():
         # Clean up the test admin
         if "gwid" in r.json():
             test_gwid = r.json()["gwid"]
-            requests.delete(f"{API_URL}/api/admin/users/{test_gwid}")
+            session.delete(f"{API_URL}/api/admin/users/{test_gwid}")
             print(f"      [INFO] Cleaned up test admin {test_gwid}")
         return True
     else:
@@ -1624,18 +1698,6 @@ def test_production_restrictions():
 
 
 if __name__ == "__main__":
-    # --- SETUP ---
-    try:
-        # We now import the repository (database) and the connector separately
-        from backend import database
-        from backend import db_connector
-    except ImportError:
-        print(
-            f"{Colors.WARNING}Could not import 'database' or 'db_connector' modules. Seeding requires them.{Colors.ENDC}"
-        )
-        database = None
-        db_connector = None
-
     print(
         f"\n{Colors.HEADER}JEGA MODULAR BACKEND HEALTH CHECK (v. Dec 17 - Unified){Colors.ENDC}"
     )
@@ -1652,12 +1714,9 @@ if __name__ == "__main__":
     print("Injecting Seed Data via Python Driver...")
     conn = None
     try:
-        # CRITICAL FIX: Use the new connector module for connection
         conn = db_connector.get_db_connection()
         if not conn:
             log_fail("Failed to get a direct database connection for seeding.")
-
-        # Cleanup and reset the database entirely using development seed data
         database.seed_development_data(conn)
         log_pass("Database Seeded Successfully. Proceeding to API tests.")
     except Exception as e:
@@ -1673,29 +1732,31 @@ if __name__ == "__main__":
     log_phase("PHASE 2: RUNNING API & AUDIT TESTS")
 
     target_section_id = None
-
-    # Ensure SEED_ADMIN (prof@test.com) works with the DEV MODE bypass
-    if test_connectivity_and_auth(SEED_ADMIN):
-        # Test full production-style 2FA flow using the REAL_ADMIN account
+    admin_session_data = test_connectivity_and_auth(TRUE_ADMIN)
+    if admin_session_data:
         test_two_factor_auth()
+        test_development_mode_features()
 
         if test_admin_router():
+            test_admin_system_status()  # Add the new test call here
             target_section_id = test_sections_router(SEED_ADMIN["gwid"])
             if target_section_id:
                 test_file_router_and_io(target_section_id)
-                # Cleanup and deletion sequence
+
+                # *** CORRECTED EXECUTION ORDER ***
+                # Run the data validation tests BEFORE cleanup.
+                test_section_academic_structure()
+                test_section_creation_validation()
+                test_section_data_explorer()  # <-- MOVED HERE
+                test_section_audit_logging()
+                test_section_field_validation()
+                test_instructor_sections_academic_fields()
+
+                # Now, perform cleanup and verify the audit logs from the whole session.
                 test_final_cleanup_and_audit(target_section_id)
                 test_audit_log_verification(target_section_id)
 
-        # Run new academic structure tests
-        test_section_academic_structure()
-        test_section_creation_validation()
-        test_section_data_explorer()
-        test_section_audit_logging()
-        test_section_field_validation()
-        test_instructor_sections_academic_fields()  # <-- Add this
-
-        # --- NEW TESTS ---
+        # --- PHASE 3: EXTENDED VALIDATION TESTS ---
         log_phase("PHASE 3: EXTENDED VALIDATION TESTS")
 
         test_backward_compatibility()
@@ -1704,6 +1765,7 @@ if __name__ == "__main__":
         test_performance_basic()
         test_api_documentation()
         test_security_headers()
+        test_production_restrictions()
 
     print(f"\n{Colors.OKGREEN}===========================================")
     print(f"  ALL HEALTH CHECKS PASSED SUCCESSFULLY (Delivery Ready)")

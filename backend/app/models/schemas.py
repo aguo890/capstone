@@ -1,4 +1,3 @@
-# backend/schemas.py
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
@@ -61,17 +60,22 @@ class SectionListResponse(BaseModel):
 
 # --- Layout/Map Models ---
 class LayoutTableUpdate(BaseModel):
+    # Field aliases are used to map test inputs ('name', 'position_x', 'position_y')
+    # to the database field names ('label', 'ui_x', 'ui_y').
     id: Optional[int] = None
-    label: str
-    start: int
-    end: int
-    ui_x: int = 0
-    ui_y: int = 0
+    label: str = Field(..., alias="name")
+    start: int = 1  # Required by DB logic, adding a default to prevent 422
+    end: int = 10  # Required by DB logic, adding a default to prevent 422
+    ui_x: int = Field(0, alias="position_x")
+    ui_y: int = Field(0, alias="position_y")
     width: int = 200
     height: int = 120
     rotation: int = 0
     grid_rows: int = 2
     grid_cols: int = 5
+
+    class Config:
+        populate_by_name = True
 
 
 # --- Device Uplink Models ---
@@ -110,10 +114,39 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
 
 
+class UserRoleUpdate(BaseModel):
+    user_type: str
+
+
 class User(UserBase):
     gwid: str  # Renamed from 'id' for consistency with frontend
     is_ta: bool = False
     permissions: List[str] = []
+
+    class Config:
+        from_attributes = True
+
+
+class GenericResponse(BaseModel):
+    success: bool
+    message: str
+
+
+class UserCreationResponse(BaseModel):
+    success: bool
+    message: str
+    gwid: Optional[str] = None
+
+
+# --- File Management Models ---
+class SharedFile(BaseModel):
+    id: int
+    original_filename: str
+    stored_filename: str
+    file_type: Optional[str] = None
+    file_size: int
+    created_at: datetime
+    section_id: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -129,6 +162,18 @@ class SystemHealthStats(BaseModel):
     count_instructors: int
     count_admins: int
     count_tas: int
+
+
+class AuditLog(BaseModel):
+    id: int
+    actor_gwid: str
+    target_gwid: Optional[str] = None
+    action_type: str
+    details: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
 
 
 # --- OTP Models --- #

@@ -3,3 +3,6 @@
 ./instructor_files
 ./student_submissions
 ./server.crt
+.env
+venv/
+.output.txt

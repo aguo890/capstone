@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import axios from 'axios';
+import api from '../../api/axiosConfig';
 import { SystemHealthStats, User, UserUpdatePayload, Section } from '../../types';
 import { UserManagement } from '../../components/admin/UserManagement';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
@@ -60,7 +60,7 @@ export const AdminDashboard: React.FC = () => {
 
     const fetchStats = async () => {
         try {
-            const response = await axios.get('http://localhost:8000/api/admin/stats');
+            const response = await api.get('http://localhost:8000/api/admin/system-status');
             setStats(response.data);
             setLastUpdated(new Date());
             setError(null);
@@ -80,7 +80,7 @@ export const AdminDashboard: React.FC = () => {
         setIsFlushing(true);
         setActionStatus(null);
         try {
-            const response = await axios.post('http://localhost:8000/api/admin/actions/flush_room');
+            const response = await api.post('http://localhost:8000/api/admin/actions/flush_room');
             setActionStatus({ message: response.data.message, type: 'success' });
             await fetchStats();
         } catch (err: any) {
@@ -103,7 +103,7 @@ export const AdminDashboard: React.FC = () => {
         setIsPurging(true);
         setActionStatus(null);
         try {
-            const response = await axios.post('http://localhost:8000/api/admin/actions/purge_all_files');
+            const response = await api.post('http://localhost:8000/api/admin/actions/purge_all_files');
             const { db_records_deleted } = response.data;
             const totalDeleted = (db_records_deleted?.instructor || 0) + (db_records_deleted?.student || 0);
             setActionStatus({ message: `Purge complete. ${totalDeleted} file records deleted.`, type: 'success' });
@@ -123,8 +123,8 @@ export const AdminDashboard: React.FC = () => {
         setUsersError(null);
         try {
             const [usersResponse, activeResponse] = await Promise.all([
-                axios.get<User[]>('http://localhost:8000/api/admin/users/'),
-                axios.get<any[]>('http://localhost:8000/api/admin/data/active_connections')
+                api.get<User[]>('http://localhost:8000/api/admin/users/'),
+                api.get<any[]>('http://localhost:8000/api/admin/data/active_connections')
             ]);
 
             setUsers(usersResponse.data);
@@ -148,7 +148,7 @@ export const AdminDashboard: React.FC = () => {
 
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
-            await axios.post('http://localhost:8000/api/admin/users/', userData);
+            await api.post('http://localhost:8000/api/admin/users/', userData);
             await fetchUsers(true);
             setActionStatus({ message: `User ${userData.gwid} created successfully.`, type: 'success' });
             return true;
@@ -162,7 +162,7 @@ export const AdminDashboard: React.FC = () => {
 
     const handleUpdateUser = async (gwid: string, userData: UserUpdatePayload) => {
         try {
-            await axios.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
+            await api.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
             await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} updated successfully.`, type: 'success' });
             return true;
@@ -179,7 +179,7 @@ export const AdminDashboard: React.FC = () => {
             return;
         }
         try {
-            await axios.delete(`http://localhost:8000/api/admin/users/${gwid}`);
+            await api.delete(`http://localhost:8000/api/admin/users/${gwid}`);
             await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} deleted successfully.`, type: 'success' });
         } catch (err: any) {
@@ -194,7 +194,7 @@ export const AdminDashboard: React.FC = () => {
         setSectionsLoading(true);
         setSectionsError(null);
         try {
-            const response = await axios.get('http://localhost:8000/api/admin/data/sections');
+            const response = await api.get('http://localhost:8000/api/admin/data/sections');
             setSections(response.data);
         } catch (err) {
             console.error("Fetch Sections Error:", err);
@@ -211,7 +211,7 @@ export const AdminDashboard: React.FC = () => {
         }
 
         try {
-            await axios.delete(`http://localhost:8000/api/admin/sections/${sectionId}`);
+            await api.delete(`http://localhost:8000/api/admin/sections/${sectionId}`);
             setSections(prev => prev.filter(section => section.section_id !== sectionId));
             await fetchStats();
             setActionStatus({
@@ -238,7 +238,7 @@ export const AdminDashboard: React.FC = () => {
             const fetchTable = async () => {
                 setTableLoading(true);
                 try {
-                    const response = await axios.get(`http://localhost:8000/api/admin/data/${selectedTable}`);
+                    const response = await api.get(`http://localhost:8000/api/admin/data/${selectedTable}`);
                     setTableData(response.data);
                 } catch (err) {
                     console.error("Table Fetch Error:", err);
