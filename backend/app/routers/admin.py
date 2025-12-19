@@ -1,15 +1,23 @@
-from fastapi import APIRouter, Depends, Query, HTTPException
-import mysql.connector
+# backend\app\routers\admin.py
+import os
 from typing import List, Optional, Any
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
+import mysql.connector
 
 from ..core import database
 from ..crud import user_crud
 from ..crud import admin_crud
+from ..crud import section_crud  # <--- ADDED
 from ..models import schemas
+from ..core.database import get_db  # <--- ADDED
 from ..core.security import require_admin
 
+# No changes needed here if it matches the above, but ensure
+# require_admin is imported correctly from ..core.security
+# The prefix is handled by main.py (app.include_router).
+# Removing it here prevents the "Double-Prefix" bug.
 router = APIRouter(
-    prefix="/api/admin",
     tags=["Admin"],
     dependencies=[Depends(require_admin)],
 )
@@ -26,8 +34,20 @@ def get_system_status(db: mysql.connector.MySQLConnection = Depends(database.get
     return admin_crud.get_system_status(db)
 
 
-@router.get("/data/audit_logs", response_model=List[schemas.AuditLog])
+@router.delete("/sections/{section_id}")
+def delete_section(section_id: int, db=Depends(get_db)):
+    """
+    ADMIN ACTION: Deletes a section and all associated files/enrollments.
+    """
+    result = section_crud.delete_section_fully(db, section_id)
+    if not result["success"]:
+        raise HTTPException(status_code=500, detail=result["message"])
+    return {"message": result["message"]}
+
+
+@router.get("/audit-logs", response_model=dict)
 def get_audit_logs(
+    db: mysql.connector.MySQLConnection = Depends(database.get_db),
     skip: int = 0,
     limit: int = 100,
     sort_by: Optional[str] = Query(None, description="Sort by column name"),
@@ -36,15 +56,30 @@ def get_audit_logs(
     ),
     filter_by: Optional[str] = Query(None, description="Filter by column name"),
     filter_query: Optional[str] = Query(None, description="Filter query string"),
-    db: mysql.connector.MySQLConnection = Depends(database.get_db),
+    actor_gwid: Optional[str] = Query(None, description="Filter by actor GWID"),
+    action_type: Optional[str] = Query(None, description="Filter by action type"),
+    start_date: Optional[str] = Query(None, description="Start date (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="End date (YYYY-MM-DD)"),
 ):
     """
     Retrieves audit logs with optional sorting and filtering.
-    Requires admin privileges.
+    Returns paginated response with total count.
     """
-    return admin_crud.get_audit_logs(
-        db, skip, limit, sort_by, sort_dir, filter_by, filter_query
+    result = admin_crud.get_audit_logs(
+        db,
+        skip=skip,
+        limit=limit,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        filter_by=filter_by,
+        filter_query=filter_query,
+        actor_gwid=actor_gwid,
+        action_type=action_type,
+        start_date=start_date,
+        end_date=end_date,
     )
+
+    return result
 
 
 @router.get("/data/{table_name}", response_model=List[dict[str, Any]])
@@ -81,8 +116,6 @@ def get_data_explorer_data(
     DEPRECATED/Placeholder: Provides data for administrative charts.
     Requires admin privileges.
     """
-    # This endpoint can be expanded to return various aggregated data points
-    # for the admin dashboard charts.
     try:
         with db.cursor() as cursor:
             cursor.execute("SELECT COUNT(*) FROM users")
@@ -96,7 +129,6 @@ def get_data_explorer_data(
                 "active_simulations": 0,  # Placeholder
             }
     except Exception as e:
-        # Log the error and return a 500 to prevent a server crash
         print(f"Error in get_data_explorer_data: {e}")
         raise HTTPException(status_code=500, detail="Error fetching explorer data.")
 
@@ -117,13 +149,13 @@ def read_users(db: mysql.connector.MySQLConnection = Depends(database.get_db)):
 def create_user(
     user: schemas.UserCreate,
     db: mysql.connector.MySQLConnection = Depends(database.get_db),
-    admin_user: dict = Depends(require_admin),  # ADDED: Get the actor's identity
+    admin_user: dict = Depends(require_admin),
 ):
     """
     ADMIN: Creates a new user.
     """
     actor_gwid = admin_user.get("gwid")
-    actor_email = admin_user.get("email")  # NEW: Extract the actor's Email
+    actor_email = admin_user.get("email")
     result = user_crud.create_user(
         db,
         user.gwid,
@@ -133,13 +165,12 @@ def create_user(
         user.user_type,
         user.password,
         actor_gwid=actor_gwid,
-        actor_email=actor_email,  # NEW: Pass Email to CRUD for logging detail
+        actor_email=actor_email,
     )
 
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
 
-    # CRITICAL: Commit the transaction to ensure the user and the audit log persist.
     db.commit()
     return result
 
@@ -149,34 +180,69 @@ def update_user_role(
     gwid: str,
     role_update: schemas.UserRoleUpdate,
     db: mysql.connector.MySQLConnection = Depends(database.get_db),
-    admin_user: dict = Depends(require_admin),  # ADDED: Get actor identity for audit
+    admin_user: dict = Depends(require_admin),
 ):
     """
     ADMIN: Updates a user's role (e.g., promote to TA).
-    This is a dedicated endpoint for role changes to ensure clear audit trails.
     """
     actor_gwid = admin_user.get("gwid")
-    actor_email = admin_user.get("email")  # NEW: Extract the actor's Email
+    actor_email = admin_user.get("email")
     target_role = role_update.user_type
 
-    # The test attempts to promote a user to 'TA', but 'TA' is not a valid role
-    # For this endpoint, we map 'TA' request to 'instructor' role update.
     db_role = target_role
     if target_role.upper() == "TA":
         db_role = "instructor"
 
-    # CRITICAL: Send the update data with the KEY expected by update_user_details,
-    # which performs the mapping (user_type -> role).
     update_data = {"user_type": db_role}
     result = user_crud.update_user_details(
         db, gwid, update_data, actor_gwid=actor_gwid, actor_email=actor_email
-    )  # NEW: Pass Email to CRUD for logging detail
+    )
     if not result["success"]:
         raise HTTPException(status_code=404, detail=result["message"])
 
-    # CRITICAL: Commit the transaction to ensure the user update and the audit log persist.
     db.commit()
     return result
+
+
+# === Critical Admin Actions (System Reset) ===
+
+
+@router.post("/system-reset")
+def system_reset_db(
+    admin_user: dict = Depends(require_admin),
+    db: mysql.connector.MySQLConnection = Depends(database.get_db),
+):
+    """
+    PERMANENTLY wipes all non-core data and retains only core admins.
+    """
+    try:
+        actor_gwid = admin_user.get("gwid")
+        print(f"DEBUG: SYSTEM RESET: Actor GWID from admin_user: {actor_gwid}")
+
+        if not actor_gwid:
+            print("❌ SYSTEM RESET: No actor_gwid found in admin_user")
+            raise HTTPException(status_code=401, detail="Not authenticated")
+
+        result = admin_crud.system_reset_to_production_state(db, actor_gwid)
+        db.commit()
+
+        admin_count = result.get("admin_users_retained", 0)
+
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "success": True,
+                "message": f"System database reset successful. Retained {admin_count} production admins.",
+                "details": result,
+            },
+        )
+    except Exception as e:
+        db.rollback()
+        print(f"❌ SYSTEM RESET ERROR in router: {str(e)}")
+        import traceback
+
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"System reset failed: {e}")
 
 
 @router.delete("/users/{gwid}", response_model=schemas.GenericResponse)
@@ -189,13 +255,12 @@ def delete_user(
     ADMIN: Deletes a user.
     """
     actor_gwid = admin_user.get("gwid")
-    actor_email = admin_user.get("email")  # NEW: Extract the actor's Email
+    actor_email = admin_user.get("email")
     result = user_crud.delete_user(
         db, gwid, actor_gwid=actor_gwid, actor_email=actor_email
-    )  # Pass Email
+    )
     if not result["success"]:
         raise HTTPException(status_code=404, detail=result["message"])
 
-    # CRITICAL: Re-add commit here for stability, ensuring transaction finalization.
     db.commit()
     return result

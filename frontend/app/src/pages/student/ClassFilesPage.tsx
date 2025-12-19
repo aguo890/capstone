@@ -9,13 +9,35 @@ interface SharedFile {
     original_filename: string;
     stored_filename: string;
     file_size: number;
-    upload_timestamp: string;
+    uploaded_at: string; // Sync with backend schema
     section_id?: number | null;
 }
 
 const API_BASE_URL = 'http://localhost:8000';
 
 export const ClassFilesPage = () => {
+    // Secure Download Handler
+    const handleDownload = async (fileId: number, filename: string) => {
+        try {
+            const token = localStorage.getItem('token');
+            const response = await axios.get(`${API_BASE_URL}/api/download/${fileId}`, {
+                headers: { Authorization: `Bearer ${token}` },
+                responseType: 'blob'
+            });
+
+            const url = window.URL.createObjectURL(new Blob([response.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            console.error("Download failed:", err);
+            alert("Could not download file. Your session may have expired.");
+        }
+    };
     const [files, setFiles] = useState<SharedFile[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -34,7 +56,10 @@ export const ClassFilesPage = () => {
             try {
                 // Now strictly requesting files for this section from the backend
                 const response = await axios.get(`${API_BASE_URL}/api/files`, {
-                    params: { section_id: activeSectionId }
+                    params: { section_id: activeSectionId },
+                    headers: {
+                        Authorization: `Bearer ${localStorage.getItem('token')}`
+                    }
                 });
 
                 // Backend now handles the filtering (Global + Section Specific)
@@ -96,16 +121,25 @@ export const ClassFilesPage = () => {
                                         {file.original_filename}
                                     </td>
                                     <td className="col-center">{formatBytes(file.file_size)}</td>
-                                    <td className="col-center">{new Date(file.upload_timestamp).toLocaleDateString()}</td>
                                     <td className="col-center">
-                                        <a
-                                            href={`${API_BASE_URL}/api/downloads/${file.stored_filename}`}
-                                            className="download-link"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
+                                        {file.uploaded_at
+                                            ? new Date(file.uploaded_at).toLocaleString([], {
+                                                year: 'numeric',
+                                                month: 'numeric',
+                                                day: 'numeric',
+                                                hour: '2-digit',
+                                                minute: '2-digit'
+                                            })
+                                            : 'N/A'}
+                                    </td>
+                                    <td className="col-center">
+                                        <button
+                                            onClick={() => handleDownload(file.id, file.original_filename)}
+                                            className="btn-link"
+                                            style={{ background: 'none', border: 'none', color: '#0073e6', cursor: 'pointer', textDecoration: 'underline' }}
                                         >
                                             <i className="fa-solid fa-download"></i> Download
-                                        </a>
+                                        </button>
                                     </td>
                                 </tr>
                             ))}

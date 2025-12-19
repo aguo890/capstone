@@ -8,9 +8,8 @@ from .admin_crud import log_audit_action
 def get_all_shared_files(conn):
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Alias upload_timestamp to created_at
             cursor.execute(
-                "SELECT id, section_id, original_filename, stored_filename, file_type, file_size, upload_timestamp AS created_at FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
+                "SELECT id, section_id, original_filename, stored_filename, file_type, file_size, upload_timestamp AS uploaded_at FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
             )
             return cursor.fetchall()
     except Error:
@@ -48,20 +47,34 @@ def add_file_record_and_get_id(
 
 
 def get_student_submissions_view(conn, section_id: int):
+    """
+    Returns student submissions joined with User details.
+    Used by Instructors to see who submitted what.
+    """
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Alias upload_timestamp to created_at
+            # Note: We join on GWID because shared_files.user_id stores the GWID string
             query = """
-                SELECT u.gwid as user_id, u.gwid, u.first_name, u.last_name, u.email, 
-                       sf.id as file_id, sf.section_id, sf.original_filename, sf.stored_filename, sf.file_size, sf.upload_timestamp AS created_at
-                FROM users u
-                JOIN shared_files sf ON u.gwid = sf.user_id
-                WHERE sf.section_id = %s
+                SELECT 
+                    sf.id, 
+                    sf.section_id, 
+                    sf.original_filename, 
+                    sf.stored_filename, 
+                    sf.file_size, 
+                    sf.upload_timestamp AS uploaded_at,
+                    u.gwid, 
+                    u.first_name, 
+                    u.last_name, 
+                    u.email
+                FROM shared_files sf
+                JOIN users u ON sf.user_id = u.gwid
+                WHERE sf.section_id = %s AND sf.user_id IS NOT NULL
                 ORDER BY sf.upload_timestamp DESC
             """
             cursor.execute(query, (section_id,))
             return cursor.fetchall()
-    except Exception:
+    except Exception as e:
+        print(f"Submission Fetch Error: {e}")
         return []
 
 
@@ -105,7 +118,7 @@ def clear_all_shared_files_records(conn):
 def purge_instructor_files(conn, actor_gwid=None):
     try:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM shared_files WHERE section_id IS NULL")
+            cursor.execute("DELETE FROM shared_files WHERE user_id IS NULL")
             count = cursor.rowcount
             conn.commit()
             if count > 0:
@@ -125,7 +138,7 @@ def purge_instructor_files(conn, actor_gwid=None):
 def purge_student_submissions(conn, actor_gwid=None):
     try:
         with conn.cursor() as cursor:
-            cursor.execute("DELETE FROM shared_files WHERE section_id IS NOT NULL")
+            cursor.execute("DELETE FROM shared_files WHERE user_id IS NOT NULL")
             count = cursor.rowcount
             conn.commit()
             if count > 0:
@@ -182,14 +195,12 @@ def sync_db_with_filesystem(conn, upload_dir):
 def get_file_by_id(conn, file_id: int):
     """
     Retrieves a single file record by its primary key ID.
-    Returns a dictionary-like object.
     """
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Select columns explicitly and alias upload_timestamp to created_at
             query = """
                 SELECT id, user_id, section_id, original_filename, stored_filename, file_type, file_size, 
-                       upload_timestamp AS created_at 
+                       upload_timestamp AS uploaded_at 
                 FROM shared_files WHERE id = %s
             """
             cursor.execute(query, (file_id,))
@@ -201,16 +212,15 @@ def get_file_by_id(conn, file_id: int):
 def get_instructor_files_for_section(conn, section_id: int):
     """
     Retrieves only files uploaded by an instructor for a specific section.
-    This explicitly excludes student submissions by checking for user_id IS NULL.
     """
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Alias upload_timestamp to created_at
             query = """
                 SELECT id, original_filename, stored_filename, file_type, file_size, section_id, 
-                       upload_timestamp AS created_at
+                       upload_timestamp AS uploaded_at
                 FROM shared_files
                 WHERE section_id = %s AND user_id IS NULL
+                ORDER BY upload_timestamp DESC
             """
             cursor.execute(query, (section_id,))
             return cursor.fetchall()

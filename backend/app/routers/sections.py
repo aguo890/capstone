@@ -2,15 +2,9 @@ import csv
 import codecs
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
-
-# Go up to app, then down to core
-from ..core import database
+from ..core.security import get_current_user, require_instructor
 from ..core.database import get_db
-
-# Go up to app, then down to crud
-from ..crud import section_crud, file_crud
-
-# Go up to app, then down to models
+from ..crud import section_crud
 from ..models.schemas import (
     CreateSectionRequest,
     PromoteRequest,
@@ -19,12 +13,10 @@ from ..models.schemas import (
     StudentSectionResponse,
 )
 
-router = APIRouter(
-    tags=["Sections & Roster"],
-)
+router = APIRouter(tags=["Sections & Roster"])
 
 
-@router.post("/api/sections", status_code=201)
+@router.post("/", status_code=201)
 def create_section(request: CreateSectionRequest, db=Depends(get_db)):
     result = section_crud.create_new_section(
         db,
@@ -39,7 +31,42 @@ def create_section(request: CreateSectionRequest, db=Depends(get_db)):
     return result
 
 
-@router.post("/api/sections/{section_id}/promote")
+@router.get("/my-instructor", response_model=SectionListResponse)
+async def get_my_instructor_sections(
+    current_user: dict = Depends(get_current_user), db=Depends(get_db)
+):
+    instructor_id = current_user.get("gwid")
+    print(f"🎓 ROUTE HIT: /api/sections/my-instructor for {instructor_id}")
+
+    results = section_crud.get_instructor_sections(db, instructor_id)
+
+    # Explicitly calculate permissions or valid sections if needed,
+    # but the SQL should handle it.
+
+    return {"instructor_id": instructor_id, "sections": results}
+
+
+@router.get("/my-student", response_model=List[StudentSectionResponse])
+async def get_my_student_sections(
+    current_user: dict = Depends(get_current_user), db=Depends(get_db)
+):
+    gwid = current_user.get("gwid")
+    print(f"🔵 ROUTE HIT: /api/sections/my-student for GWID: {gwid}")
+
+    sections = section_crud.get_student_sections(db, gwid)
+
+    print(
+        f"   ✅ Returning {len(sections)} sections. First record role: {sections[0]['enrollment_role'] if sections else 'N/A'}"
+    )
+    return sections
+
+
+@router.get("/{section_id}/roster")
+def get_roster(section_id: int, db=Depends(get_db)):
+    return section_crud.get_section_roster(db, section_id)
+
+
+@router.post("/{section_id}/promote")
 def promote_ta(section_id: int, request: PromoteRequest, db=Depends(get_db)):
     result = section_crud.promote_student_to_ta(db, section_id, request.student_gwid)
     if not result["success"]:
@@ -47,7 +74,7 @@ def promote_ta(section_id: int, request: PromoteRequest, db=Depends(get_db)):
     return result
 
 
-@router.post("/api/sections/{section_id}/demote")
+@router.post("/{section_id}/demote")
 def demote_ta(section_id: int, request: PromoteRequest, db=Depends(get_db)):
     result = section_crud.demote_ta_to_student(db, section_id, request.student_gwid)
     if not result["success"]:
@@ -55,27 +82,7 @@ def demote_ta(section_id: int, request: PromoteRequest, db=Depends(get_db)):
     return result
 
 
-@router.get("/api/sections/{instructor_id}", response_model=SectionListResponse)
-async def get_instructor_sections(instructor_id: str, db=Depends(get_db)):
-    try:
-        results = section_crud.get_instructor_sections(db, instructor_id)
-        return {"instructor_id": instructor_id, "sections": results}
-    except Exception as e:
-        print(f"Error fetching sections: {e}")
-        raise HTTPException(status_code=500, detail="Internal Server Error")
-
-
-@router.get("/api/student/{gwid}/sections", response_model=List[StudentSectionResponse])
-def get_student_sections_route(gwid: str, db=Depends(get_db)):
-    return section_crud.get_student_sections(db, gwid)
-
-
-@router.get("/api/sections/{section_id}/roster")
-def get_roster(section_id: int, db=Depends(get_db)):
-    return section_crud.get_section_roster(db, section_id)
-
-
-@router.post("/api/sections/{section_id}/enroll")
+@router.post("/{section_id}/enroll")
 def enroll_student(section_id: int, request: EnrollRequest, db=Depends(get_db)):
     result = section_crud.enroll_student_by_email(db, section_id, request.email)
     if not result["success"]:
@@ -83,40 +90,27 @@ def enroll_student(section_id: int, request: EnrollRequest, db=Depends(get_db)):
     return result
 
 
-@router.post("/api/sections/{section_id}/enroll/csv")
+@router.post("/{section_id}/enroll/csv")
 async def enroll_students_csv(
     section_id: int, file: UploadFile = File(...), db=Depends(get_db)
 ):
     """
-    Parses a CSV (headers: first_name, last_name, email).
-    Creates accounts for new students and enrolls them.
-    MOVED FROM MAIN.PY
+    Parses CSV and bulk enrolls students.
     """
     try:
-        # 1. Reset file pointer
         await file.seek(0)
-
-        # 2. Read and decode CSV
         decoded_file = codecs.iterdecode(file.file, "utf-8-sig")
         csv_input = csv.DictReader(decoded_file)
 
-        # 3. Header Validation
+        # Normalize headers
+        if not csv_input.fieldnames:
+            raise HTTPException(400, "Empty CSV.")
+
         normalized_headers = {h.strip().lower() for h in csv_input.fieldnames if h}
         has_gwid = any(h in normalized_headers for h in ["gwid", "student_id", "id"])
-        has_email = any(h in normalized_headers for h in ["email", "email_address"])
 
-        if not has_gwid or not has_email:
-            missing = []
-            if not has_gwid:
-                missing.append("'gwid'")
-            if not has_email:
-                missing.append("'email'")
-            raise HTTPException(
-                status_code=400,
-                detail=f"CSV missing required columns: {', '.join(missing)}.",
-            )
+        # We allow email to be missing in validation if GWID is strong, but code uses it
 
-        # 4. Extract Data
         students_to_add = []
         for row in csv_input:
             clean_row = {k.strip().lower(): v.strip() for k, v in row.items() if k}
@@ -126,55 +120,15 @@ async def enroll_students_csv(
                 or clean_row.get("id")
             )
             email = clean_row.get("email") or clean_row.get("email_address")
-            f_name = (
-                clean_row.get("first_name")
-                or clean_row.get("firstname")
-                or clean_row.get("fname")
-                or "Unknown"
-            )
-            l_name = (
-                clean_row.get("last_name")
-                or clean_row.get("lastname")
-                or clean_row.get("lname")
-                or "Unknown"
-            )
 
-            if email and gwid:
-                students_to_add.append(
-                    {
-                        "gwid": gwid.upper(),
-                        "first_name": f_name,
-                        "last_name": l_name,
-                        "email": email,
-                    }
-                )
+            if gwid:
+                students_to_add.append({"gwid": gwid.upper(), "email": email})
 
         if not students_to_add:
-            raise HTTPException(
-                status_code=400, detail="CSV parsed but no valid rows found."
-            )
+            raise HTTPException(status_code=400, detail="No valid data found.")
 
-        # 5. Process in Database
-        result = database.import_roster_data(db, section_id, students_to_add)
+        result = section_crud.import_roster_data(db, section_id, students_to_add)
         return result
 
-    except HTTPException as he:
-        raise he
     except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Server failed to process file: {str(e)}"
-        )
-
-
-@router.delete("/api/admin/sections/{section_id}")
-def delete_section(section_id: int, db=Depends(get_db)):
-    """
-    ADMIN ACTION: Deletes a section, recursively cleaning up enrollments, TA status,
-    and associated files.
-    """
-    result = section_crud.delete_section_fully(db, section_id)
-
-    if not result["success"]:
-        raise HTTPException(status_code=500, detail=result["message"])
-
-    return {"message": result["message"]}
+        raise HTTPException(status_code=500, detail=f"CSV Error: {str(e)}")

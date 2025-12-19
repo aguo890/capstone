@@ -1,3 +1,5 @@
+// frontend\app\src\pages\student\StudentSubmissionPage.tsx
+
 import React, { useState, useEffect, useRef, ChangeEvent, useCallback } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import { useAuth } from '../../context/AuthContext';
@@ -22,9 +24,8 @@ interface SharedFile {
     stored_filename: string;
     file_type: string;
     file_size: number;
-    upload_timestamp: string;
-    student_email: string;
-    section_id?: number; // <-- NEW: Allow filtering by section
+    uploaded_at: string; // Sync with backend
+    section_id?: number;
 }
 
 const API_BASE_URL = 'http://localhost:8000';
@@ -76,22 +77,15 @@ export const StudentSubmissionPage = () => {
         setPreviewedFiles(new Set());
 
         try {
-            // FIX: Pass section_id to the backend as a query param.
-            // Without this, the backend returns [] to prevent crashes.
-            const response = await axios.get(`${API_BASE_URL}/api/files/student`, {
-                params: { section_id: currentSid }
+            // Pointing to the new, secure server-side filtered endpoint
+            const response = await axios.get(`${API_BASE_URL}/api/files/my-submissions`, {
+                params: { section_id: currentSid },
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                }
             });
 
-            const allFiles = response.data as SharedFile[];
-
-            // FILTER: The backend returns ALL submissions for the section (for instructors).
-            // We must filter client-side to only show the CURRENT student's files.
-            const filteredFiles = allFiles.filter((f: any) => {
-                // The backend joins on the user table returning 'email'
-                return f.email === user.email || f.student_email === user.email;
-            });
-
-            setMyFiles(filteredFiles);
+            setMyFiles(response.data as SharedFile[]);
         } catch (err) {
             console.error("Error fetching files:", err);
             setMyFiles([]);
@@ -161,8 +155,12 @@ export const StudentSubmissionPage = () => {
         });
 
         try {
-            await axios.post(`${API_BASE_URL}/api/upload/student`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
+            // FIX: Added '/files' to match main.py router prefix
+            await axios.post(`${API_BASE_URL}/api/files/upload/student`, formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
                 cancelToken: cancelTokenSourceRef.current.token,
                 onUploadProgress: (progressEvent) => {
                     const percent = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
@@ -203,10 +201,12 @@ export const StudentSubmissionPage = () => {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + ['B', 'KB', 'MB', 'GB'][i];
     };
 
-    const handleDownload = async (storedName: string, originalName: string) => {
+    const handleDownload = async (fileId: number, originalName: string) => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/download/${storedName}`, {
+            // FIX: Added '/files' to match backend router prefix
+            const response = await axios.get(`${API_BASE_URL}/api/files/download/${fileId}`, {
                 responseType: 'blob',
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
@@ -314,14 +314,14 @@ export const StudentSubmissionPage = () => {
                                 <tr key={file.id}>
                                     <td className="filename-cell" title={file.original_filename}>
                                         <span
-                                            onClick={() => handleDownload(file.stored_filename, file.original_filename)}
+                                            onClick={() => handleDownload(file.id, file.original_filename)}
                                             style={{ cursor: 'pointer', color: '#007bff', textDecoration: 'underline' }}
                                         >
                                             {file.original_filename}
                                         </span>
                                     </td>
                                     <td className="col-center">{formatBytes(file.file_size)}</td>
-                                    <td className="col-center">{new Date(file.upload_timestamp).toLocaleString()}</td>
+                                    <td className="col-center">{file.uploaded_at ? new Date(file.uploaded_at).toLocaleString() : 'N/A'}</td>
                                 </tr>
                             ))}
                         </tbody>

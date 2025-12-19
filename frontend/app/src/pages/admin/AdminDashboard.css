@@ -544,3 +544,33 @@
 .sections-table-container .data-table td:first-child {
     width: 80px;
 }
+
+.border-red-thick {
+    border: 2px solid #ff4d4d !important;
+    background-color: #fff5f5;
+}
+
+.text-red {
+    color: #d32f2f;
+}
+
+.action-btn-nuclear {
+    background-color: #d32f2f;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 4px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.action-btn-nuclear:hover:not(:disabled) {
+    background-color: #b71c1c;
+    box-shadow: 0 0 10px rgba(183, 28, 28, 0.4);
+}
+
+.action-btn-nuclear:disabled {
+    background-color: #ef9a9a;
+    cursor: not-allowed;
+}
