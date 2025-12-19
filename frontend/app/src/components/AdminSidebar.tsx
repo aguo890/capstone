@@ -38,7 +38,7 @@ export const AdminSidebar = () => {
             <ul className="nav-links">
                 {/* ADMIN EXCLUSIVE LINK */}
                 <li>
-                    <NavLink to="/admin-dashboard" className={getNavLinkClass} title="Admin Dashboard">
+                    <NavLink to="/admin/dashboard" className={getNavLinkClass} title="Admin Dashboard">
                         <i className="fa-solid fa-gauge-high"></i>
                         {!isCollapsed && <span>System Admin</span>}
                     </NavLink>

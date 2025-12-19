@@ -1,3 +1,4 @@
+/* AdminDashboard.css */
 :root {
     --admin-bg: #f8fafc;
     --card-bg: #ffffff;
@@ -383,6 +384,7 @@
 }
 
 .toast-notification.success {
+    color: black;
     border-left-color: var(--accent-green);
 }
 

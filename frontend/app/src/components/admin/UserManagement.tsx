@@ -1,8 +1,8 @@
-// frontend/app/src/components/admin/UserManagement.tsx
-
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
 import { User, UserRole } from '../../types'; // Import our centralized User type
 import UserFormModal from './UserFormModal'; // Import the new modal component
+import { DataTable } from '../common/DataTable'; // Import the new reusable component
 import './UserManagement.css';
 
 // Define the props this component will receive from its parent (AdminDashboard)
@@ -32,6 +32,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     // State for modal visibility and the user being edited/created
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingUser, setEditingUser] = useState<User | null>(null);
+    const [globalFilter, setGlobalFilter] = useState(''); // State for the search filter
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
 
@@ -140,6 +141,64 @@ export const UserManagement: React.FC<UserManagementProps> = ({
         setEditingUser(null); // Reset editing state
     };
 
+    // Define columns for the DataTable using TanStack Table's ColumnDef format.
+    // useMemo prevents this array from being recreated on every render.
+    const columns = useMemo<ColumnDef<User>[]>(() => [
+        {
+            header: 'GWID',
+            accessorKey: 'gwid',
+            cell: ({ row }) => <code>{row.original.gwid}</code>
+        },
+        {
+            header: 'Full Name',
+            // Use accessorFn for computed or combined values for sorting
+            accessorFn: row => `${row.first_name} ${row.last_name}`,
+            cell: ({ row }) => (
+                <>
+                    {row.original.first_name} {row.original.last_name}
+                    {/* Live Status Indicator - Preserved Functionality */}
+                    {activeGwids.has(row.original.gwid) && (
+                        <span
+                            title="Online Now"
+                            style={{ color: '#2ecc71', marginLeft: '8px', fontSize: '0.8em', verticalAlign: 'middle' }}
+                        >
+                            ●
+                        </span>
+                    )}
+                </>
+            )
+        },
+        {
+            header: 'Email',
+            accessorKey: 'email',
+        },
+        {
+            header: 'Role',
+            accessorKey: 'user_type',
+            cell: ({ row }) => (
+                <span className={`role-pill role-${row.original.user_type}`}>
+                    {row.original.user_type}
+                </span>
+            )
+        },
+        {
+            id: 'actions',
+            header: 'Actions',
+            // Define a custom cell for action buttons
+            cell: ({ row }) => (
+                <div className="actions-cell">
+                    <button className="action-btn edit" onClick={() => handleOpenEditModal(row.original)}>Edit</button>
+                    <button
+                        className="action-btn delete"
+                        onClick={() => onDeleteUser(row.original.gwid)}
+                    >
+                        Delete
+                    </button>
+                </div>
+            )
+        }
+    ], [activeGwids]); // Dependencies for memoization removed as handlers are stable
+
     if (isLoading) {
         return <div className="loading-spinner">Loading User Data...</div>;
     }
@@ -151,8 +210,20 @@ export const UserManagement: React.FC<UserManagementProps> = ({
     return (
         <div className="user-management-container">
             <div className="um-header">
-                <h2 className="admin-section-title">Manage System Users</h2>
-                <div style={{ display: 'flex', gap: '10px' }}>
+                <div className="search-container">
+                    {/* SVG Icon for search */}
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" className="search-icon" viewBox="0 0 16 16">
+                        <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001c.03.04.062.078.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1.007 1.007 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0z" />
+                    </svg>
+                    <input
+                        type="text"
+                        value={globalFilter ?? ''}
+                        onChange={e => setGlobalFilter(e.target.value)}
+                        placeholder={`Search ${users.length} users...`}
+                        className="global-filter-input"
+                    />
+                </div>
+                <div className="um-actions">
                     {/* Hidden File Input for CSV Upload */}
                     <input
                         type="file"
@@ -163,71 +234,24 @@ export const UserManagement: React.FC<UserManagementProps> = ({
                     />
                     <button
                         className="action-btn"
-                        style={{ backgroundColor: '#27ae60' }} // Green for Excel-like feel
+                        style={{ backgroundColor: '#27ae60' }}
                         onClick={() => fileInputRef.current?.click()}
                         disabled={isUploading}
                     >
-                        {isUploading ? 'Uploading...' : '📂 Bulk Upload (CSV)'}
+                        {isUploading ? 'Uploading...' : '📂 Bulk Upload'}
                     </button>
 
                     <button className="action-btn" onClick={handleExportCSV}>
                         ⬇ Export CSV
                     </button>
 
-                    <button className="action-btn" onClick={handleOpenCreateModal}>Add New User</button>
+                    <button className="action-btn primary" onClick={handleOpenCreateModal}>Add New User</button>
                 </div>
             </div>
-            <p>From here, you can add, edit, and remove user accounts. (CSV Format: GWID, First, Last, Email, Role)</p>
 
-            <div className="table-wrapper">
-                <table className="user-table">
-                    <thead>
-                        <tr>
-                            <th>GWID</th>
-                            <th>Full Name</th>
-                            <th>Email</th>
-                            <th>Role</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {users.map((user) => (
-                            <tr key={user.gwid}>
-                                <td><code>{user.gwid}</code></td>
-                                <td>
-                                    {user.first_name} {user.last_name}
-                                    {/* Live Status Indicator */}
-                                    {activeGwids.has(user.gwid) && (
-                                        <span
-                                            title="Online Now"
-                                            style={{ color: '#2ecc71', marginLeft: '8px', fontSize: '0.8em', verticalAlign: 'middle' }}
-                                        >
-                                            ●
-                                        </span>
-                                    )}
-                                </td>
-                                <td>{user.email}</td>
-                                <td>
-                                    <span className={`role-pill role-${user.user_type}`}>
-                                        {user.user_type}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div className="actions-cell">
-                                        <button className="action-btn edit" onClick={() => handleOpenEditModal(user)}>Edit</button>
-                                        <button
-                                            className="action-btn delete"
-                                            onClick={() => onDeleteUser(user.gwid)}
-                                        >
-                                            Delete
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+
+            {/* The DataTable component now receives the globalFilter prop */}
+            <DataTable columns={columns} data={users} globalFilter={globalFilter} />
 
             {/* Render the modal and pass down the state and handlers */}
             <UserFormModal
