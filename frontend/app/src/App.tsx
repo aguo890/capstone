@@ -21,22 +21,30 @@ import { FileSharingPage } from './pages/FileSharingPage';
 import { StudentActivityPage } from './pages/StudentActivityPage';
 import { SubmittedFilesPage } from './pages/SubmittedFilesPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
-
+import { SectionListPage, SectionDetailPage } from './components/admin/sections';
+// frontend\app\src\components\admin\sections
 function App() {
   return (
     <Routes>
       {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
 
-      {/* PROTECTED ROUTES: Admin ONLY */}
+      {/* ARCHITECTURAL FIX: Redirect common mistake URL to the correct one */}
+      <Route path="/admin-dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+
       <Route
+        path="/admin" // Use a parent path for grouping
         element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AdminLayout />
           </ProtectedRoute>
         }
       >
-        <Route path="/admin-dashboard" element={<AdminDashboard />} />
+        {/* The AdminLayout will render these children via an <Outlet /> */}
+        <Route path="dashboard" element={<AdminDashboard />} />
+        {/* The SectionListPage is now a component within AdminDashboard, so this direct route is removed. */}
+        {/* <Route path="sections" element={<SectionListPage />} /> */}
+        <Route path="sections/:sectionId" element={<SectionDetailPage />} />
       </Route>
 
       {/* PROTECTED ROUTES: Instructor & Admin Dashboard */}

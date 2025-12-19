@@ -1,118 +1,26 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import api from '../../api/axiosConfig';
 import { SystemHealthStats, User, UserUpdatePayload, Section } from '../../types';
+import { ColumnDef } from '@tanstack/react-table';
 import { UserManagement } from '../../components/admin/UserManagement';
+import { useNavigate } from 'react-router-dom'; // <-- Add useNavigate
+import { DataTable } from '../../components/common/DataTable';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { AdminCharts } from '../../components/admin/AdminCharts';
+import DataExplorer from '../../components/admin/DataExplorer'; // <-- NEW: Import the component
+import { SectionListPage } from '../../components/admin/sections'; // <-- NEW: Import Section Management component
 import './AdminDashboard.css';
 
 // --- NEW COMPONENT FOR SECTION CREATION MODAL ---
-interface CreateSectionModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    onCreate: (sectionData: {
-        crn: string;
-        subject: string;
-        section_number: string;
-        course_name: string;
-        instructor_id: string;
-    }) => Promise<boolean>; // Returns true on success to signal closure
-}
-
-const CreateSectionModal: React.FC<CreateSectionModalProps> = ({ isOpen, onClose, onCreate }) => {
-    const [formData, setFormData] = useState({
-        crn: '',
-        subject: '',
-        section_number: '',
-        course_name: '',
-        instructor_id: '',
-    });
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [formError, setFormError] = useState<string | null>(null);
-
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setFormError(null);
-        setIsSubmitting(true);
-        try {
-            const success = await onCreate(formData);
-            if (success) {
-                // Clear form for next use
-                setFormData({ crn: '', subject: '', section_number: '', course_name: '', instructor_id: '' });
-                onClose();
-            }
-        } catch (err: any) {
-            setFormError(err.message || "An unexpected error occurred.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    // Reset form when modal is opened
-    useEffect(() => {
-        if (isOpen) {
-            setFormError(null);
-            setFormData({ crn: '', subject: '', section_number: '', course_name: '', instructor_id: '' });
-        }
-    }, [isOpen]);
 
 
-    if (!isOpen) {
-        return null;
-    }
-
-    return (
-        <div className="modal-overlay">
-            <div className="modal-container">
-                <div className="modal-header">
-                    <h2>Create New Section</h2>
-                    <button onClick={onClose} className="modal-close-btn">&times;</button>
-                </div>
-                <form onSubmit={handleSubmit} className="modal-form">
-                    <div className="form-group">
-                        <label htmlFor="crn">CRN</label>
-                        <input type="text" id="crn" name="crn" value={formData.crn} onChange={handleChange} required />
-                    </div>
-                    <div className="form-group">
-                        <label htmlFor="subject">Subject (e.g., CSCI)</label>
-                        <input type="text" id="subject" name="subject" value={formData.subject} onChange={handleChange} required />
-                    </div>
-                    <div className="form-group">
-                        <label htmlFor="section_number">Section Number</label>
-                        <input type="text" id="section_number" name="section_number" value={formData.section_number} onChange={handleChange} required />
-                    </div>
-                    <div className="form-group">
-                        <label htmlFor="course_name">Course Name</label>
-                        <input type="text" id="course_name" name="course_name" value={formData.course_name} onChange={handleChange} required />
-                    </div>
-                    <div className="form-group">
-                        <label htmlFor="instructor_id">Instructor GWID</label>
-                        <input type="text" id="instructor_id" name="instructor_id" value={formData.instructor_id} onChange={handleChange} required placeholder="G12345678" />
-                    </div>
-                    {formError && <div className="form-error-message">{formError}</div>}
-                    <div className="modal-actions">
-                        <button type="button" className="btn-secondary" onClick={onClose} disabled={isSubmitting}>Cancel</button>
-                        <button type="submit" className="btn-primary" disabled={isSubmitting}>
-                            {isSubmitting ? 'Creating...' : 'Create Section'}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    );
-};
-// --- END OF NEW COMPONENT ---
 
 // Configuration: Adjust this to change the visual progress bar scale
 const STORAGE_QUOTA_GB = 50;   // 50 GB quota
 const STORAGE_QUOTA_BYTES = STORAGE_QUOTA_GB * 1024 * 1024 * 1024;
 
 export const AdminDashboard: React.FC = () => {
+    const navigate = useNavigate(); // Add this hook at the top of the component
     // Analytics State
     const [stats, setStats] = useState<SystemHealthStats | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -125,11 +33,8 @@ export const AdminDashboard: React.FC = () => {
     const [isPurging, setIsPurging] = useState<boolean>(false);
     const [isResetting, setIsResetting] = useState<boolean>(false);
 
-    // Data Explorer State
+    // View Management State
     const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'sections' | 'audit'>('stats');
-    const [selectedTable, setSelectedTable] = useState<string>('users');
-    const [tableData, setTableData] = useState<Record<string, any>[]>([]);
-    const [tableLoading, setTableLoading] = useState<boolean>(false);
 
     // User Management State
     const [users, setUsers] = useState<User[]>([]);
@@ -137,11 +42,8 @@ export const AdminDashboard: React.FC = () => {
     const [usersError, setUsersError] = useState<string | null>(null);
     const [activeGwids, setActiveGwids] = useState<Set<string>>(new Set());
 
-    // Section Management State
-    const [sections, setSections] = useState<Section[]>([]);
-    const [sectionsLoading, setSectionsLoading] = useState<boolean>(false);
-    const [sectionsError, setSectionsError] = useState<string | null>(null);
-    const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+    // Section Management has been moved to its own route and component.
+    // The state and handlers have been removed from this monolithic component.
 
     // Auto-Dismiss Toast Notification after 4 seconds
     useEffect(() => {
@@ -328,58 +230,6 @@ export const AdminDashboard: React.FC = () => {
         }
     };
 
-    // Section Management API Handlers
-    const fetchSections = useCallback(async () => {
-        setSectionsLoading(true);
-        setSectionsError(null);
-        try {
-            // Added /api/ prefix for routing alignment
-            const response = await api.get('/api/admin/data/sections');
-            setSections(response.data);
-        } catch (err) {
-            console.error("Fetch Sections Error:", err);
-            setSectionsError("Failed to load sections data. Please try again.");
-        } finally {
-            setSectionsLoading(false);
-        }
-    }, []);
-
-    // Section Create Handler
-    const handleCreateSection = async (sectionData: Omit<Section, 'section_id' | 'instructor_first' | 'instructor_last' | 'student_count' | 'enrollment_role'>) => {
-        try {
-            await api.post('/api/sections', sectionData);
-            await fetchSections(); // Refresh the list
-            setActionStatus({ message: `Section ${sectionData.crn} created successfully.`, type: 'success' });
-            return true; // Indicate success to the modal
-        } catch (err: any) {
-            const errorMessage = err.response?.data?.detail || 'An unexpected error occurred.';
-            console.error("Create Section Error:", err);
-            // Throw error so modal can display it to the user
-            throw new Error(errorMessage);
-        }
-    };
-
-    // Section Delete Handler
-    const handleDeleteSection = async (sectionId: number, courseName: string, sectionNumber: string) => {
-        if (!window.confirm(`⚠️ DESTRUCTIVE ACTION ⚠️\n\nAre you sure you want to delete "${courseName} - ${sectionNumber}"?\n\nThis will permanently:\n• Delete the section record\n• Remove all student enrollments\n• Delete ALL associated files (instructor and student)\n• This action cannot be undone!`)) {
-            return;
-        }
-
-        try {
-            // Added /api/ prefix for routing alignment
-            await api.delete(`/api/admin/sections/${sectionId}`);
-            setSections(prev => prev.filter(section => section.section_id !== sectionId));
-            await fetchStats();
-            setActionStatus({
-                message: `Section "${courseName} - ${sectionNumber}" deleted successfully. All associated files and records have been removed.`,
-                type: 'success'
-            });
-        } catch (err: any) {
-            const errorMessage = err.response?.data?.detail || "An unexpected error occurred while deleting the section.";
-            console.error("Delete Section Error:", err);
-            setActionStatus({ message: `Delete failed: ${errorMessage}`, type: 'error' });
-        }
-    };
 
     // Auto-refresh Analytics when switching to the stats tab
     useEffect(() => {
@@ -390,28 +240,21 @@ export const AdminDashboard: React.FC = () => {
 
     // Effect: Fetch data for the active view
     useEffect(() => {
-        if (viewMode === 'data') {
-            const fetchTable = async () => {
-                setTableLoading(true);
-                try {
-                    const response = await api.get(`/api/admin/data/${selectedTable}`);
-                    setTableData(response.data);
-                } catch (err) {
-                    console.error("Table Fetch Error:", err);
-                } finally {
-                    setTableLoading(false);
-                }
-            };
-            fetchTable();
-        } else if (viewMode === 'users') {
+        if (viewMode === 'users') {
             fetchUsers();
-        } else if (viewMode === 'sections') {
-            fetchSections();
         }
-    }, [viewMode, selectedTable, fetchUsers, fetchSections]);
+        // The fetch for 'sections' is now handled by its own component, SectionListPage.
+    }, [viewMode, fetchUsers]);
 
     if (loading) return <div className="admin-dashboard">Loading Admin Analytics...</div>;
     if (error) return <div className="admin-dashboard text-orange">{error}</div>;
+
+    // ARCHITECTURAL IMPROVEMENT: Add a guard against a null stats object.
+    // This prevents the child components (like AdminCharts) from crashing if the API
+    // returns a successful-but-empty response, which would cause a white screen.
+    if (!stats) {
+        return <div className="admin-dashboard">No analytics data available. Please try refreshing.</div>;
+    }
 
     return (
         <div className="admin-dashboard">
@@ -493,6 +336,7 @@ export const AdminDashboard: React.FC = () => {
                     <div className="admin-section-container">
                         <h2 className="admin-section-title">User Directory Overview</h2>
                         <div className="role-pills">
+                            <div className="role-pill">Students <b>{stats?.count_students}</b></div>
                             <div className="role-pill">Instructors <b>{stats?.count_instructors}</b></div>
                             <div className="role-pill">Teaching Assistants <b>{stats?.count_tas}</b></div>
                             <div className="role-pill">System Admins <b>{stats?.count_admins}</b></div>
@@ -550,129 +394,15 @@ export const AdminDashboard: React.FC = () => {
                         activeGwids={activeGwids}
                     />
                 </div>
+
             ) : viewMode === 'sections' ? (
                 /* SECTION MANAGEMENT VIEW */
-                <div className="section-management-wrapper">
-                    <div className="admin-section-container">
-                        <div className="section-header">
-                            <div>
-                                <h2 className="admin-section-title">Section Management</h2>
-                                <p className="section-description">
-                                    Manage academic sections. Deleting a section will permanently remove all associated data, including enrollments and files.
-                                </p>
-                            </div>
-                            <button className="create-btn-primary" onClick={() => setCreateModalOpen(true)}>
-                                + Create Section
-                            </button>
-                        </div>
-
-                        {sectionsLoading ? (
-                            <div className="loading-spinner">Loading sections...</div>
-                        ) : sectionsError ? (
-                            <div className="error-message">{sectionsError}</div>
-                        ) : sections.length === 0 ? (
-                            <div className="empty-state">No sections found. Click 'Create Section' to begin.</div>
-                        ) : (
-                            <div className="sections-table-container">
-                                <table className="data-table">
-                                    <thead>
-                                        <tr>
-                                            <th>CRN</th>
-                                            <th>Subject</th>
-                                            <th>Section</th>
-                                            <th>Course Name</th>
-                                            <th>Instructor</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {sections.map((section) => (
-                                            <tr key={section.section_id}>
-                                                <td>{section.crn}</td>
-                                                <td>{section.subject}</td>
-                                                <td>{section.section_number}</td>
-                                                <td>{section.course_name}</td>
-                                                <td>{section.instructor_first} {section.instructor_last}</td>
-                                                <td>
-                                                    <button
-                                                        className="delete-btn-danger"
-                                                        onClick={() => handleDeleteSection(
-                                                            section.section_id,
-                                                            section.course_name,
-                                                            section.section_number
-                                                        )}
-                                                        title="Delete Section"
-                                                    >
-                                                        Delete
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                    {/* MODAL FOR CREATING A NEW SECTION */}
-                    <CreateSectionModal
-                        isOpen={isCreateModalOpen}
-                        onClose={() => setCreateModalOpen(false)}
-                        onCreate={handleCreateSection}
-                    />
-                </div>
+                <SectionListPage setActionStatus={setActionStatus} />
             ) : viewMode === 'audit' ? (
                 <AuditLogViewer />
             ) : (
-                /* DATA EXPLORER VIEW */
-                <div className="data-explorer-container">
-                    <div className="explorer-controls">
-                        <label>Select Table: </label>
-                        <select
-                            value={selectedTable}
-                            onChange={(e) => setSelectedTable(e.target.value)}
-                            className="table-select"
-                        >
-                            <option value="users">Users (Global Registry)</option>
-                            <option value="sections">Sections (Classes)</option>
-                            <option value="enrollments">Enrollments (Rosters)</option>
-                            <option value="active_connections">Active Connections (Live)</option>
-                            <option value="devices">Devices (Physical)</option>
-                            <option value="shared_files">Shared Files (Instructor)</option>
-                            <option value="layout_tables">Lab Layouts</option>
-                            <option value="audit_logs">Audit Logs (Raw)</option>
-                        </select>
-                    </div>
-
-                    {tableLoading ? (
-                        <div className="loading-spinner">Loading Table Data...</div>
-                    ) : (
-                        <div className="table-wrapper">
-                            <table className="data-table">
-                                <thead>
-                                    <tr>
-                                        {tableData.length > 0 && Object.keys(tableData[0]).map((key) => (
-                                            <th key={key}>{key}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {tableData.map((row, idx) => (
-                                        <tr key={idx}>
-                                            {Object.values(row).map((val: any, i) => (
-                                                <td key={i}>
-                                                    {typeof val === 'object' ? JSON.stringify(val) : String(val)}
-                                                </td>
-                                            ))}
-                                        </tr>
-                                    ))}
-                                    {tableData.length === 0 && (
-                                        <tr><td colSpan={5}>No records found or Backend API missing.</td></tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
+                /* DATA EXPLORER VIEW (Now using the dedicated component) */
+                <DataExplorer />
             )}
         </div>
     );
