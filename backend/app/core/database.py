@@ -1,3 +1,4 @@
+# backend\app\core\database.py
 import mysql.connector
 from mysql.connector import Error
 import os
@@ -6,6 +7,7 @@ from fastapi import HTTPException
 from typing import List, Optional
 import random
 import datetime
+from .config import IS_DEV, ALLOW_PROD_WIPE
 
 load_dotenv()
 
@@ -44,11 +46,19 @@ def get_db():
             conn.close()
 
 
-# --- SCHEMA MANAGEMENT (DDL) ---
 def _recreate_tables(cursor):
     """
     PRIVATE: Drops and recreates the database schema.
+    Strictly gated by Law 3 and Safety Overrides.
     """
+    if not IS_DEV and not ALLOW_PROD_WIPE:
+        error_msg = "🛑 SECURITY BLOCK: Database wipe attempted in PRODUCTION. Operation aborted for safety."
+        print(error_msg)
+        raise PermissionError(error_msg)
+
+    print(
+        f"⚠️  Executing Schema Reset (DROP/CREATE) - Mode: {'DEV' if IS_DEV else 'PROD-FORCE'}"
+    )
     print("Executing Schema Reset (DROP/CREATE)...")
     cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
     tables = [

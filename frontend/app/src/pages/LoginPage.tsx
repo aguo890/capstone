@@ -26,7 +26,7 @@ export const LoginPage = () => {
         setIsLoading(true);
 
         try {
-            const response = await fetch('http://localhost:8000/api/login', {
+            const response = await fetch('http://localhost:8000/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, password }),
@@ -64,7 +64,8 @@ export const LoginPage = () => {
         setIsLoading(true);
 
         try {
-            const resp = await fetch('http://localhost:8000/api/verify-otp', {
+            // Updated to modular path: /api/auth/verify-otp
+            const resp = await fetch('http://localhost:8000/api/auth/verify-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, otp: otpCode })

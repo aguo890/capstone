@@ -21,6 +21,7 @@ export const AdminDashboard: React.FC = () => {
     const [actionStatus, setActionStatus] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
     const [isFlushing, setIsFlushing] = useState<boolean>(false);
     const [isPurging, setIsPurging] = useState<boolean>(false);
+    const [isResetting, setIsResetting] = useState<boolean>(false);
 
     // Data Explorer State
     const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'sections' | 'audit'>('stats');
@@ -60,7 +61,7 @@ export const AdminDashboard: React.FC = () => {
 
     const fetchStats = async () => {
         try {
-            const response = await api.get('http://localhost:8000/api/admin/system-status');
+            const response = await api.get('/api/admin/system-status');
             setStats(response.data);
             setLastUpdated(new Date());
             setError(null);
@@ -80,7 +81,7 @@ export const AdminDashboard: React.FC = () => {
         setIsFlushing(true);
         setActionStatus(null);
         try {
-            const response = await api.post('http://localhost:8000/api/admin/actions/flush_room');
+            const response = await api.post('/api/admin/actions/flush_room');
             setActionStatus({ message: response.data.message, type: 'success' });
             await fetchStats();
         } catch (err: any) {
@@ -116,16 +117,51 @@ export const AdminDashboard: React.FC = () => {
             setIsPurging(false);
         }
     };
+    const handleSystemReset = async () => {
+        // Triple Confirmation Flow
+        if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
+            return;
+        }
+        if (!window.confirm("FINAL WARNING: This action is irreversible. Are you 100% certain?")) {
+            return;
+        }
 
+        const verification = window.prompt("To proceed, please type 'RESET' in the box below:");
+        if (verification !== 'RESET') {
+            alert("Reset cancelled. Verification text did not match.");
+            return;
+        }
+
+        setIsResetting(true);
+        setActionStatus(null);
+        try {
+            const response = await api.post('http://localhost:8000/api/admin/system-reset');
+            setActionStatus({
+                message: response.data.message || "System successfully reset to production state.",
+                type: 'success'
+            });
+            // Refresh stats to show zeros
+            await fetchStats();
+            // Switch to stats view to see the impact
+            setViewMode('stats');
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || "An error occurred during system reset.";
+            setActionStatus({ message: errorMessage, type: 'error' });
+            console.error("System Reset Error:", err);
+        } finally {
+            setIsResetting(false);
+        }
+    };
     // --- User Management API Handlers ---
     const fetchUsers = useCallback(async (silent = false) => {
         if (!silent) setUsersLoading(true);
         setUsersError(null);
         try {
             const [usersResponse, activeResponse] = await Promise.all([
-                api.get<User[]>('http://localhost:8000/api/admin/users/'),
-                api.get<any[]>('http://localhost:8000/api/admin/data/active_connections')
+                api.get<User[]>('/api/admin/users/'),
+                api.get<any[]>('/api/admin/data/active_connections')
             ]);
+
 
             setUsers(usersResponse.data);
 
@@ -148,7 +184,7 @@ export const AdminDashboard: React.FC = () => {
 
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
-            await api.post('http://localhost:8000/api/admin/users/', userData);
+            await api.post('/api/admin/users/', userData);
             await fetchUsers(true);
             setActionStatus({ message: `User ${userData.gwid} created successfully.`, type: 'success' });
             return true;
@@ -194,7 +230,8 @@ export const AdminDashboard: React.FC = () => {
         setSectionsLoading(true);
         setSectionsError(null);
         try {
-            const response = await api.get('http://localhost:8000/api/admin/data/sections');
+            // Added /api/ prefix for routing alignment
+            const response = await api.get('/api/admin/data/sections');
             setSections(response.data);
         } catch (err) {
             console.error("Fetch Sections Error:", err);
@@ -211,7 +248,8 @@ export const AdminDashboard: React.FC = () => {
         }
 
         try {
-            await api.delete(`http://localhost:8000/api/admin/sections/${sectionId}`);
+            // Added /api/ prefix for routing alignment
+            await api.delete(`/api/admin/sections/${sectionId}`);
             setSections(prev => prev.filter(section => section.section_id !== sectionId));
             await fetchStats();
             setActionStatus({
@@ -238,7 +276,7 @@ export const AdminDashboard: React.FC = () => {
             const fetchTable = async () => {
                 setTableLoading(true);
                 try {
-                    const response = await api.get(`http://localhost:8000/api/admin/data/${selectedTable}`);
+                    const response = await api.get(`/api/admin/data/${selectedTable}`);
                     setTableData(response.data);
                 } catch (err) {
                     console.error("Table Fetch Error:", err);
@@ -358,11 +396,23 @@ export const AdminDashboard: React.FC = () => {
                         <div className="action-card">
                             <div className="action-info">
                                 <h3>Purge All User Files</h3>
-                                <p>Permanently deletes ALL instructor-shared files and ALL student submissions from the server. This is a hard reset for the file system, ideal for preparing for a new semester.</p>
+                                <p>Permanently deletes ALL instructor-shared files and ALL student submissions. This clears storage without removing user accounts or sections.</p>
                             </div>
                             <div className="action-controls">
-                                <button className="action-btn-danger" onClick={handlePurgeAllFiles} disabled={isFlushing || isPurging}>
+                                <button className="action-btn-danger" onClick={handlePurgeAllFiles} disabled={isFlushing || isPurging || isResetting}>
                                     {isPurging ? 'Purging...' : 'Purge All Files'}
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="action-card border-red-thick">
+                            <div className="action-info">
+                                <h3 className="text-red">Full System Reset</h3>
+                                <p>The "Nuclear Option". Wipes all sections, enrollments, files, and non-admin users. This restores the platform to a clean state for a new academic cycle. <b>This cannot be undone.</b></p>
+                            </div>
+                            <div className="action-controls">
+                                <button className="action-btn-nuclear" onClick={handleSystemReset} disabled={isFlushing || isPurging || isResetting}>
+                                    {isResetting ? 'Resetting System...' : 'Perform System Reset'}
                                 </button>
                             </div>
                         </div>

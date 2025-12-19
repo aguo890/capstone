@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios'; // Import Axios
 import { useAuth } from '../context/AuthContext'; // Access User Context
@@ -90,8 +91,27 @@ export const SubmittedFilesPage = () => {
         setIsLoading(true);
         setError(null);
 
-        fetch(`${API_BASE_URL}/api/files/student?section_id=${activeSectionId}`)
-            .then(res => res.json())
+        const token = localStorage.getItem('token');
+        if (!token) {
+            setError("Authentication error. Please log in again.");
+            setIsLoading(false);
+            return;
+        }
+
+        fetch(`${API_BASE_URL}/api/files/student?section_id=${activeSectionId}`, {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        })
+            .then(res => {
+                if (res.status === 401) {
+                    throw new Error("Your session has expired. Please log in again.");
+                }
+                if (!res.ok) {
+                    throw new Error("Failed to fetch data from the server.");
+                }
+                return res.json();
+            })
             .then(data => {
                 if (Array.isArray(data)) {
                     setSubmissionData(data);
@@ -102,7 +122,7 @@ export const SubmittedFilesPage = () => {
             })
             .catch(err => {
                 console.error("Failed to load submissions", err);
-                setError("Failed to load submissions.");
+                setError(err.message || "Failed to load submissions.");
             })
             .finally(() => setIsLoading(false));
     }, [activeSectionId]); // <--- CRITICAL: Re-run when sidebar changes section
@@ -203,9 +223,11 @@ export const SubmittedFilesPage = () => {
         setZipProgress(0);
 
         try {
+            const token = localStorage.getItem('token');
             const response = await axios.post(`${API_BASE_URL}/api/files/zip`,
                 { filenames: filesToZip, section_id: activeSectionId },
                 {
+                    headers: { Authorization: `Bearer ${token}` },
                     responseType: 'blob',
                     onDownloadProgress: (progressEvent) => {
                         const total = progressEvent.total || 0;
@@ -235,6 +257,31 @@ export const SubmittedFilesPage = () => {
         } finally {
             setIsZipping(false);
             setZipProgress(0);
+        }
+    };
+
+    const handleDownloadFile = async (fileId: number, originalName: string) => {
+        try {
+            const token = localStorage.getItem('token'); // Get your JWT
+            const response = await axios.get(
+                `${API_BASE_URL}/api/files/download/${fileId}`,
+                {
+                    headers: { Authorization: `Bearer ${token}` },
+                    responseType: 'blob', // Important for files
+                }
+            );
+
+            // Create a hidden link to trigger the download
+            const url = window.URL.createObjectURL(new Blob([response.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', originalName);
+            document.body.appendChild(link);
+            link.click();
+            link.parentNode?.removeChild(link);
+        } catch (err) {
+            console.error("Download failed", err);
+            alert("Could not download file. You may need to log in again.");
         }
     };
 
@@ -364,17 +411,24 @@ export const SubmittedFilesPage = () => {
                                     <td className="col-center">{row.file_size !== null ? formatBytes(row.file_size) : "-"}</td>
                                     <td className="col-center">{row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : "-"}</td>
                                     <td className="col-center">
-                                        {row.file_id && row.stored_filename ? (
-                                            <a
-                                                // FIXED: Strip the folder prefix so URL is .../section/filename.ext
-                                                href={`${API_BASE_URL}/api/download/student/${activeSectionId}/${row.stored_filename.split('/').pop()}`}
-                                                className="download-link"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                download={row.original_filename || "download"}
+                                        {row.file_id && row.stored_filename && activeSectionId ? (
+                                            <button
+                                                onClick={() => handleDownloadFile(
+                                                    row.file_id!,
+                                                    row.original_filename || 'download'
+                                                )}
+                                                className="btn-link-style"
+                                                style={{
+                                                    background: 'none',
+                                                    border: 'none',
+                                                    color: '#007bff',
+                                                    textDecoration: 'underline',
+                                                    cursor: 'pointer',
+                                                    padding: 0
+                                                }}
                                             >
                                                 Download
-                                            </a>
+                                            </button>
                                         ) : (
                                             <span className="text-muted">-</span>
                                         )}

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import datetime
 
@@ -19,27 +19,27 @@ class PromoteRequest(BaseModel):
 
 
 class CreateSectionRequest(BaseModel):
-    crn: str  # Add this
-    subject: str  # Add this
+    crn: str
+    subject: str
     section_number: str
-    course_name: str  # This now holds the full course title
+    course_name: str
     instructor_id: str
 
 
-# In backend/schemas.py, update the Section class:
 class Section(BaseModel):
     section_id: int
-    crn: str  # Add this
-    subject: str  # Add this
+    crn: str
+    subject: str
     course_name: str
     section_number: str
     instructor_id: str
     instructor_first: Optional[str] = None
     instructor_last: Optional[str] = None
     student_count: int = 0
+    enrollment_role: Optional[str] = "student"
+    model_config = ConfigDict(from_attributes=True)
 
 
-# Add this new schema to your schemas.py file
 class StudentSectionResponse(BaseModel):
     section_id: int
     crn: str
@@ -48,34 +48,49 @@ class StudentSectionResponse(BaseModel):
     section_number: str
     instructor_first: str
     instructor_last: str
+    # HYBRID VIEW UPDATES
+    enrollment_role: str  # 'student' or 'ta'
+    student_count: int = 0  # Defaults to 0 if not calculated
+    model_config = ConfigDict(from_attributes=True)
 
-    class Config:
-        from_attributes = True
+
+class SectionResponse(BaseModel):
+    section_id: int
+    crn: str
+    subject: str
+    section_number: str
+    # FIX: Rename to match Frontend 'course_name'
+    course_name: str
+    # FIX: Split instructor name to match Frontend 'instructor_first/last'
+    instructor_first: Optional[str] = "Unknown"
+    instructor_last: Optional[str] = "Instructor"
+
+    # NEW FIELDS: For TA Hybrid View and UI Cards
+    student_count: int = 0
+    enrollment_role: Optional[str] = "student"
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SectionListResponse(BaseModel):
     instructor_id: str
-    sections: List[Section]
+    sections: List[Section] = []
 
 
 # --- Layout/Map Models ---
 class LayoutTableUpdate(BaseModel):
-    # Field aliases are used to map test inputs ('name', 'position_x', 'position_y')
-    # to the database field names ('label', 'ui_x', 'ui_y').
-    id: Optional[int] = None
-    label: str = Field(..., alias="name")
-    start: int = 1  # Required by DB logic, adding a default to prevent 422
-    end: int = 10  # Required by DB logic, adding a default to prevent 422
-    ui_x: int = Field(0, alias="position_x")
-    ui_y: int = Field(0, alias="position_y")
+    id: Optional[int] = 0
+    label: str
+    start: int = 1
+    end: int = 10
+    ui_x: int
+    ui_y: int
     width: int = 200
     height: int = 120
     rotation: int = 0
     grid_rows: int = 2
     grid_cols: int = 5
-
-    class Config:
-        populate_by_name = True
+    model_config = ConfigDict(populate_by_name=True)
 
 
 # --- Device Uplink Models ---
@@ -119,12 +134,10 @@ class UserRoleUpdate(BaseModel):
 
 
 class User(UserBase):
-    gwid: str  # Renamed from 'id' for consistency with frontend
+    gwid: str
     is_ta: bool = False
     permissions: List[str] = []
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class GenericResponse(BaseModel):
@@ -145,11 +158,16 @@ class SharedFile(BaseModel):
     stored_filename: str
     file_type: Optional[str] = None
     file_size: int
-    created_at: datetime
+    uploaded_at: datetime
     section_id: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+    # Extra fields for Instructor View (Student Details)
+    gwid: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 # --- Admin Dashboard Models ---
@@ -171,12 +189,10 @@ class AuditLog(BaseModel):
     action_type: str
     details: Optional[str] = None
     created_at: datetime
-
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
-# --- OTP Models --- #
+# --- OTP Models ---
 class OTPPayload(BaseModel):
     email: str
     otp: str

@@ -1,53 +1,47 @@
-# backend/app/core/security.py
-
 import os
+from typing import List, Optional
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
-# Local application imports must come after third-party imports
+# Local imports
 from ..core import database
-from ..crud import user as user_crud
-from ..models import schemas
+from ..crud import user_crud as user_crud  # Explicit import for clarity
 
-# --- HASHING ---
+# --- HASHING CONFIG ---
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verifies a plain password against its hashed version."""
     return pwd_context.verify(plain_password, hashed_password)
 
 
 def hash_password(password: str) -> str:
-    """Hashes a plain password using bcrypt."""
     return pwd_context.hash(password)
 
 
-# --- JWT & AUTHENTICATION DEPENDENCIES ---
-
-# This must match the SECRET_KEY and ALGORITHM from routers/auth.py
+# --- JWT CONFIG ---
+# Must match settings in auth router
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-here-change-in-production")
 ALGORITHM = "HS256"
-
-# This helper tells FastAPI where to look for the token ("Authorization: Bearer <token>")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 
 
 def get_current_user(
     token: str = Depends(oauth2_scheme), db: Session = Depends(database.get_db)
-) -> schemas.User:
+):
     """
-    Dependency to decode JWT and fetch the current user from the database.
-    This is the foundation for role-based access control.
+    Decodes the JWT and retrieves the authoritative user record from the DB.
+    Returns the FLAT DICTIONARY from user_crud.get_user_for_auth.
     """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
@@ -56,21 +50,74 @@ def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    user = user_crud.get_user_by_email(db, email=email)
+    # Retrieve authoritative identity (SSoT)
+    # This returns a dict: {'gwid':..., 'user_type': 'instructor', 'permissions': [...], ...}
+    user = user_crud.get_user_for_auth(db, email)
+
     if user is None:
         raise credentials_exception
+
     return user
 
 
+# --- ROLE CHECKS ---
+
+
 def require_admin(current_user: dict = Depends(get_current_user)):
-    """
-    Dependency that builds on `get_current_user`.
-    It blocks access if the user's role is not 'admin'.
-    """
-    # THE FIX: Use dictionary's .get() method for safe key access.
-    if current_user.get("role") != "admin":
+    """Check if user_type is admin."""
+    # current_user is the dictionary returned by get_current_user -> get_user_for_auth
+    role = current_user.get("user_type", "").lower()
+
+    if role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Operation requires administrator privileges",
         )
     return current_user
+
+
+def require_instructor(current_user: dict = Depends(get_current_user)):
+    """Check if user is instructor OR admin."""
+    role = current_user.get("user_type", "").lower()
+
+    if role not in ["instructor", "admin"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation requires instructor privileges",
+        )
+    return current_user
+
+
+def require_student(current_user: dict = Depends(get_current_user)):
+    """Check if user is student."""
+    role = current_user.get("user_type", "").lower()
+
+    if role != "student":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Operation requires student privileges",
+        )
+    return current_user
+
+
+def get_permissions_for_role(role: str) -> List[str]:
+    """Helper to return permissions list based on role string."""
+    permissions_map = {
+        "admin": [
+            "system:administer",
+            "user:manage",
+            "course:create",
+            "audit:view",
+            "section:manage_all",
+        ],
+        "instructor": [
+            "course:manage",
+            "section:create",
+            "ta:assign",
+            "assignment:create",
+            "submission:grade",
+            "material:upload",
+        ],
+        "student": ["assignment:submit", "material:view", "section:join", "grade:view"],
+    }
+    return permissions_map.get(role, [])

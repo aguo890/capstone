@@ -22,22 +22,20 @@ from .routers import (
     files as files_router,
     auth as auth_router,
     lab as lab_router,
+    users as users_router,  # <--- NEW IMPORT
 )
 
 # --- CONFIGURATION ---
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Note: These paths must match what is used in routers/files.py
-UPLOAD_DIRECTORY = os.path.join(BASE_DIR, "instructor_files")
-STUD_UPLOAD_DIRECTORY = os.path.join(BASE_DIR, "student_submissions")
+from .core.config import IS_DEV, JEGA_ENV, ALLOW_PROD_WIPE
 
-# Environment Check
-JEGA_ENV = os.getenv("JEGA_ENV", "").lower()
-IS_DEV = JEGA_ENV == "development"
+# Note: Paths are now centralized in app/core/config.py (Law 11)
 
 if IS_DEV:
     print("⚠️  RUNNING IN DEVELOPMENT MODE ⚠️")
 else:
     print(f"🚀 RUNNING IN {JEGA_ENV if JEGA_ENV else 'PRODUCTION'} MODE 🚀")
+
+    print(f"SYSTEM RESET in Prouduction: {ALLOW_PROD_WIPE}")
 
 
 # --- LIFECYCLE ---
@@ -60,11 +58,20 @@ app.add_middleware(
 )
 
 # --- ROUTER REGISTRATION ---
-app.include_router(auth_router.router)
-app.include_router(admin_router.router)
-app.include_router(sections_router.router)
-app.include_router(lab_router.router)
-app.include_router(files_router.router)
+app.include_router(auth_router.router, prefix="/api/auth", tags=["auth"])
+app.include_router(admin_router.router, prefix="/api/admin", tags=["admin"])
+app.include_router(
+    users_router.router, prefix="/api/users", tags=["users"]
+)  # <--- REGISTER ROUTER
+app.include_router(sections_router.router, prefix="/api/sections", tags=["sections"])
+app.include_router(lab_router.router, prefix="/api/lab", tags=["lab"])
+app.include_router(files_router.router, prefix="/api/files", tags=["files"])
+
+# Physically isolate Dev Tools (Law 3)
+if IS_DEV:
+    from .routers import dev_tools
+
+    app.include_router(dev_tools.router)
 
 # --- BASE ENDPOINTS ---
 
@@ -105,26 +112,6 @@ def read_root():
 
 
 # --- DEV TOOLS ---
-
-
-@app.post("/api/dev/seed")
-def seed_dev_env(db=Depends(database.get_db)):
-    """DEV ONLY: Wipes DB and creates prof/student accounts."""
-    if not IS_DEV:
-        raise HTTPException(status_code=403, detail="Not in Development Mode")
-    database.seed_development_data(db)
-    return {"message": "Development environment seeded."}
-
-
-@app.get("/api/dev/get-otp")
-def get_otp_for_testing(email: str = Query(...)):
-    """DEV ONLY: Exposes OTP for automated testing."""
-    if not IS_DEV:
-        raise HTTPException(status_code=404, detail="Endpoint not found.")
-    otp_code = get_stored_otp(email)
-    if not otp_code:
-        raise HTTPException(status_code=404, detail=f"No active OTP found for {email}")
-    return {"otp": otp_code}
 
 
 if __name__ == "__main__":

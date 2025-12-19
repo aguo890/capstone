@@ -14,13 +14,33 @@ def get_all_users(conn: mysql.connector.MySQLConnection):
     """
     try:
         with conn.cursor(dictionary=True) as cursor:
-            query = "SELECT gwid, gwid AS id, email, first_name, last_name, role AS user_type FROM users ORDER BY last_name, first_name"
+            # FIX: Removed 'gwid AS id'. Schema expects 'gwid'.
+            query = "SELECT gwid, email, first_name, last_name, role AS user_type FROM users ORDER BY last_name, first_name"
             cursor.execute(query)
             users = cursor.fetchall()
             return users
     except Error as e:
         print(f"Error fetching all users: {e}")
         return []
+
+
+def get_user_by_gwid(conn: mysql.connector.MySQLConnection, gwid: str):
+    """
+    Retrieves a single user by GWID.
+    """
+    try:
+        with conn.cursor(dictionary=True) as cursor:
+            query = "SELECT gwid, email, first_name, last_name, role AS user_type FROM users WHERE gwid = %s"
+            cursor.execute(query, (gwid,))
+            user = cursor.fetchone()
+            if user:
+                # Add default fields to satisfy Pydantic User model if not present in DB result
+                user["is_ta"] = False
+                user["permissions"] = []
+            return user
+    except Error as e:
+        print(f"Error fetching user by gwid {gwid}: {e}")
+        return None
 
 
 def create_user(
@@ -220,12 +240,10 @@ def delete_user(
 
 
 def get_user_by_email(conn, email: str):
-    """
-    Retrieve user by email address (for OTP verification).
-    Returns basic user info without sensitive data.
-    """
+    """Basic retrieval for OTP/Login checks."""
     try:
         with conn.cursor(dictionary=True) as cursor:
+            # FIX: Ensure we select 'role' here so we can map it later if needed
             cursor.execute(
                 "SELECT gwid, email, role, first_name, last_name FROM users WHERE email = %s",
                 (email,),
@@ -239,10 +257,14 @@ def get_user_by_email(conn, email: str):
 
 def get_user_for_auth(conn, email: str):
     """
-    Fetches user data, checks TA status, and generates Granular Permissions.
+    THE SOURCE OF TRUTH FOR IDENTITY.
+    Fetches user data, resolves 'user_type', checks TA status, and generates permissions.
     """
+    print(f"DEBUG : USER CRUD: Getting auth data for email: {email}")
+
     with conn.cursor(dictionary=True) as cursor:
         # 1. Get Core User Identity
+        # CRITICAL: Alias 'role' as 'user_type' to match security.py expectations
         query = """
             SELECT gwid as id, gwid, email, password, first_name, last_name, role as user_type 
             FROM users WHERE email = %s
@@ -251,20 +273,20 @@ def get_user_for_auth(conn, email: str):
         user = cursor.fetchone()
 
         if not user:
+            print(f"❌ USER CRUD: No user found with email: {email}")
             return None
 
         # 2. Check Contextual TA Status
-        # Checks if user is a TA in ANY section to unlock the dashboard
-        # Reverting to 'user_id' and 'role' to match database schema definition in core/database.py
+        # Checks if user is a TA in ANY section
         ta_query = (
             "SELECT 1 FROM enrollments WHERE user_id = %s AND role = 'ta' LIMIT 1"
         )
         cursor.execute(ta_query, (user["gwid"],))
         is_ta = cursor.fetchone() is not None
 
-        # 3. Generate Permissions List (The "Hybrid" Logic)
+        # 3. Generate Permissions List
         permissions = []
-        role = user["user_type"]
+        role = user["user_type"]  # This is now safely populated
 
         if role == "admin":
             permissions = [
@@ -286,13 +308,15 @@ def get_user_for_auth(conn, email: str):
         elif role == "student":
             permissions = ["student:submit", "student:view_files"]
             if is_ta:
-                # TA Upgrade: Gives access to Dashboard and Monitoring
                 permissions.extend(["dashboard:view_ta", "roster:view", "lab:monitor"])
 
-        # 4. Attach to user object
+        # 4. Attach metadata
         user["is_ta"] = is_ta
-        user["permissions"] = list(set(permissions))  # Unique list
+        user["permissions"] = list(set(permissions))
 
+        print(
+            f"✅ USER CRUD: Auth object built for {user['gwid']} ({user['user_type']})"
+        )
         return user
 
 
@@ -324,3 +348,42 @@ def get_student_gwid_by_email(conn, email: str):
     except Exception as e:
         print(f"Error fetching student GWID: {e}")
         return None
+
+
+def get_user_sections(conn: mysql.connector.MySQLConnection, gwid: str):
+    """
+    Retrieves all sections a specific user (student or TA) is enrolled in.
+    INCLUDES:
+    1. enrollment_role (to distinguish TA vs Student view per section)
+    2. student_count (calculated field for UI cards)
+    """
+    print(f"  🔶 DEBUG CRUD: get_user_sections called for GWID: {gwid}")
+
+    try:
+        with conn.cursor(dictionary=True) as cursor:
+            # UPDATED SQL: Adds 'e.role' and a subquery for 'student_count'
+            sql = """
+            SELECT 
+                s.section_id, 
+                s.crn, 
+                s.subject, 
+                s.section_number, 
+                s.course_name, 
+                u.first_name as instructor_first, 
+                u.last_name as instructor_last,
+                e.role as enrollment_role,
+                (SELECT COUNT(*) FROM enrollments en WHERE en.section_id = s.section_id AND en.role = 'student') as student_count
+            FROM enrollments e
+            JOIN sections s ON e.section_id = s.section_id
+            LEFT JOIN users u ON s.instructor_id = u.gwid
+            WHERE e.user_id = %s
+            """
+            print(f"  🔶 DEBUG CRUD: Executing SQL with param: {gwid}")
+            cursor.execute(sql, (gwid,))
+            result = cursor.fetchall()
+
+            print(f"  🔶 DEBUG CRUD: Found {len(result)} raw rows.")
+            return result
+    except Error as e:
+        print(f"  🛑 DEBUG CRUD ERROR: {e}")
+        return []

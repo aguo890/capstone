@@ -1,5 +1,3 @@
-// frontend/app/src/pages/LabSectionPage.tsx
-
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -7,20 +5,17 @@ import { useNavigate } from 'react-router-dom';
 import './LabSectionPage.css';
 import { RosterModal } from '../components/RosterModal';
 
-// Replace the existing Section interface with:
 interface Section {
     section_id: number;
-    crn: string;           // Add this line
-    subject: string;       // Add this line
+    crn: string;
+    subject: string;
     course_name: string;
     section_number: string;
     instructor_id: string;
+    instructor_first: string;
+    instructor_last: string;
     student_count: number;
-}
-
-interface SectionResponse {
-    instructor_id: string;
-    sections: Section[];
+    enrollment_role?: string; // NEW: 'student' or 'ta'
 }
 
 export const LabSectionPage = () => {
@@ -46,11 +41,12 @@ export const LabSectionPage = () => {
 
     // --- Create Section Modal State ---
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-    const [newCRN, setNewCRN] = useState("");          // Add this line
-    const [newSubject, setNewSubject] = useState("");  // Add this line
+    const [newCRN, setNewCRN] = useState("");
+    const [newSubject, setNewSubject] = useState("");
     const [newCourseName, setNewCourseName] = useState("");
     const [newSectionNumber, setNewSectionNumber] = useState("");
     const [createMsg, setCreateMsg] = useState("");
+
     // --- Roster Modal State ---
     const [rosterSectionId, setRosterSectionId] = useState<number | null>(null);
 
@@ -63,11 +59,27 @@ export const LabSectionPage = () => {
                 const storedId = localStorage.getItem('activeSectionId');
                 if (storedId) setActiveId(parseInt(storedId));
 
-                const response = await axios.get<SectionResponse>(
-                    `http://localhost:8000/api/sections/${user.gwid}`
+                // FIXED: Updated endpoints to match backend/app/routers/sections.py
+                const endpoint = (user.user_type === 'student' && !user.is_ta)
+                    ? '/api/sections/my-student'
+                    : '/api/sections/my-instructor';
+
+                const response = await axios.get(
+                    `http://localhost:8000${endpoint}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${localStorage.getItem('token')}`
+                        }
+                    }
                 );
-                setSections(response.data.sections);
+
+                // Handle response differences (Student=Array, Instructor=Object)
+                const sectionData = Array.isArray(response.data)
+                    ? response.data
+                    : (response.data.sections || []);
+                setSections(sectionData);
             } catch (err) {
+                console.error(err);
                 setError("Failed to load sections.");
             } finally {
                 setLoading(false);
@@ -80,10 +92,27 @@ export const LabSectionPage = () => {
     const refreshSections = async () => {
         if (!user) return;
         try {
-            const response = await axios.get<SectionResponse>(
-                `http://localhost:8000/api/sections/${user.gwid}`
+            // FIXED: Updated endpoints here as well
+            const endpoint = user.user_type === 'student'
+                ? '/api/sections/my-student'
+                : '/api/sections/my-instructor';
+
+            const response = await axios.get(
+                `http://localhost:8000${endpoint}`,
+                {
+                    headers: {
+                        Authorization: `Bearer ${localStorage.getItem('token')}`
+                    }
+                }
             );
-            setSections(response.data.sections);
+
+            if (Array.isArray(response.data)) {
+                setSections(response.data);
+            } else if (response.data && response.data.sections) {
+                setSections(response.data.sections);
+            } else {
+                setSections([]);
+            }
         } catch (err) {
             console.error("Failed to refresh sections", err);
         }
@@ -94,11 +123,12 @@ export const LabSectionPage = () => {
     const handleCreateSectionClick = () => {
         setIsCreateModalOpen(true);
         setCreateMsg("");
-        setNewCRN("");          // Add this
-        setNewSubject("");      // Add this
+        setNewCRN("");
+        setNewSubject("");
         setNewCourseName("");
         setNewSectionNumber("");
     };
+
     const submitNewSection = async () => {
         if (!user || !newSubject || !newCRN || !newSectionNumber || !newCourseName) {
             setCreateMsg("Please fill out all fields.");
@@ -107,16 +137,16 @@ export const LabSectionPage = () => {
 
         try {
             setCreateMsg("Creating...");
+            // FIXED: Ensure this hits the correct POST endpoint
             const response = await axios.post("http://localhost:8000/api/sections", {
-                crn: newCRN,          // Add this
-                subject: newSubject,  // Add this
+                crn: newCRN,
+                subject: newSubject,
                 course_name: newCourseName,
                 section_number: newSectionNumber,
                 instructor_id: user.gwid
             });
 
             if (response.data.success) {
-                // Refresh the sections list to include the new one
                 await refreshSections();
                 setIsCreateModalOpen(false);
             }
@@ -126,33 +156,24 @@ export const LabSectionPage = () => {
         }
     };
 
-    // Update handleSwitchSection to store the new format:
     const handleSwitchSection = (section: Section) => {
         localStorage.setItem('activeSectionId', section.section_id.toString());
-        localStorage.setItem('activeCourseName', `${section.subject}-${section.section_number}`);  // Changed this line
+        localStorage.setItem('activeCourseName', `${section.subject}-${section.section_number}`);
         setActiveId(section.section_id);
         window.dispatchEvent(new Event("storage"));
     };
 
-    // Update navigateToDashboard to store the new format:
     const navigateToDashboard = (id: number) => {
         const targetSection = sections.find(s => s.section_id === id);
         if (targetSection) {
-            localStorage.setItem('activeCourseName', `${targetSection.subject}-${targetSection.section_number}`);  // Changed this line
+            localStorage.setItem('activeCourseName', `${targetSection.subject}-${targetSection.section_number}`);
             localStorage.setItem('activeSectionId', id.toString());
         }
         navigate(`/lab-overview/${id}`);
     };
 
-    // Simplified Roster Handler
     const handleOpenRoster = (id: number) => {
         setRosterSectionId(id);
-    };
-
-    // Create a helper function (add after your state declarations):
-    const formatSectionDisplay = (section: Section) => {
-        return `${section.subject} ${section.section_number}`; // With space
-        // OR if you want dash: return `${section.subject}-${section.section_number}`;
     };
 
     // --- Render Logic ---
@@ -172,7 +193,6 @@ export const LabSectionPage = () => {
                         <h2>In Progress</h2>
                         <div className="section-card active" key={activeSectionData.section_id}>
                             <div className="section-card-header">
-                                {/* Change from: <h3>{activeSectionData.section_number}</h3> */}
                                 <h3>{activeSectionData.subject}-{activeSectionData.section_number}</h3>
                                 <span className="active-badge">LIVE</span>
                             </div>
@@ -180,12 +200,15 @@ export const LabSectionPage = () => {
                             <div className="section-details">
                                 <span style={{ display: 'flex', alignItems: 'center' }}>
                                     <strong>{activeSectionData.student_count}</strong> &nbsp;Students
-                                    <i
-                                        className="fa-solid fa-users-viewfinder cursor-pointer"
-                                        title="View Roster"
-                                        onClick={() => handleOpenRoster(activeSectionData.section_id)}
-                                        style={{ marginLeft: '10px' }}
-                                    ></i>
+                                    {/* ONLY SHOW ROSTER IF ADMIN, INSTRUCTOR, OR TA */}
+                                    {(user?.user_type === 'admin' || user?.user_type === 'instructor' || activeSectionData.enrollment_role === 'ta') && (
+                                        <i
+                                            className="fa-solid fa-users-viewfinder cursor-pointer"
+                                            title="View Roster"
+                                            onClick={() => handleOpenRoster(activeSectionData.section_id)}
+                                            style={{ marginLeft: '10px' }}
+                                        ></i>
+                                    )}
                                 </span>
                                 <button
                                     className="enter-section-btn live-btn"
@@ -205,18 +228,19 @@ export const LabSectionPage = () => {
                         {availableSections.map(section => (
                             <div key={section.section_id} className="section-card">
                                 <div className="section-card-header">
-                                    {/* Change from: <h3>{section.section_number}</h3> */}
                                     <h3>{section.subject}-{section.section_number}</h3>
                                 </div>
                                 <p className="course-name">{section.course_name}</p>
                                 <div className="section-details">
                                     <span className="flex items-center">
                                         {section.student_count} Students
-                                        <i
-                                            className="fa-solid fa-users-viewfinder cursor-pointer"
-                                            title="View Roster"
-                                            onClick={() => handleOpenRoster(section.section_id)}
-                                        ></i>
+                                        {(user?.user_type === 'admin' || user?.user_type === 'instructor' || section.enrollment_role === 'ta') && (
+                                            <i
+                                                className="fa-solid fa-users-viewfinder cursor-pointer"
+                                                title="View Roster"
+                                                onClick={() => handleOpenRoster(section.section_id)}
+                                            ></i>
+                                        )}
                                     </span>
                                     <button
                                         className="enter-section-btn"
@@ -228,7 +252,7 @@ export const LabSectionPage = () => {
                             </div>
                         ))}
 
-                        {user && user.permissions.includes('course:create') && (
+                        {user && (user.user_type === 'admin' || user.user_type === 'instructor') && (
                             <div className="section-card create-section-card" onClick={handleCreateSectionClick}>
                                 <div className="create-section-content">
                                     <div className="upload-icon"><i className="fa-solid fa-plus-circle"></i></div>
@@ -250,7 +274,6 @@ export const LabSectionPage = () => {
                             </div>
                             <div className="roster-body">
                                 <div className="enrollment-form" style={{ flexDirection: 'column', gap: '15px' }}>
-                                    {/* In the create modal section (around lines 250-290): */}
                                     <div>
                                         <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>CRN</label>
                                         <input
@@ -258,7 +281,7 @@ export const LabSectionPage = () => {
                                             placeholder="e.g. 44900"
                                             className="enrollment-input"
                                             style={{ width: '100%' }}
-                                            value={newCRN}  // You'll need to add this state
+                                            value={newCRN}
                                             onChange={e => setNewCRN(e.target.value)}
                                         />
                                     </div>
@@ -269,13 +292,23 @@ export const LabSectionPage = () => {
                                             placeholder="e.g. CSCI 1012"
                                             className="enrollment-input"
                                             style={{ width: '100%' }}
-                                            value={newSubject}  // You'll need to add this state
+                                            value={newSubject}
                                             onChange={e => setNewSubject(e.target.value)}
                                         />
                                     </div>
                                     <div>
+                                        <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Course Name</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Intro to Java"
+                                            className="enrollment-input"
+                                            style={{ width: '100%' }}
+                                            value={newCourseName}
+                                            onChange={e => setNewCourseName(e.target.value)}
+                                        />
+                                    </div>
+                                    <div>
                                         <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Section Number</label>
-                                        {/* Change the label from "Course Code" to "Section Number" */}
                                         <input
                                             type="text"
                                             placeholder="e.g. 10"
@@ -295,7 +328,7 @@ export const LabSectionPage = () => {
                     </div>
                 )}
 
-                {/* --- ROSTER MODAL (REFACTORED) --- */}
+                {/* --- ROSTER MODAL --- */}
                 {rosterSectionId && (
                     <RosterModal
                         sectionId={rosterSectionId}

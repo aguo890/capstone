@@ -1,3 +1,4 @@
+// index.ts
 // Define Strict Roles
 export type UserRole = 'instructor' | 'student' | 'admin';
 
