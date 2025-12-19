@@ -2,33 +2,54 @@ import csv
 import codecs
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, File, UploadFile
-from ..core.security import get_current_user, require_instructor
+from ..core.security import get_current_user, require_instructor, require_admin  # ADDED
 from ..core.database import get_db
 from ..crud import section_crud
 from ..models.schemas import (
-    CreateSectionRequest,
+    SectionCreate,
+    Section,
     PromoteRequest,
     SectionListResponse,
     EnrollRequest,
     StudentSectionResponse,
+    SectionDirectoryEntry,  # ADDED
 )
+
 
 router = APIRouter(tags=["Sections & Roster"])
 
 
-@router.post("/", status_code=201)
-def create_section(request: CreateSectionRequest, db=Depends(get_db)):
-    result = section_crud.create_new_section(
-        db,
-        request.crn,
-        request.subject,
-        request.section_number,
-        request.course_name,
-        request.instructor_id,
-    )
-    if not result["success"]:
-        raise HTTPException(status_code=500, detail=result["message"])
-    return result
+@router.post(
+    "/",
+    status_code=201,
+    response_model=Section,
+    dependencies=[Depends(require_admin)],  # ADDED: Security lock
+)
+def create_section(
+    request: SectionCreate,
+    db=Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Admin-only endpoint to create a new academic section.
+    """
+    try:
+        new_section = section_crud.create_new_section(
+            db,
+            section_data=request.model_dump(),
+            actor_gwid=current_user["gwid"],
+        )
+        # Manually supplement instructor name for the response model since it's not in the base table
+        # In a real scenario, we might fetch this or have the CRUD function return it joined.
+        new_section["instructor_first"] = "N/A"
+        new_section["instructor_last"] = "N/A"
+        return new_section
+    except ValueError as e:
+        # Catches business logic errors like "Instructor not found" or "Duplicate CRN"
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        # Catches generic database errors
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/my-instructor", response_model=SectionListResponse)
@@ -44,6 +65,23 @@ async def get_my_instructor_sections(
     # but the SQL should handle it.
 
     return {"instructor_id": instructor_id, "sections": results}
+
+
+@router.get(
+    "/all-directory",
+    response_model=List[SectionDirectoryEntry],
+    dependencies=[Depends(require_instructor)],
+)
+def get_all_sections_directory(db=Depends(get_db)):
+    """
+    Instructor/Admin endpoint to view a read-only list of all sections in the system.
+    """
+    try:
+        return section_crud.get_all_sections_for_directory(db)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500, detail=f"Failed to fetch section directory: {str(e)}"
+        )
 
 
 @router.get("/my-student", response_model=List[StudentSectionResponse])

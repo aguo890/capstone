@@ -243,9 +243,9 @@ def get_user_by_email(conn, email: str):
     """Basic retrieval for OTP/Login checks."""
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Ensure we select 'role' here so we can map it later if needed
+            # CRITICAL FIX: Alias 'role' to 'user_type' to match Pydantic schema and prevent latent bugs.
             cursor.execute(
-                "SELECT gwid, email, role, first_name, last_name FROM users WHERE email = %s",
+                "SELECT gwid, email, role AS user_type, first_name, last_name FROM users WHERE email = %s",
                 (email,),
             )
             result = cursor.fetchone()

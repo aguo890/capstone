@@ -377,6 +377,63 @@
     overflow-y: auto;
 }
 
+/* =============================================
+   --- DIRECTORY & ROSTER TABLE STYLES ---
+   Styles for the new Directory and can be
+   shared with any other table in a modal.
+   ============================================= */
+
+.roster-table {
+    width: 100%;
+    border-collapse: collapse;
+    /* Removes gaps between cells */
+    font-size: 0.95rem;
+}
+
+.roster-table thead {
+    background-color: #f8f9fa;
+    /* Light grey header, consistent with modal header */
+    border-bottom: 2px solid #dee2e6;
+    /* Stronger border for the header */
+}
+
+.roster-table th {
+    padding: 0.75rem 1rem;
+    font-weight: 600;
+    text-align: left;
+    color: #495057;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.roster-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid #e9ecef;
+    /* Light line between rows */
+    color: #333;
+}
+
+/* Zebra-striping for high readability */
+.roster-table tbody tr:nth-of-type(even) {
+    background-color: #f8f9fa;
+}
+
+/* Hover effect to highlight the current row */
+.roster-table tbody tr:hover {
+    background-color: #e9ecef;
+    cursor: default;
+    /* Indicates rows are not clickable */
+}
+
+/* Style for the "empty" or "loading" message row */
+.roster-table td[colSpan="4"] {
+    text-align: center;
+    color: #6c757d;
+    padding: 2rem;
+    font-style: italic;
+}
+
 /* Enrollment Form inside Modal */
 .enrollment-form {
     display: flex;

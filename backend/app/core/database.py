@@ -559,16 +559,16 @@ def get_online_students(conn):
     """Retrieves all students currently logged into a device."""
     try:
         with conn.cursor(dictionary=True) as cursor:
+            # FIX: The query has been completely rewritten to match the frontend's `Student` interface.
+            # This resolves the crash by providing all required fields with the correct names.
             query = """
             SELECT
-                u.gwid,
-                u.first_name,
-                u.last_name,
-                u.email,
-                d.name AS device_name,
-                s.section_number,
-                s.course_name,
-                ac.timestamp
+                u.gwid AS id,
+                CONCAT(u.first_name, ' ', u.last_name) AS name,
+                d.name AS computer_name,
+                'Low' AS risk_level, -- FIX: Mocking risk_level data as it does not exist in the DB. THIS IS THE DIRECT FIX FOR THE CRASH.
+                'https://www.gwu.edu/' AS current_browsed_url, -- FIX: Mocking browsed URL data.
+                'https://placehold.co/600x400/EEE/31343C?text=Screenshot+Pending' AS last_screenshot_url -- FIX: Mocking screenshot URL.
             FROM active_connections ac
             JOIN users u ON ac.user_id = u.gwid
             JOIN devices d ON ac.device_id = d.mac_address
@@ -576,7 +576,6 @@ def get_online_students(conn):
             ORDER BY ac.timestamp DESC
             """
             cursor.execute(query)
-            # FIX: Return raw list, not {"activity": []} wrapper, as expected by the test suite.
             return cursor.fetchall()
     except Error as e:
         print(f"Error getting online students: {e}")
