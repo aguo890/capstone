@@ -207,6 +207,27 @@ def update_user_role(
 # === Critical Admin Actions (System Reset) ===
 
 
+@router.post("/actions/purge-all-files", response_model=schemas.GenericResponse)
+def purge_all_files(
+    admin_user: dict = Depends(require_admin),
+    db: mysql.connector.MySQLConnection = Depends(get_db),
+):
+    """
+    ADMIN ACTION: PERMANENTLY deletes all instructor-uploaded files and
+    student submissions from both the filesystem and the database.
+    This is a destructive, system-wide operation.
+    """
+    actor_gwid = admin_user.get("gwid")
+    if not actor_gwid:
+        raise HTTPException(status_code=401, detail="Could not identify admin actor.")
+
+    result = admin_crud.purge_all_system_files(db, actor_gwid)
+    if not result["success"]:
+        raise HTTPException(status_code=500, detail=result["message"])
+
+    return result
+
+
 @router.post("/system-reset")
 def system_reset_db(
     admin_user: dict = Depends(require_admin),

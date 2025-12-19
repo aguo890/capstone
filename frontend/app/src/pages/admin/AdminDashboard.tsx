@@ -6,6 +6,108 @@ import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { AdminCharts } from '../../components/admin/AdminCharts';
 import './AdminDashboard.css';
 
+// --- NEW COMPONENT FOR SECTION CREATION MODAL ---
+interface CreateSectionModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onCreate: (sectionData: {
+        crn: string;
+        subject: string;
+        section_number: string;
+        course_name: string;
+        instructor_id: string;
+    }) => Promise<boolean>; // Returns true on success to signal closure
+}
+
+const CreateSectionModal: React.FC<CreateSectionModalProps> = ({ isOpen, onClose, onCreate }) => {
+    const [formData, setFormData] = useState({
+        crn: '',
+        subject: '',
+        section_number: '',
+        course_name: '',
+        instructor_id: '',
+    });
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [formError, setFormError] = useState<string | null>(null);
+
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setFormError(null);
+        setIsSubmitting(true);
+        try {
+            const success = await onCreate(formData);
+            if (success) {
+                // Clear form for next use
+                setFormData({ crn: '', subject: '', section_number: '', course_name: '', instructor_id: '' });
+                onClose();
+            }
+        } catch (err: any) {
+            setFormError(err.message || "An unexpected error occurred.");
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    // Reset form when modal is opened
+    useEffect(() => {
+        if (isOpen) {
+            setFormError(null);
+            setFormData({ crn: '', subject: '', section_number: '', course_name: '', instructor_id: '' });
+        }
+    }, [isOpen]);
+
+
+    if (!isOpen) {
+        return null;
+    }
+
+    return (
+        <div className="modal-overlay">
+            <div className="modal-container">
+                <div className="modal-header">
+                    <h2>Create New Section</h2>
+                    <button onClick={onClose} className="modal-close-btn">&times;</button>
+                </div>
+                <form onSubmit={handleSubmit} className="modal-form">
+                    <div className="form-group">
+                        <label htmlFor="crn">CRN</label>
+                        <input type="text" id="crn" name="crn" value={formData.crn} onChange={handleChange} required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="subject">Subject (e.g., CSCI)</label>
+                        <input type="text" id="subject" name="subject" value={formData.subject} onChange={handleChange} required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="section_number">Section Number</label>
+                        <input type="text" id="section_number" name="section_number" value={formData.section_number} onChange={handleChange} required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="course_name">Course Name</label>
+                        <input type="text" id="course_name" name="course_name" value={formData.course_name} onChange={handleChange} required />
+                    </div>
+                    <div className="form-group">
+                        <label htmlFor="instructor_id">Instructor GWID</label>
+                        <input type="text" id="instructor_id" name="instructor_id" value={formData.instructor_id} onChange={handleChange} required placeholder="G12345678" />
+                    </div>
+                    {formError && <div className="form-error-message">{formError}</div>}
+                    <div className="modal-actions">
+                        <button type="button" className="btn-secondary" onClick={onClose} disabled={isSubmitting}>Cancel</button>
+                        <button type="submit" className="btn-primary" disabled={isSubmitting}>
+                            {isSubmitting ? 'Creating...' : 'Create Section'}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+};
+// --- END OF NEW COMPONENT ---
+
 // Configuration: Adjust this to change the visual progress bar scale
 const STORAGE_QUOTA_GB = 50;   // 50 GB quota
 const STORAGE_QUOTA_BYTES = STORAGE_QUOTA_GB * 1024 * 1024 * 1024;
@@ -39,6 +141,7 @@ export const AdminDashboard: React.FC = () => {
     const [sections, setSections] = useState<Section[]>([]);
     const [sectionsLoading, setSectionsLoading] = useState<boolean>(false);
     const [sectionsError, setSectionsError] = useState<string | null>(null);
+    const [isCreateModalOpen, setCreateModalOpen] = useState(false);
 
     // Auto-Dismiss Toast Notification after 4 seconds
     useEffect(() => {
@@ -241,6 +344,21 @@ export const AdminDashboard: React.FC = () => {
         }
     }, []);
 
+    // Section Create Handler
+    const handleCreateSection = async (sectionData: Omit<Section, 'section_id' | 'instructor_first' | 'instructor_last' | 'student_count' | 'enrollment_role'>) => {
+        try {
+            await api.post('/api/sections', sectionData);
+            await fetchSections(); // Refresh the list
+            setActionStatus({ message: `Section ${sectionData.crn} created successfully.`, type: 'success' });
+            return true; // Indicate success to the modal
+        } catch (err: any) {
+            const errorMessage = err.response?.data?.detail || 'An unexpected error occurred.';
+            console.error("Create Section Error:", err);
+            // Throw error so modal can display it to the user
+            throw new Error(errorMessage);
+        }
+    };
+
     // Section Delete Handler
     const handleDeleteSection = async (sectionId: number, courseName: string, sectionNumber: string) => {
         if (!window.confirm(`⚠️ DESTRUCTIVE ACTION ⚠️\n\nAre you sure you want to delete "${courseName} - ${sectionNumber}"?\n\nThis will permanently:\n• Delete the section record\n• Remove all student enrollments\n• Delete ALL associated files (instructor and student)\n• This action cannot be undone!`)) {
@@ -436,17 +554,24 @@ export const AdminDashboard: React.FC = () => {
                 /* SECTION MANAGEMENT VIEW */
                 <div className="section-management-wrapper">
                     <div className="admin-section-container">
-                        <h2 className="admin-section-title">Section Management</h2>
-                        <p className="section-description">
-                            Manage academic sections. Deleting a section will permanently remove all associated data including student enrollments and uploaded files.
-                        </p>
+                        <div className="section-header">
+                            <div>
+                                <h2 className="admin-section-title">Section Management</h2>
+                                <p className="section-description">
+                                    Manage academic sections. Deleting a section will permanently remove all associated data, including enrollments and files.
+                                </p>
+                            </div>
+                            <button className="create-btn-primary" onClick={() => setCreateModalOpen(true)}>
+                                + Create Section
+                            </button>
+                        </div>
 
                         {sectionsLoading ? (
                             <div className="loading-spinner">Loading sections...</div>
                         ) : sectionsError ? (
                             <div className="error-message">{sectionsError}</div>
                         ) : sections.length === 0 ? (
-                            <div className="empty-state">No sections found.</div>
+                            <div className="empty-state">No sections found. Click 'Create Section' to begin.</div>
                         ) : (
                             <div className="sections-table-container">
                                 <table className="data-table">
@@ -488,6 +613,12 @@ export const AdminDashboard: React.FC = () => {
                             </div>
                         )}
                     </div>
+                    {/* MODAL FOR CREATING A NEW SECTION */}
+                    <CreateSectionModal
+                        isOpen={isCreateModalOpen}
+                        onClose={() => setCreateModalOpen(false)}
+                        onCreate={handleCreateSection}
+                    />
                 </div>
             ) : viewMode === 'audit' ? (
                 <AuditLogViewer />

@@ -457,3 +457,70 @@ def system_reset_to_production_state(conn, actor_gwid: str):
         raise HTTPException(
             status_code=500, detail=f"Database error during system reset: {str(e)}"
         )
+
+
+def purge_all_system_files(db: mysql.connector.MySQLConnection, actor_gwid: str):
+    """
+    PERMANENTLY DELETES ALL INSTRUCTOR-SHARED AND STUDENT-SUBMITTED FILES.
+    1. Deletes all files and subdirectories from the filesystem.
+    2. Truncates the shared_files table in the database.
+    3. Logs the action to the audit trail.
+    """
+    # Define paths relative to the app directory
+    base_data_dir = Path(__file__).resolve().parent.parent / "data"
+    instructor_dir = base_data_dir / "instructor_files"
+    student_dir = base_data_dir / "student_submissions"
+
+    deleted_file_count = 0
+    deleted_dir_count = 0
+
+    try:
+        # --- 1. Filesystem Purge ---
+        for dir_path in [instructor_dir, student_dir]:
+            if not dir_path.exists():
+                print(f"INFO: Directory not found, skipping: {dir_path}")
+                continue
+
+            # Iterate over a copy of the list of items to avoid issues with directory changes
+            for item in os.listdir(dir_path):
+                item_path = dir_path / item
+                if item_path.is_dir():
+                    shutil.rmtree(item_path)
+                    deleted_dir_count += 1
+                else:
+                    os.remove(item_path)
+                    deleted_file_count += 1
+
+        # --- 2. Database Purge ---
+        with db.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM shared_files")
+            db_record_count = cursor.fetchone()[0]
+
+            # Use TRUNCATE for efficiency on large tables
+            cursor.execute("TRUNCATE TABLE shared_files")
+
+            # --- 3. Audit Log ---
+            log_audit_action(
+                db,
+                "ADMIN",
+                "PURGE_ALL_FILES",
+                actor_gwid,
+                f"Purged all system files. Filesystem: {deleted_file_count} files and {deleted_dir_count} directories deleted. Database: {db_record_count} records deleted.",
+            )
+            db.commit()
+
+        return {
+            "success": True,
+            "message": f"Successfully purged all {db_record_count} file records and associated filesystem data.",
+        }
+
+    except (OSError, Error) as e:
+        db.rollback()
+        error_message = f"Failed during system-wide file purge: {e}"
+        print(f"❌ {error_message}")
+        # Log the failure attempt
+        log_audit_action(
+            db, "ADMIN", "PURGE_ALL_FILES_FAILED", actor_gwid, error_message
+        )
+        db.commit()
+        return {"success": False, "message": error_message}

@@ -18,12 +18,22 @@ class PromoteRequest(BaseModel):
     student_gwid: str
 
 
-class CreateSectionRequest(BaseModel):
+class SectionCreate(BaseModel):  # RENAMED for consistency (like UserCreate)
     crn: str
     subject: str
     section_number: str
     course_name: str
     instructor_id: str
+
+
+class SectionDirectoryEntry(BaseModel):
+    section_id: int
+    crn: str
+    subject: str
+    course_name: str
+    section_number: str
+    instructor_first: str
+    instructor_last: str
 
 
 class Section(BaseModel):

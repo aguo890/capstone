@@ -154,6 +154,29 @@ def get_student_sections(conn, student_gwid: str):
         return results
 
 
+def get_all_sections_for_directory(conn):
+    """
+    Retrieves a simplified list of all sections with instructor names for a system-wide directory.
+    """
+    with conn.cursor(dictionary=True) as cursor:
+        query = """
+            SELECT 
+                s.section_id, 
+                s.crn,
+                s.subject,
+                s.course_name, 
+                s.section_number,
+                u.first_name as instructor_first, 
+                u.last_name as instructor_last
+            FROM sections s
+            JOIN users u ON s.instructor_id = u.gwid
+            ORDER BY s.subject ASC, s.course_name ASC
+        """
+        cursor.execute(query)
+        results = cursor.fetchall()
+        return results
+
+
 def get_section_roster(conn, section_id: int):
     with conn.cursor(dictionary=True) as cursor:
         query = """
@@ -205,45 +228,60 @@ def enroll_student_by_email(conn, section_id: int, student_email: str):
 
 def create_new_section(
     conn,
-    crn: str,
-    subject: str,
-    section_number: str,
-    course_name: str,
-    instructor_id: str,
+    section_data: dict,
+    actor_gwid: str,  # MODIFIED: Added actor for audit trail compliance (Law 5)
 ):
     try:
-        # Validation
-        if not all([crn, subject, section_number, course_name, instructor_id]):
-            return {"success": False, "message": "All fields are required."}
-
-        with conn.cursor() as cursor:
-            cursor.execute("SELECT 1 FROM users WHERE gwid = %s", (instructor_id,))
-            if not cursor.fetchone():
-                return {"success": False, "message": "Instructor not found."}
-
+        with conn.cursor(dictionary=True) as cursor:
+            # Check for instructor existence
             cursor.execute(
-                "INSERT INTO sections (crn, subject, section_number, course_name, instructor_id) VALUES (%s, %s, %s, %s, %s)",
-                (crn, subject, section_number, course_name, instructor_id),
+                "SELECT 1 FROM users WHERE gwid = %s AND role = 'instructor'",
+                (section_data["instructor_id"],),
             )
-            section_id = cursor.lastrowid
-            conn.commit()
+            if not cursor.fetchone():
+                raise ValueError("Instructor not found or user is not an instructor.")
 
+            # Check for duplicate CRN (unique constraint)
+            cursor.execute(
+                "SELECT section_id FROM sections WHERE crn = %s",
+                (section_data["crn"],),
+            )
+            if cursor.fetchone():
+                raise ValueError(
+                    f"A section with CRN {section_data['crn']} already exists."
+                )
+
+            # Insert new section
+            insert_query = """
+                INSERT INTO sections (crn, subject, section_number, course_name, instructor_id) 
+                VALUES (%(crn)s, %(subject)s, %(section_number)s, %(course_name)s, %(instructor_id)s)
+            """
+            cursor.execute(insert_query, section_data)
+            section_id = cursor.lastrowid
+
+            # Log the audit action
             log_audit_action(
                 conn,
-                "ADMIN",
+                actor_gwid,  # MODIFIED: Using the actual admin's GWID
                 "SECTION_CREATE",
-                instructor_id,
-                f"Created section {crn}: {course_name}",
+                target_gwid=section_data["instructor_id"],
+                details=f"Admin created section {section_data['crn']}: {section_data['course_name']} for instructor {section_data['instructor_id']}",
             )
 
-            return {
-                "success": True,
-                "section_id": section_id,
-                "message": "Section created successfully.",
-            }
+            conn.commit()
+
+            # Return the full section object for a rich API response
+            section_data["section_id"] = section_id
+            return section_data
+
     except Error as e:
         conn.rollback()
-        return {"success": False, "message": str(e)}
+        # Raise a generic exception for database errors
+        raise Exception(f"Database error on section creation: {e}")
+    except ValueError as e:
+        conn.rollback()
+        # Raise ValueError for business logic failures (e.g., duplicate CRN)
+        raise e
 
 
 def promote_student_to_ta(
@@ -296,20 +334,37 @@ def demote_ta_to_student(conn, section_id: int, student_gwid: str):
 
 def delete_section_fully(conn, section_id: int):
     """
-    Deletes section + cleanups files + audit log.
+    Deletes a section and all associated data, including a mandatory filesystem purge.
+    This function follows a fail-fast approach: if file cleanup fails, the database
+    is left untouched to prevent orphaned records.
     """
+    stud_path = STUDENT_DIR / str(section_id)
+    inst_path = INSTRUCTOR_DIR / str(section_id)
+
+    # --- STEP 1: Filesystem Purge (MANDATORY & FAIL-FAST) ---
     try:
-        # 1. Clean Filesystem
-        stud_path = STUDENT_DIR / str(section_id)
-        inst_path = INSTRUCTOR_DIR / str(section_id)
-
-        if stud_path.exists():
-            shutil.rmtree(stud_path)
-        if inst_path.exists():
+        print(f"ADMIN PURGE: Targeting instructor directory: {inst_path}")
+        if inst_path.exists() and inst_path.is_dir():
             shutil.rmtree(inst_path)
+            print(f"ADMIN PURGE: Successfully deleted {inst_path}")
 
-        # 2. Clean Database
+        print(f"ADMIN PURGE: Targeting student submission directory: {stud_path}")
+        if stud_path.exists() and stud_path.is_dir():
+            shutil.rmtree(stud_path)
+            print(f"ADMIN PURGE: Successfully deleted {stud_path}")
+
+    except OSError as e:
+        # If file deletion fails, stop immediately and report the error.
+        # DO NOT proceed to delete database records, as this would violate Law #2.
+        error_message = f"CRITICAL: Filesystem purge failed for section {section_id}. DB records were NOT deleted. Error: {e}"
+        print(f"❌ {error_message}")
+        return {"success": False, "message": error_message}
+
+    # --- STEP 2: Database Record Deletion ---
+    # This step only runs if the filesystem purge was successful.
+    try:
         with conn.cursor() as cursor:
+            # The order is important to respect foreign key constraints.
             cursor.execute(
                 "DELETE FROM shared_files WHERE section_id = %s", (section_id,)
             )
@@ -318,15 +373,37 @@ def delete_section_fully(conn, section_id: int):
             )
             cursor.execute("DELETE FROM sections WHERE section_id = %s", (section_id,))
 
+            rows_affected = cursor.rowcount
+            if rows_affected == 0:
+                # This can happen if the section_id is invalid.
+                conn.rollback()
+                return {
+                    "success": False,
+                    "message": f"Section with ID {section_id} not found.",
+                }
+
             log_audit_action(
-                conn, "ADMIN", "SECTION_DELETE", None, f"Deleted Section {section_id}"
+                conn,
+                "ADMIN",
+                "SECTION_DELETE",
+                None,
+                f"Deleted Section {section_id} and all associated files.",
             )
             conn.commit()
-            return {"success": True, "message": "Section deleted."}
+            print(
+                f"ADMIN PURGE: Successfully deleted DB records for section {section_id}"
+            )
+            return {
+                "success": True,
+                "message": "Section and all associated files were successfully deleted.",
+            }
 
-    except Exception as e:
+    except Error as e:
         conn.rollback()
-        return {"success": False, "message": str(e)}
+        # This is a severe state: files were deleted but the DB records remain.
+        error_message = f"CRITICAL: DB cleanup failed for section {section_id} AFTER successful file purge. Manual DB cleanup may be required. Error: {e}"
+        print(f"❌ {error_message}")
+        return {"success": False, "message": error_message}
 
 
 def import_roster_data(conn, section_id: int, students_data: list):

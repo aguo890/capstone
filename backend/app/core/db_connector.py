@@ -13,7 +13,7 @@ DB_CONFIG = {
     "host": os.getenv("SQL_HOST", "localhost"),
     "user": os.getenv("SQL_USER", "root"),
     "password": os.getenv("SQL_PASS", ""),
-    "database": os.getenv("SQL_DB", "testing_facility_database"),
+    "database": os.getenv("SQL_DB", ""),
     "autocommit": False,
     "charset": "utf8mb4",
     "collation": "utf8mb4_unicode_ci",
