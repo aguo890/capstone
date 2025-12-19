@@ -9,7 +9,7 @@ def get_all_shared_files(conn):
     try:
         with conn.cursor(dictionary=True) as cursor:
             cursor.execute(
-                "SELECT id, section_id, original_filename, stored_filename, file_type, file_size, upload_timestamp AS uploaded_at FROM shared_files WHERE user_id IS NULL ORDER BY upload_timestamp DESC"
+                "SELECT id, section_id, original_filename, stored_filename, file_type, file_size, uploaded_at  FROM shared_files WHERE user_id IS NULL ORDER BY uploaded_at DESC"
             )
             return cursor.fetchall()
     except Error:
@@ -61,7 +61,7 @@ def get_student_submissions_view(conn, section_id: int):
                     sf.original_filename, 
                     sf.stored_filename, 
                     sf.file_size, 
-                    sf.upload_timestamp AS uploaded_at,
+                    sf.uploaded_at  ,
                     u.gwid, 
                     u.first_name, 
                     u.last_name, 
@@ -69,7 +69,7 @@ def get_student_submissions_view(conn, section_id: int):
                 FROM shared_files sf
                 JOIN users u ON sf.user_id = u.gwid
                 WHERE sf.section_id = %s AND sf.user_id IS NOT NULL
-                ORDER BY sf.upload_timestamp DESC
+                ORDER BY sf.uploaded_at DESC
             """
             cursor.execute(query, (section_id,))
             return cursor.fetchall()
@@ -200,7 +200,7 @@ def get_file_by_id(conn, file_id: int):
         with conn.cursor(dictionary=True) as cursor:
             query = """
                 SELECT id, user_id, section_id, original_filename, stored_filename, file_type, file_size, 
-                       upload_timestamp AS uploaded_at 
+                       uploaded_at   
                 FROM shared_files WHERE id = %s
             """
             cursor.execute(query, (file_id,))
@@ -217,10 +217,10 @@ def get_instructor_files_for_section(conn, section_id: int):
         with conn.cursor(dictionary=True) as cursor:
             query = """
                 SELECT id, original_filename, stored_filename, file_type, file_size, section_id, 
-                       upload_timestamp AS uploaded_at
+                       uploaded_at  
                 FROM shared_files
                 WHERE section_id = %s AND user_id IS NULL
-                ORDER BY upload_timestamp DESC
+                ORDER BY uploaded_at DESC
             """
             cursor.execute(query, (section_id,))
             return cursor.fetchall()

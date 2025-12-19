@@ -52,10 +52,10 @@ def list_my_submissions(
         with db.cursor(dictionary=True) as cursor:
             query = """
                 SELECT id, original_filename, stored_filename, file_type, file_size, 
-                       upload_timestamp AS uploaded_at, section_id
+                       uploaded_at, section_id
                 FROM shared_files
                 WHERE section_id = %s AND user_id = %s
-                ORDER BY upload_timestamp DESC
+                ORDER BY uploaded_at DESC
             """
             cursor.execute(query, (section_id, actor_gwid))
             return cursor.fetchall()

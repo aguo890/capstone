@@ -284,43 +284,49 @@ export const FileSharingPage = () => {
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>File Name</th>
-                                        <th>Size</th>
-                                        <th>Date</th>
-                                        <th>Actions</th>
+                                        <th className="col-name">File Name</th>
+                                        <th className="col-center col-size">Size</th>
+                                        <th className="col-center col-date">Uploaded On</th>
+                                        <th className="col-center col-actions">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {files.map((file) => (
                                         <tr key={file.id}>
-                                            <td title={file.original_filename}>{file.original_filename}</td>
-                                            <td>{formatBytes(file.file_size)}</td>
-                                            <td>{new Date(file.uploaded_at).toLocaleDateString()}</td>
-                                            <td>
-                                                {/* FIXED: Download link points to secure ID-based route with Token */}
-                                                <button
-                                                    className="download-link"
-                                                    onClick={() => {
-                                                        const token = localStorage.getItem('token');
-                                                        fetch(`${API_BASE_URL}/api/files/download/${file.id}`, {
-                                                            headers: { Authorization: `Bearer ${token}` }
-                                                        })
-                                                            .then(resp => resp.blob())
-                                                            .then(blob => {
-                                                                const url = window.URL.createObjectURL(blob);
-                                                                const a = document.createElement('a');
-                                                                a.href = url;
-                                                                a.download = file.original_filename;
-                                                                a.click();
+                                            <td className="filename-cell" title={file.original_filename}>{file.original_filename}</td>
+                                            <td className="col-center">{formatBytes(file.file_size)}</td>
+                                            <td className="col-center">{new Date(file.uploaded_at).toLocaleString()}</td>
+                                            <td className="col-center">
+                                                <div className="file-actions">
+                                                    <button
+                                                        className="btn btn-secondary"
+                                                        title="Download file"
+                                                        onClick={() => {
+                                                            const token = localStorage.getItem('token');
+                                                            fetch(`${API_BASE_URL}/api/files/download/${file.id}`, {
+                                                                headers: { Authorization: `Bearer ${token}` }
                                                             })
-                                                            .catch(e => alert("Download failed"));
-                                                    }}
-                                                >
-                                                    Download
-                                                </button>
-                                                <button className="delete-button" onClick={() => handleDelete(file.id, file.original_filename)}>
-                                                    Delete
-                                                </button>
+                                                                .then(resp => resp.blob())
+                                                                .then(blob => {
+                                                                    const url = window.URL.createObjectURL(blob);
+                                                                    const a = document.createElement('a');
+                                                                    a.href = url;
+                                                                    a.download = file.original_filename;
+                                                                    a.click();
+                                                                    window.URL.revokeObjectURL(url); // Clean up the object URL
+                                                                })
+                                                                .catch(e => alert("Download failed"));
+                                                        }}
+                                                    >
+                                                        <i className="icon fa-solid fa-download"></i>
+                                                    </button>
+                                                    <button
+                                                        className="btn btn-danger"
+                                                        title="Delete file"
+                                                        onClick={() => handleDelete(file.id, file.original_filename)}>
+                                                        <i className="icon fa-solid fa-trash-can"></i>
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -330,27 +336,85 @@ export const FileSharingPage = () => {
                     </div>
                 </div>
 
-                {/* Config Panel (Visual only for now) */}
+                {/* This panel is now ALWAYS in the DOM. Its visibility is controlled by CSS. */}
                 <div className="config-panel-placeholder">
+                    {/* Header */}
                     <div className="config-header">
-                        <h3>Configuration</h3>
+                        <div>
+                            <h3>Submission Configuration</h3>
+                            <p>Enforce specific file submissions from students.</p>
+                        </div>
+                        {/* NEW: Segmented Control for Activation */}
                         <div className={`config-toggle-group ${isConfigurationActive ? 'is-active' : ''}`}>
+                            {/* The background now gets a class to change its color */}
                             <div className={`toggle-active-bg ${isConfigurationActive ? 'enforced' : 'disabled'}`}></div>
-                            <button className={!isConfigurationActive ? 'active' : ''} onClick={() => setIsConfigurationActive(false)}>Disabled</button>
-                            <button className={isConfigurationActive ? 'active' : ''} onClick={() => setIsConfigurationActive(true)}>Enforced</button>
+                            <button
+                                className={!isConfigurationActive ? 'active' : ''}
+                                onClick={() => setIsConfigurationActive(false)}
+                            >
+                                <i className="fa-solid fa-lock-open"></i> Disabled
+                            </button>
+                            <button
+                                className={isConfigurationActive ? 'active' : ''}
+                                onClick={() => setIsConfigurationActive(true)}
+                            >
+                                <i className="fa-solid fa-lock"></i> Enforced
+                            </button>
                         </div>
                     </div>
+
+                    {/* NEW: Wrapper to disable form area when inactive */}
                     <div className={`config-form-area ${!isConfigurationActive ? 'is-disabled' : ''}`}>
-                        {requirements.map((req) => (
-                            <div className="requirement-row" key={req.id}>
-                                <input value={req.filename} onChange={(e) => handleRequirementChange(req.id, 'filename', e.target.value)} placeholder="Filename" />
-                                <input value={req.filetype} onChange={(e) => handleRequirementChange(req.id, 'filetype', e.target.value)} className="extension-input" />
-                                <button className="remove-row-btn" onClick={() => handleRemoveRequirement(req.id)}>&times;</button>
-                            </div>
-                        ))}
+                        {/* List of Requirement Rows */}
+                        <div className="requirement-rows-list">
+                            {requirements.length === 0 ? (
+                                <div className="empty-state-message">
+                                    <p>No requirements defined. Click "Add Requirement" to begin.</p>
+                                </div>
+                            ) : (
+                                requirements.map((req) => (
+                                    <div className="requirement-row" key={req.id}>
+                                        <input
+                                            type="text"
+                                            placeholder="Required Filename (no extension)"
+                                            value={req.filename}
+                                            onChange={(e) => handleRequirementChange(req.id, 'filename', e.target.value)}
+                                        />
+                                        <input
+                                            type="text"
+                                            placeholder=".ext"
+                                            value={req.filetype}
+                                            onChange={(e) => handleRequirementChange(req.id, 'filetype', e.target.value)}
+                                            className={`extension-input ${!isValidExtension(req.filetype) ? 'input-invalid' : ''}`}
+                                            title="Must start with a '.' and contain only letters/numbers."
+                                        />
+                                        <button
+                                            className="remove-row-btn"
+                                            onClick={() => handleRemoveRequirement(req.id)}
+                                            title="Remove requirement"
+                                        >
+                                            &times;
+                                        </button>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        {/* Panel Actions */}
                         <div className="panel-actions">
-                            <button className="btn btn-secondary" onClick={handleAddRequirement}>+ Add</button>
-                            <button className="btn btn-primary" onClick={() => console.log(requirements)}>Save</button>
+                            <button className="btn btn-secondary" onClick={handleAddRequirement}>
+                                + Add Requirement
+                            </button>
+                            <button
+                                className="btn btn-primary"
+                                onClick={() => console.log(requirements)}
+                                disabled={
+                                    requirements.length === 0 ||
+                                    requirements.some(req => !isValidExtension(req.filetype) || req.filename.trim() === '')
+                                }
+                            >
+                                Save Configuration
+                            </button>
                         </div>
                     </div>
                 </div>
