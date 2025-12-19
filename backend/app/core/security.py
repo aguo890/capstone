@@ -2,7 +2,7 @@ import os
 from typing import List, Optional
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials  # <-- CHANGE THIS
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -26,11 +26,14 @@ def hash_password(password: str) -> str:
 # Must match settings in auth router
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-here-change-in-production")
 ALGORITHM = "HS256"
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
+# This new scheme tells the docs to expect a simple Bearer token, which
+# is correct for our multi-step 2FA login flow.
+bearer_scheme = HTTPBearer()
 
 
 def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(database.get_db)
+    credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
+    db: Session = Depends(database.get_db),
 ):
     """
     Decodes the JWT and retrieves the authoritative user record from the DB.
@@ -43,6 +46,7 @@ def get_current_user(
     )
 
     try:
+        token = credentials.credentials  # <-- ADD THIS LINE to extract the token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
         if email is None:

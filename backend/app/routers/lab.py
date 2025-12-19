@@ -1,3 +1,4 @@
+# lab.py
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from ..core import database
@@ -52,28 +53,6 @@ def update_room_layout(
     return result
 
 
-@router.post("/simulate/event")
-def trigger_simulation(
-    section_id: int = 1,
-    db=Depends(get_db),
-    admin_user: dict = Depends(require_admin),
-):
-    return database.simulate_live_activity(conn=db, section_id=section_id)
-
-
-@router.post("/simulate/bulk")
-def trigger_bulk_simulation(
-    action: str = "random",
-    count: int = 5,
-    section_id: int = 1,
-    db=Depends(get_db),
-    admin_user: dict = Depends(require_admin),
-):
-    return database.simulate_bulk_activity(
-        conn=db, action_type=action, count=count, section_id=section_id
-    )
-
-
 @router.post("/uplink")
 async def device_uplink(payload: DeviceUplinkRequest):
     data = payload.dict()
@@ -84,15 +63,3 @@ async def device_uplink(payload: DeviceUplinkRequest):
 @router.get("/activity/students")
 def get_student_activity(db=Depends(get_db)):
     return database.get_online_students(db)
-
-
-@router.post("/admin/actions/flush_room")
-def force_flush_lab_room(db=Depends(get_db), admin_user: dict = Depends(require_admin)):
-    try:
-        cleared_count = database.force_room_flush(conn=db)
-        return {
-            "status": "success",
-            "message": f"Successfully flushed {cleared_count} connections.",
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
