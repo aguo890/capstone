@@ -171,7 +171,7 @@ def _recreate_tables(cursor):
             stored_filename VARCHAR(255) NOT NULL,
             file_type VARCHAR(100) DEFAULT 'application/octet-stream',
             file_size BIGINT DEFAULT 0,
-            upload_timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+            uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(gwid) ON DELETE SET NULL,
             FOREIGN KEY (section_id) REFERENCES sections(section_id) ON DELETE SET NULL
         )

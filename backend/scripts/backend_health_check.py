@@ -1271,7 +1271,7 @@ def test_database_schema_validation():
             "stored_filename",
             "file_type",
             "file_size",
-            "upload_timestamp",
+            "uploaded_at",
         ],
         "audit_logs": [
             "id",

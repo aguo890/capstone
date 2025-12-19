@@ -15,7 +15,7 @@ interface StudentSubmissionRow {
     original_filename: string | null;
     stored_filename: string | null;
     file_size: number | null;
-    upload_timestamp: string | null;
+    uploaded_at: string | null;
     computer_name: string | null;
 }
 
@@ -194,7 +194,7 @@ export const SubmittedFilesPage = () => {
             `"${row.computer_name || 'Offline'}"`,
             `"${row.original_filename || 'No Submission'}"`,
             `"${row.file_size || 0}"`,
-            `"${row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : '-'}"`
+            `"${row.uploaded_at ? new Date(row.uploaded_at).toLocaleString() : '-'}"`
         ]);
 
         const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
@@ -392,8 +392,8 @@ export const SubmittedFilesPage = () => {
                                 <th className="sortable col-center col-size" onClick={() => requestSort('file_size')}>
                                     Size <i className={`icon fa-solid ${getSortIcon('file_size')}`}></i>
                                 </th>
-                                <th className="sortable col-center col-date" onClick={() => requestSort('upload_timestamp')}>
-                                    Uploaded <i className={`icon fa-solid ${getSortIcon('upload_timestamp')}`}></i>
+                                <th className="sortable col-center col-date" onClick={() => requestSort('uploaded_at')}>
+                                    Uploaded <i className={`icon fa-solid ${getSortIcon('uploaded_at')}`}></i>
                                 </th>
                                 <th className="col-center col-actions">Actions</th>
                             </tr>
@@ -409,7 +409,7 @@ export const SubmittedFilesPage = () => {
                                         {row.original_filename || <span className="no-submission">No Submission</span>}
                                     </td>
                                     <td className="col-center">{row.file_size !== null ? formatBytes(row.file_size) : "-"}</td>
-                                    <td className="col-center">{row.upload_timestamp ? new Date(row.upload_timestamp).toLocaleString() : "-"}</td>
+                                    <td className="col-center">{row.uploaded_at ? new Date(row.uploaded_at).toLocaleString() : "-"}</td>
                                     <td className="col-center">
                                         {row.file_id && row.stored_filename && activeSectionId ? (
                                             <button
