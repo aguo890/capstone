@@ -89,6 +89,43 @@ npm start
 
 ---
 
+## Sprint Goals Jan - May
+
+### Jan
+
+- Gustavo: Focus on improving the installation and setup process for student devices. Develop scripts for post-imaging. Help develop testing event.
+- Aaron:
+- Joe:
+- Evelina:
+
+### Feb
+
+- Gustavo: Refine testing event planning. Continue to make improvements to code in preperation for testing event.
+- Aaron:
+- Joe:
+- Evelina:
+
+### Mar
+
+- Gustavo: Review results from testing event and make improvements.
+- Aaron:
+- Joe:
+- Evelina:
+
+### Apr
+
+- Gustavo: Prepare final demo material and begin preperation for implementing the product into the testing facility.
+- Aaron:
+- Joe:
+- Evelina:
+
+### May
+
+- Gustavo: Wrap up class requirements and complete installation into the testing facility.
+- Aaron:
+- Joe:
+- Evelina:
+
 ### License
 
 This project is licensed under the **MIT License**.
