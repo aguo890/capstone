@@ -40,3 +40,8 @@ stop:
 
 .PHONY: all
 all: build run
+
+.PHONY: push
+push:
+	@echo "Running smart push..."
+	backend\venv\Scripts\python scripts\smart_push.py

@@ -13,6 +13,7 @@ load_dotenv()
 
 # --- CONFIGURATION ---
 DB_HOST = os.getenv("SQL_HOST", "db")
+DB_PORT = int(os.getenv("SQL_PORT", 3306))  # Default MySQL port
 DB_USER = os.getenv("SQL_USER", "user")
 DB_PASSWORD = os.getenv("SQL_PASS", "password")
 DB_NAME = os.getenv("SQL_DB", "jega_db")
@@ -23,7 +24,11 @@ def get_db_connection():
     """Creates and returns a new database connection."""
     try:
         connection = mysql.connector.connect(
-            host=DB_HOST, user=DB_USER, password=DB_PASSWORD, database=DB_NAME
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+            database=DB_NAME,
         )
         if connection.is_connected():
             return connection

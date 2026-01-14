@@ -1,8 +1,10 @@
 import axios from 'axios';
 
 // Create a new instance of axios
+// Uses VITE_API_URL if set (Production), falls back to localhost (Dev)
 const api = axios.create({
-    baseURL: 'http://localhost:8000', // Your API base URL
+    // Webpack/Create-React-App uses process.env and requires REACT_APP_ prefix
+    baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8000',
 });
 
 // Use an interceptor to add the auth token to every request
