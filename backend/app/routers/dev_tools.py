@@ -28,17 +28,56 @@ NUM_SECTIONS = 25
 # --- END CONFIGURATION ---
 
 
-def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
+def _ensure_database_exists():
+    """Creates the database if it doesn't exist, then reconnects to it."""
+    from ..core.database import DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME
+    
+    print("  - Checking if database exists...")
+    try:
+        # Connect without specifying a database
+        temp_conn = mysql.connector.connect(
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+        )
+        temp_cursor = temp_conn.cursor()
+        temp_cursor.execute(f"CREATE DATABASE IF NOT EXISTS {DB_NAME}")
+        temp_cursor.close()
+        temp_conn.close()
+        print(f"  - ✅ Database '{DB_NAME}' is ready.")
+        
+        # Now connect to the actual database
+        conn = mysql.connector.connect(
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+            database=DB_NAME,
+        )
+        return conn
+    except Error as e:
+        print(f"  - ❌ Failed to create/connect to database: {e}")
+        raise e
+
+
+def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None):
     """
     JEGA COMPREHENSIVE SEED v3.0 (Optimized High-Volume)
     Wipes and programmatically rebuilds the database using a single transaction for maximum speed.
+    Creates the database if it doesn't exist.
     """
     print("--- 🚀 Starting Optimized High-Volume Seeding v3.0 🚀 ---")
+    
+    # If no connection provided or database doesn't exist, create it
+    if conn is None:
+        conn = _ensure_database_exists()
+    
     cursor = conn.cursor()
 
     try:
-        # --- 1. PRE-SEED PREPARATION: WIPE DATA & DISABLE CONSTRAINTS ---
-        print("  - Step 1: Wiping data and preparing for bulk load...")
+        # --- 1. PRE-SEED PREPARATION: WIPE DATA & RECREATE SCHEMA ---
+        print("  - Step 1: Recreating database schema...")
         base_data_dir = Path(__file__).resolve().parent.parent / "data"
         instructor_files_path = base_data_dir / "instructor_files"
         student_submissions_path = base_data_dir / "student_submissions"
@@ -50,34 +89,45 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
         os.makedirs(instructor_files_path, exist_ok=True)
         os.makedirs(student_submissions_path, exist_ok=True)
 
-        tables_to_truncate = [
-            "audit_logs",
-            "enrollments",
-            "shared_files",
-            "active_connections",
-            "layout_tables",
-            "devices",
-            "sections",
-            "users",
-        ]
-
-        # OPTIMIZATION: Disable checks for the entire operation
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 0;")
-        for table in tables_to_truncate:
-            cursor.execute(f"TRUNCATE TABLE {table};")
-        print("  - ✅ Step 1 Complete: Wipe successful, constraints disabled.")
+        # Use _recreate_tables from database.py to properly drop and recreate schema
+        database._recreate_tables(cursor)
+        conn.commit()
+        print("  - ✅ Step 1 Complete: Schema recreated successfully.")
 
         # --- DATA GENERATION (IN-MEMORY) ---
         print("  - Step 2: Generating all data in-memory...")
         hashed_pw = hash_password("hardtoguesspassword")
 
         # Generate Users
+        # --- Core Test Accounts (from seed_development_data) ---
         users_to_seed = [
-            ("G00000001", "admin@test.com", hashed_pw, "Admin", "User", "admin"),
-            ("G99999999", "s_ta_hybrid@test.com", hashed_pw, "Hybrid", "TA", "student"),
+            # Primary Test Admin
+            ("G99999999", "admin@test.com", hashed_pw, "Super", "Admin", "admin"),
+            # Test Instructors
+            ("G88888888", "prof@test.com", hashed_pw, "Jega", "Capstone", "instructor"),
+            ("G77777777", "other_prof@test.com", hashed_pw, "John", "Doe", "instructor"),
+            # Real Admin (ensure they exist after a Dev Seed wipe)
+            ("G33870729", "aguo890@gwmail.gwu.edu", hashed_pw, "Aaron", "Guo", "admin"),
         ]
-        instructor_gwids = [f"G1{i:07d}" for i in range(NUM_INSTRUCTORS)]
-        student_gwids = [f"G2{i:07d}" for i in range(NUM_STUDENTS)] + ["G99999999"]
+
+        # --- Test Students A-Z (from seed_development_data) ---
+        # These have predictable GWIDs for testing (G10000000 - G10000025)
+        test_student_gwids = set()
+        for i, char in enumerate("abcdefghijklmnopqrstuvwxyz"):
+            gwid = f"G{10000000 + i}"
+            email = f"student_{char}@test.com"
+            first_name = char.upper()
+            last_name = f"Student_{char.upper()}"
+            users_to_seed.append((gwid, email, hashed_pw, first_name, last_name, "student"))
+            test_student_gwids.add(gwid)
+
+        # --- Dynamically Generated Instructors and Students ---
+        # NOTE: student_gwids is for enrollments only. User records are generated separately below.
+        # Use G3XXXXXXX for instructors to avoid collision with test students (G10000000-G10000025)
+        instructor_gwids = [f"G3{i:07d}" for i in range(NUM_INSTRUCTORS)]
+        dynamic_student_gwids = [f"G2{i:07d}" for i in range(NUM_STUDENTS)]
+        # For enrollments, include both dynamic and test students
+        student_gwids = dynamic_student_gwids + list(test_student_gwids)
         for i, gwid in enumerate(instructor_gwids):
             last_name = fake.last_name()
             users_to_seed.append(
@@ -90,7 +140,8 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
                     "instructor",
                 )
             )
-        for i, gwid in enumerate([g for g in student_gwids if g != "G99999999"]):
+        # Generate dynamic students (G2XXXXXXX) - test students already added above
+        for i, gwid in enumerate(dynamic_student_gwids):
             last_name = fake.last_name()
             users_to_seed.append(
                 (
@@ -103,7 +154,38 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
                 )
             )
 
-        # Generate Sections
+        # --- Generate Sections ---
+        # Create a lookup for test student GWIDs by letter
+        user_gwids = {f"student_{char}": f"G{10000000 + i}" for i, char in enumerate("abcdefghijklmnopqrstuvwxyz")}
+        user_gwids["admin"] = "G99999999"
+        user_gwids["prof"] = "G88888888"
+        user_gwids["other_prof"] = "G77777777"
+
+        # Specific GWU courses from seed_development_data
+        gw_sections = [
+            # (crn, subject, section_number, course_name, instructor_gwid)
+            ("43685", "CSCI 1111", "10", "Introduction to Software Development", user_gwids["prof"]),
+            ("43686", "CSCI 1111", "11", "Introduction to Software Development", user_gwids["prof"]),
+            ("44900", "CSCI 1012", "10", "Introduction to Programming with Python", user_gwids["prof"]),
+            ("46084", "CSCI 1012", "12", "Introduction to Programming with Python", user_gwids["prof"]),
+            ("43428", "CSCI 1022", "10", "Introduction to Internet Technology", user_gwids["prof"]),
+            ("43433", "CSCI 1023", "10", "Introduction to Web Software Development", user_gwids["prof"]),
+            ("43687", "CSCI 2113", "10", "Data Structures and Algorithms", user_gwids["prof"]),
+            ("43688", "CSCI 4531", "10", "Operating Systems", user_gwids["other_prof"]),
+        ]
+
+        # Build sections_to_seed with auto-incrementing section_id, track IDs by key
+        sections_to_seed = []
+        section_id_map = {}  # Maps "CSCI 1111-10" -> section_id
+        next_section_id = 1
+
+        for crn, subject, sect_num, course_name, prof_id in gw_sections:
+            section_key = f"{subject}-{sect_num}"
+            sections_to_seed.append((next_section_id, crn, subject, sect_num, course_name, prof_id))
+            section_id_map[section_key] = next_section_id
+            next_section_id += 1
+
+        # Also add dynamically generated sections for high-volume testing
         course_templates = {
             "1000": [("CSCI", "Intro to Programming")],
             "2000": [("CSCI", "Data Structures")],
@@ -111,30 +193,49 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
             "4000": [("CSCI", "Computer Security")],
             "6000": [("CSCI", "Advanced Software Paradigms")],
         }
-        sections_to_seed = []
-        section_ids = list(range(1, NUM_SECTIONS + 1))
-        for i, section_id in enumerate(section_ids):
+        for i in range(NUM_SECTIONS):
             level = random.choice(list(course_templates.keys()))
             subject, name = random.choice(course_templates[level])
-            sections_to_seed.append(
-                (
-                    section_id,
-                    f"2{i:04d}",
-                    subject,
-                    f"{random.randint(int(level), int(level)+999)}-10",
-                    name,
-                    random.choice(instructor_gwids),
-                )
-            )
+            sections_to_seed.append((
+                next_section_id,
+                f"9{i:04d}",  # CRN starting with 9 to avoid collision
+                subject,
+                f"{random.randint(int(level), int(level)+999)}-{10 + i}",
+                name,
+                random.choice(instructor_gwids),
+            ))
+            next_section_id += 1
 
-        # Generate Enrollments
+        # All section IDs for random enrollment purposes
+        all_section_ids = list(range(1, next_section_id))
+
+        # --- Generate Enrollments ---
         enrollments_to_seed = []
-        ta_section, student_section = random.sample(section_ids, 2)
-        enrollments_to_seed.extend(
-            [("G99999999", ta_section, "ta"), ("G99999999", student_section, "student")]
-        )
-        for gwid in [g for g in student_gwids if g != "G99999999"]:
-            for section_id in random.sample(section_ids, random.randint(1, 4)):
+
+        # Specific enrollments from seed_development_data (for predictable testing)
+        # CSCI 1111-10: student_a is TA, students b-m are enrolled
+        enrollments_to_seed.append((user_gwids["student_a"], section_id_map["CSCI 1111-10"], "ta"))
+        for char in "bcdefghijklm":
+            enrollments_to_seed.append((user_gwids[f"student_{char}"], section_id_map["CSCI 1111-10"], "student"))
+
+        # CSCI 1111-11: student_n is TA, students a,o-z are enrolled
+        enrollments_to_seed.append((user_gwids["student_n"], section_id_map["CSCI 1111-11"], "ta"))
+        for char in "aopqrstuvwxyz":
+            enrollments_to_seed.append((user_gwids[f"student_{char}"], section_id_map["CSCI 1111-11"], "student"))
+
+        # CSCI 2113-10: student_c is TA, students a,d,e,f,g are enrolled
+        enrollments_to_seed.append((user_gwids["student_c"], section_id_map["CSCI 2113-10"], "ta"))
+        for char in "adefg":
+            enrollments_to_seed.append((user_gwids[f"student_{char}"], section_id_map["CSCI 2113-10"], "student"))
+
+        # CSCI 4531-10: prof is enrolled as student, students x,y,z are enrolled
+        enrollments_to_seed.append((user_gwids["prof"], section_id_map["CSCI 4531-10"], "student"))
+        for char in "xyz":
+            enrollments_to_seed.append((user_gwids[f"student_{char}"], section_id_map["CSCI 4531-10"], "student"))
+
+        # Also add random enrollments for dynamic students (high-volume testing)
+        for gwid in dynamic_student_gwids:
+            for section_id in random.sample(all_section_ids, random.randint(1, 4)):
                 enrollments_to_seed.append((gwid, section_id, "student"))
 
         print("  - ✅ Step 2 Complete: Data generated.")
@@ -178,7 +279,7 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
         # Only create a few files to keep seeding fast
         # (This part is I/O bound to disk, not DB)
         shared_files_to_insert = []
-        for section_id in section_ids[:5]:
+        for section_id in all_section_ids[:5]:
             section_path = instructor_files_path / str(section_id)
             os.makedirs(section_path, exist_ok=True)
             original_name, stored_name = (
@@ -220,12 +321,13 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection):
 
 
 @router.post("/seed")
-def seed_dev_env(db=Depends(database.get_db)):
-    """DEV ONLY: Wipes DB and performs an optimized, high-volume data seed."""
+def seed_dev_env():
+    """DEV ONLY: Wipes DB and performs an optimized, high-volume data seed. Creates DB if it doesn't exist."""
     if not IS_DEV:
         raise HTTPException(status_code=403, detail="Not in Development Mode")
     try:
-        comprehensive_seed_database_v3(db)
+        # Don't use Depends(get_db) - let the seeder create the DB if needed
+        comprehensive_seed_database_v3(conn=None)
         return {
             "message": "Development environment seeded successfully with high-volume data."
         }
