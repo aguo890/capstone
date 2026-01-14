@@ -322,17 +322,16 @@ echo "192.168.88.249 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9x
 echo "localghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm46lsPzRvVLJl2od4rs" >> ~/.ssh/known_hosts
 echo "local.ghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm46lsPzRvVLJl2od4rs" >> ~/.ssh/known_hosts
 
-sudo groupadd student
+sudo groupadd -g 2001 student
 sudo setfacl -m g:student:- -R /usr/bin/gnome-control-center
 sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
 echo -e "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc" | sudo tee /etc/yum.repos.d/vscode.repo > /dev/null
 sudo dnf upgrade -y
 sudo dnf install -y cmake code firefox gcc gdb git java-21-openjdk-devel make python3 python3-virtualenv valgrind ripgrep neovim helix nano
-sudo rm -rf /home/student/.vscode/extensions/
 sudo rm -rf /opt/home_template/.vscode/extensions/
 sudo mkdir -p /opt/home_template/.vscode/extensions
-su student -c "code --install-extension ms-python.debugpy --install-extension ms-python.python --install-extension ms-python.vscode-pylance --install-extension ms-toolsai.jupyter --install-extension ms-vscode.cpptools --install-extension redhat.java --install-extension vscjava.vscode-gradle --install-extension vscjava.vscode-java-debug --install-extension vscjava.vscode-java-dependency --install-extension vscjava.vscode-java-pack --install-extension vscjava.vscode-java-test --install-extension vscjava.vscode-maven"
-sudo mv /home/student/.vscode/extensions/ /opt/home_template/.vscode
+code --install-extension ms-python.debugpy --install-extension ms-python.python --install-extension ms-python.vscode-pylance --install-extension ms-toolsai.jupyter --install-extension ms-vscode.cpptools --install-extension redhat.java --install-extension vscjava.vscode-gradle --install-extension vscjava.vscode-java-debug --install-extension vscjava.vscode-java-dependency --install-extension vscjava.vscode-java-pack --install-extension vscjava.vscode-java-test --install-extension vscjava.vscode-maven
+sudo mv /home/admin/.vscode/extensions/ /opt/home_template/.vscode
 sudo chown -R root:root /opt/home_template/.vscode
 sudo setfacl -m g:student:- -R /usr/bin/gnome-boxes
 sudo setfacl -m g:student:- -R /usr/bin/gnome-calculator
@@ -355,6 +354,9 @@ cat << 'EOF' > /opt/home_template/.config/Code/User/settings.json
 }
 
 EOF
+
+#Copy over home template to /etc/skel for new accounts to use as default
+sudo cp -r /opt/home_template/ /etc/skel/
 
 mkdir -p $(dirname /etc/dconf/db/local.d/00-logout)
 cat << 'EOF' > /etc/dconf/db/local.d/00-logout

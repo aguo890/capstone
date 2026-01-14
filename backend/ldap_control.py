@@ -71,7 +71,7 @@ def create_ldap_user(gwid, posix_uid, first_name, last_name, email, password) ->
         "uidNumber": [str(posix_uid).encode()],
         "gidNumber": [b"2001"],
         "homeDirectory": [f"/home/{gwid}".encode()],
-        "loginShell": [b"/bin/sh"],
+        "loginShell": [b"/bin/bash"],
         "userPassword": [ldap_password.encode()],
     }
 
