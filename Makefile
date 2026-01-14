@@ -41,7 +41,14 @@ stop:
 .PHONY: all
 all: build run
 
+
+.PHONY: clean
+clean:
+	@echo "WARNING: This will delete all uploads and student submissions."
+	@echo "Running purge script..."
+	backend\venv\Scripts\python scripts\purge_data.py
+
 .PHONY: push
-push:
+push: clean
 	@echo "Running smart push..."
 	backend\venv\Scripts\python scripts\smart_push.py
