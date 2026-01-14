@@ -11,6 +11,30 @@ TEST_STUDENT = {
 }
 
 
+def test_filter_users_by_role(admin_session, api_url):
+    """
+    Test 1.5: Verifies that the /users endpoint correctly filters by role.
+    """
+    # 1. Fetch instructors
+    response_instructors = admin_session.get(f"{api_url}/api/admin/users?role=instructor")
+    assert response_instructors.status_code == 200
+    instructors = response_instructors.json()
+    
+    # 2. Verify all returned users are instructors
+    # Note: 'user_type' is the field name in the Pydantic model (aliased from 'role' in DB)
+    for user in instructors:
+        assert user["user_type"] == "instructor", f"Found non-instructor: {user}"
+
+    # 3. Fetch students explicitly to verify the filter works somewhat
+    # (Assuming there are students in the seeded DB)
+    response_students = admin_session.get(f"{api_url}/api/admin/users?role=student")
+    assert response_students.status_code == 200
+    students = response_students.json()
+    
+    for user in students:
+        assert user["user_type"] == "student", f"Found non-student: {user}"
+
+
 def test_user_creation_and_cleanup(admin_session, api_url):
     """
     Test 1: Verifies user creation, listing, and deletion via the admin router.

@@ -24,6 +24,22 @@ def get_all_users(conn: mysql.connector.MySQLConnection):
         return []
 
 
+def get_users_by_role(conn: mysql.connector.MySQLConnection, role: str):
+    """
+    ADMIN VIEW: Fetches users filtered by their role (e.g., 'instructor').
+    """
+    try:
+        with conn.cursor(dictionary=True) as cursor:
+            # FIX: Alias role as user_type to match Pydantic schema
+            query = "SELECT gwid, email, first_name, last_name, role AS user_type FROM users WHERE role = %s ORDER BY last_name, first_name"
+            cursor.execute(query, (role,))
+            users = cursor.fetchall()
+            return users
+    except Error as e:
+        print(f"Error fetching users by role {role}: {e}")
+        return []
+
+
 def get_user_by_gwid(conn: mysql.connector.MySQLConnection, gwid: str):
     """
     Retrieves a single user by GWID.
@@ -255,25 +271,37 @@ def get_user_by_email(conn, email: str):
         return None
 
 
-def get_user_for_auth(conn, email: str):
+def get_user_for_auth(conn, identifier: str):
     """
     THE SOURCE OF TRUTH FOR IDENTITY.
     Fetches user data, resolves 'user_type', checks TA status, and generates permissions.
+    Supports lookup by either email OR GWID.
     """
-    print(f"DEBUG : USER CRUD: Getting auth data for email: {email}")
+    import re
+    
+    # Detect if identifier is a GWID (G followed by exactly 8 digits)
+    is_gwid = bool(re.match(r'^G\d{8}$', identifier, re.IGNORECASE))
+    
+    print(f"DEBUG : USER CRUD: Getting auth data for {'GWID' if is_gwid else 'email'}: {identifier}")
 
     with conn.cursor(dictionary=True) as cursor:
         # 1. Get Core User Identity
         # CRITICAL: Alias 'role' as 'user_type' to match security.py expectations
-        query = """
-            SELECT gwid as id, gwid, email, password, first_name, last_name, role as user_type 
-            FROM users WHERE email = %s
-        """
-        cursor.execute(query, (email,))
+        if is_gwid:
+            query = """
+                SELECT gwid as id, gwid, email, password, first_name, last_name, role as user_type 
+                FROM users WHERE UPPER(gwid) = UPPER(%s)
+            """
+        else:
+            query = """
+                SELECT gwid as id, gwid, email, password, first_name, last_name, role as user_type 
+                FROM users WHERE email = %s
+            """
+        cursor.execute(query, (identifier,))
         user = cursor.fetchone()
 
         if not user:
-            print(f"❌ USER CRUD: No user found with email: {email}")
+            print(f"❌ USER CRUD: No user found with {'GWID' if is_gwid else 'email'}: {identifier}")
             return None
 
         # 2. Check Contextual TA Status

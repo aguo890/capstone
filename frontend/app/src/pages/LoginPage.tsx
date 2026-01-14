@@ -8,7 +8,7 @@ export const LoginPage = () => {
     // Removed unused navigate hook (AuthContext handles routing now)
 
     // State
-    const [email, setEmail] = useState('');
+    const [identifier, setIdentifier] = useState(''); // Email or GWID
     const [password, setPassword] = useState('hardtoguesspassword');
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(false);
@@ -17,6 +17,7 @@ export const LoginPage = () => {
     const [is2FAStep, setIs2FAStep] = useState(false);
     // const [otpCode, setOtpCode] = useState('');
     const [otpCode, setOtpCode] = useState(''); //Empty by default
+    const [userEmail, setUserEmail] = useState(''); // Actual email from server (for OTP verification)
 
 
     // Step 1: Validate Username/Password via API (Handles Dev Bypass)
@@ -29,7 +30,7 @@ export const LoginPage = () => {
             const response = await fetch('http://localhost:8000/api/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, password }),
+                body: JSON.stringify({ email: identifier, password }), // 'email' is the alias for identifier
             });
 
             const data = await response.json(); // Always parse JSON
@@ -46,6 +47,10 @@ export const LoginPage = () => {
                 auth.handleLoginSuccess(data);
             } else {
                 // Production Flow: Credentials OK -> Show 2FA Screen
+                // Store the actual email from server for OTP verification
+                if (data.email) {
+                    setUserEmail(data.email);
+                }
                 setIsLoading(false);
                 setIs2FAStep(true);
             }
@@ -65,10 +70,11 @@ export const LoginPage = () => {
 
         try {
             // Updated to modular path: /api/auth/verify-otp
+            // Use userEmail (actual email from server) for OTP verification
             const resp = await fetch('http://localhost:8000/api/auth/verify-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ email, otp: otpCode })
+                body: JSON.stringify({ email: userEmail, otp: otpCode })
             });
 
             const loginPayload = await resp.json(); // The payload is { token, user }
@@ -138,8 +144,8 @@ export const LoginPage = () => {
                                         type="text"
                                         id="email"
                                         placeholder="GWID (G...) or Email"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
+                                        value={identifier}
+                                        onChange={(e) => setIdentifier(e.target.value)}
                                         required
                                     />
                                 </div>
@@ -165,13 +171,13 @@ export const LoginPage = () => {
                     ) : (
                         // --- VIEW 2: MICROSOFT/GW STYLE 2FA ---
                         <div className="gw-2fa-container">
-                            <div className="current-email">{email}</div>
+                            <div className="current-email">{userEmail || identifier}</div>
                             <h2>Enter your verification code</h2>
 
                             <div className="auth-instruction">
                                 {/* Using a unicode Key symbol to mimic the keypad icon */}
                                 <div className="auth-icon">&#128290;</div>
-                                <p>Enter the code displayed in the email sent to: {email}</p>
+                                <p>Enter the code displayed in the email sent to: {userEmail}</p>
                             </div>
 
                             <form onSubmit={handleLoginStep2}>

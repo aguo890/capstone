@@ -41,18 +41,20 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
 def login(request: LogInRequest, db=Depends(database.get_db)):
     """
     Validates credentials. In DEV mode, fully bypasses 2FA for @test.com users.
+    Supports login via email OR GWID.
     """
-    print(f"Login attempt for user: {request.email}")
+    print(f"Login attempt for user: {request.identifier}")
 
-    user = user_crud.get_user_for_auth(db, request.email)
+    user = user_crud.get_user_for_auth(db, request.identifier)
 
     if not user or not security.verify_password(request.password, user["password"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+        raise HTTPException(status_code=401, detail="Invalid email/GWID or password.")
 
     # --- DEV MODE: 2FA COMPLETE BYPASS ---
-    if IS_DEV and request.email.endswith("@test.com"):
+    # Use the user's actual email (from DB) for the dev bypass check
+    if IS_DEV and user["email"].endswith("@test.com"):
         print(
-            f"⚠️ DEV MODE: Bypassing 2FA for {request.email}, creating token and returning payload."
+            f"⚠️ DEV MODE: Bypassing 2FA for {user['email']}, creating token and returning payload."
         )
 
         # FIXED: Include user_type in token to match DB field naming
@@ -80,14 +82,17 @@ def login(request: LogInRequest, db=Depends(database.get_db)):
         return {"token": access_token, "user": user_object}
 
     # --- PRODUCTION: STANDARD OTP FLOW ---
+    # Use the user's actual email from the database for OTP
+    user_email = user["email"]
     otp = generate_otp()
-    store_otp(request.email, otp)
-    send_email(request.email, otp)
+    store_otp(user_email, otp)
+    send_email(user_email, otp)
 
     return {
         "status": "ok",
         "message": "credentials verified",
-        "otp_required": True,  # <--- ADD THIS LINE
+        "otp_required": True,
+        "email": user_email,  # Return actual email for OTP verification (even when logged in via GWID)
     }
 
 
@@ -130,12 +135,12 @@ async def verify(payload: OTPPayload, db=Depends(database.get_db)):
 
 @router.post("/finalize-login")
 async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
-    # Step 1: Fetch User
-    user = user_crud.get_user_for_auth(db, request.email)
+    # Step 1: Fetch User (supports email or GWID)
+    user = user_crud.get_user_for_auth(db, request.identifier)
 
     # Step 2: Verify Password
     if not user or not security.verify_password(request.password, user["password"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+        raise HTTPException(status_code=401, detail="Invalid email/GWID or password.")
 
     # Step 3: Create JWT Token (FIXED: Include role)
     access_token = create_access_token(

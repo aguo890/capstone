@@ -430,9 +430,9 @@ def get_lab_layout(conn):
     """Retrieves all entries from the layout_tables."""
     try:
         with conn.cursor(dictionary=True) as cursor:
-            # FIX: Alias 'label' as 'name' and 'ui_x/ui_y' as 'position_x/position_y' to match test expectation
+            # Standardize on DB column names (label, ui_x, ui_y) to match Frontend & Pydantic
             cursor.execute(
-                "SELECT id, label AS name, start_device_id AS start, end_device_id AS end, ui_x AS position_x, ui_y AS position_y, width, height, rotation, grid_rows, grid_cols FROM layout_tables ORDER BY id"
+                "SELECT id, label, start_device_id AS start, end_device_id AS end, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols FROM layout_tables ORDER BY id"
             )
             layout = cursor.fetchall()
             if not layout:
@@ -440,11 +440,11 @@ def get_lab_layout(conn):
                 return [
                     {
                         "id": 1,
-                        "name": "Bench 1-10",  # Changed 'label' to 'name'
+                        "label": "Bench 1-10",
                         "start": 1,
                         "end": 10,
-                        "position_x": 50,  # Changed 'ui_x' to 'position_x'
-                        "position_y": 50,  # Changed 'ui_y' to 'position_y'
+                        "ui_x": 50,
+                        "ui_y": 50,
                         "width": 200,
                         "height": 120,
                         "rotation": 0,
@@ -453,11 +453,11 @@ def get_lab_layout(conn):
                     },
                     {
                         "id": 2,
-                        "name": "Bench 11-20",  # Changed 'label' to 'name'
+                        "label": "Bench 11-20",
                         "start": 11,
                         "end": 20,
-                        "position_x": 300,  # Changed 'ui_x' to 'position_x'
-                        "position_y": 50,  # Changed 'ui_y' to 'position_y'
+                        "ui_x": 300,
+                        "ui_y": 50,
                         "width": 200,
                         "height": 120,
                         "rotation": 0,
@@ -489,15 +489,14 @@ def update_lab_layout(conn, data: List[dict]):
             insert_data = []
 
             for item in data:
-                # FIX: The router passes data using Pydantic aliases (name, position_x, position_y).
-                # We use those keys to retrieve the values, matching them to the SQL columns (label, ui_x, ui_y).
+                # FIX: We use the raw Pydantic model dump (label, ui_x, ui_y), which matches the SQL columns.
                 insert_data.append(
                     (
-                        item.get("name"),  # Maps to SQL 'label'
+                        item.get("label"),  # Maps to SQL 'label'
                         item.get("start"),
                         item.get("end"),
-                        item.get("position_x"),  # Maps to SQL 'ui_x'
-                        item.get("position_y"),  # Maps to SQL 'ui_y'
+                        item.get("ui_x"),  # Maps to SQL 'ui_x'
+                        item.get("ui_y"),  # Maps to SQL 'ui_y'
                         item.get("width", 200),
                         item.get("height", 120),
                         item.get("rotation", 0),

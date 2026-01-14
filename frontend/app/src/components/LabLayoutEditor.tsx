@@ -513,9 +513,13 @@ export const LabLayoutEditor: React.FC<Props> = ({ currentLayout, onSave, onCanc
                 height: Math.round(t.height),
             }));
 
-            const res = await fetch('http://127.0.0.1:8000/api/layout/update', {
+            const token = localStorage.getItem('token');
+            const res = await fetch('http://127.0.0.1:8000/api/lab/layout/update', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
                 body: JSON.stringify(payload)
             });
 

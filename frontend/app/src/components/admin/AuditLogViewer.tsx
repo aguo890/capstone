@@ -260,7 +260,7 @@ export const AuditLogViewer: React.FC = () => {
                 </div>
             </div>
 
-            <div className="table-wrapper">
+            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
                 <table className="data-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                         <tr style={{ background: '#f8f9fa', textAlign: 'left' }}>
@@ -300,8 +300,10 @@ export const AuditLogViewer: React.FC = () => {
                                 <td style={{ padding: '12px', color: '#555', fontFamily: 'monospace' }}>
                                     {log.target_gwid || '-'}
                                 </td>
-                                <td style={{ padding: '12px', color: '#444', maxWidth: '300px', wordBreak: 'break-word' }}>
-                                    {log.details || '-'}
+                                <td style={{ padding: '12px', color: '#444' }}>
+                                    <div style={{ maxWidth: '300px', wordBreak: 'break-word', whiteSpace: 'normal' }}>
+                                        {log.details || '-'}
+                                    </div>
                                 </td>
                             </tr>
                         ))}
