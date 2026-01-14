@@ -46,7 +46,7 @@ def test_two_factor_auth_lifecycle(api_url):
     """
     # Step 1: Initiate login to trigger OTP generation
     r_step1 = requests.post(
-        f"{api_url}/api/login",
+        f"{api_url}/api/auth/login",
         json={
             "email": REAL_ADMIN_FOR_2FA["email"],
             "password": REAL_ADMIN_FOR_2FA["password"],
@@ -62,7 +62,7 @@ def test_two_factor_auth_lifecycle(api_url):
 
     # Step 3: Finalize login by verifying the OTP
     r_step2 = requests.post(
-        f"{api_url}/api/verify-otp",
+        f"{api_url}/api/auth/verify-otp",
         json={"email": REAL_ADMIN_FOR_2FA["email"], "otp": otp_code},
     )
     assert r_step2.status_code == 200, "Login Step 2 (OTP verification) failed."

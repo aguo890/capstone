@@ -36,7 +36,7 @@ def admin_session(api_url):
         # The /api/finalize-login endpoint is the dev-mode-friendly,
         # single-step login that bypasses 2FA for @test.com users.
         response = session.post(
-            f"{api_url}/api/finalize-login",
+            f"{api_url}/api/auth/finalize-login",
             json=ADMIN_CREDENTIALS,
         )
         response.raise_for_status()  # Fail test run if login fails
@@ -69,7 +69,7 @@ def student_session(api_url):
     }
     try:
         response = session.post(
-            f"{api_url}/api/finalize-login",
+            f"{api_url}/api/auth/finalize-login",
             json=student_creds,
         )
         response.raise_for_status()

@@ -16,7 +16,7 @@ from faker import Faker  # NOTE: Requires `pip install Faker`
 from ..core import database
 from ..core.config import IS_DEV
 from ..services.otp_service import get_stored_otp
-from ..core.security import require_admin, hash_password
+from ..core.security import require_admin, require_instructor, hash_password
 
 router = APIRouter(prefix="/api/dev", tags=["Development Tools"])
 fake = Faker()
@@ -96,25 +96,31 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None)
 
         # --- DATA GENERATION (IN-MEMORY) ---
         print("  - Step 2: Generating all data in-memory...")
+        
+        # ENFORCE DETERMINISM
+        Faker.seed(42)
+        random.seed(42)
+        
         hashed_pw = hash_password("hardtoguesspassword")
 
         # Generate Users
-        # --- Core Test Accounts (from seed_development_data) ---
+        # --- Core Test Accounts (Standardized Ranges) ---
         users_to_seed = [
-            # Primary Test Admin
+            # Primary Test Admin (G9 Series)
             ("G99999999", "admin@test.com", hashed_pw, "Super", "Admin", "admin"),
-            # Test Instructors
-            ("G88888888", "prof@test.com", hashed_pw, "Jega", "Capstone", "instructor"),
-            ("G77777777", "other_prof@test.com", hashed_pw, "John", "Doe", "instructor"),
-            # Real Admin (ensure they exist after a Dev Seed wipe)
+            # Real Admin
             ("G33870729", "aguo890@gwmail.gwu.edu", hashed_pw, "Aaron", "Guo", "admin"),
+            
+            # Test Instructors (G8 Series)
+            ("G88888888", "prof@test.com", hashed_pw, "Jega", "Capstone", "instructor"),
+            ("G88888887", "other_prof@test.com", hashed_pw, "John", "Doe", "instructor"),
         ]
 
-        # --- Test Students A-Z (from seed_development_data) ---
-        # These have predictable GWIDs for testing (G10000000 - G10000025)
+        # --- Test Students A-Z (G2 Series - Fixed) ---
+        # Predictable GWIDs for testing (G20000000 - G20000025)
         test_student_gwids = set()
         for i, char in enumerate("abcdefghijklmnopqrstuvwxyz"):
-            gwid = f"G{10000000 + i}"
+            gwid = f"G{20000000 + i}"
             email = f"student_{char}@test.com"
             first_name = char.upper()
             last_name = f"Student_{char.upper()}"
@@ -122,12 +128,16 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None)
             test_student_gwids.add(gwid)
 
         # --- Dynamically Generated Instructors and Students ---
-        # NOTE: student_gwids is for enrollments only. User records are generated separately below.
-        # Use G3XXXXXXX for instructors to avoid collision with test students (G10000000-G10000025)
-        instructor_gwids = [f"G3{i:07d}" for i in range(NUM_INSTRUCTORS)]
-        dynamic_student_gwids = [f"G2{i:07d}" for i in range(NUM_STUDENTS)]
+        # INSTRUCTORS: G8 Series (Start at G80000000)
+        # We skip the ones we manually added above (G88888888, G88888887 are high, so 0-19 are safe)
+        instructor_gwids = [f"G8{i:07d}" for i in range(NUM_INSTRUCTORS)]
+        
+        # STUDENTS: G2 Series (Start at G20001000 to leave room for manual A-Z)
+        dynamic_student_gwids = [f"G2{i+1000:07d}" for i in range(NUM_STUDENTS)]
+        
         # For enrollments, include both dynamic and test students
         student_gwids = dynamic_student_gwids + list(test_student_gwids)
+        
         for i, gwid in enumerate(instructor_gwids):
             last_name = fake.last_name()
             users_to_seed.append(
@@ -140,7 +150,8 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None)
                     "instructor",
                 )
             )
-        # Generate dynamic students (G2XXXXXXX) - test students already added above
+            
+        # Generate dynamic students (G2XXXXXXX)
         for i, gwid in enumerate(dynamic_student_gwids):
             last_name = fake.last_name()
             users_to_seed.append(
@@ -156,10 +167,10 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None)
 
         # --- Generate Sections ---
         # Create a lookup for test student GWIDs by letter
-        user_gwids = {f"student_{char}": f"G{10000000 + i}" for i, char in enumerate("abcdefghijklmnopqrstuvwxyz")}
+        user_gwids = {f"student_{char}": f"G{20000000 + i}" for i, char in enumerate("abcdefghijklmnopqrstuvwxyz")}
         user_gwids["admin"] = "G99999999"
         user_gwids["prof"] = "G88888888"
-        user_gwids["other_prof"] = "G77777777"
+        user_gwids["other_prof"] = "G88888887"
 
         # Specific GWU courses from seed_development_data
         gw_sections = [
@@ -351,7 +362,7 @@ def get_otp_for_testing(email: str = Query(...)):
 def trigger_simulation(
     section_id: int = 1,
     db=Depends(database.get_db),
-    admin_user: dict = Depends(require_admin),
+    user: dict = Depends(require_instructor),
 ):
     return database.simulate_live_activity(conn=db, section_id=section_id)
 
@@ -362,7 +373,7 @@ def trigger_bulk_simulation(
     count: int = 5,
     section_id: int = 1,
     db=Depends(database.get_db),
-    admin_user: dict = Depends(require_admin),
+    user: dict = Depends(require_instructor),
 ):
     return database.simulate_bulk_activity(
         conn=db, action_type=action, count=count, section_id=section_id

@@ -5,8 +5,10 @@ from datetime import datetime
 
 # --- Authentication Models ---
 class LogInRequest(BaseModel):
-    email: str
+    identifier: str = Field(..., alias="email")  # Accepts email OR GWID
     password: str
+
+    model_config = ConfigDict(populate_by_name=True)  # Allow both 'identifier' and 'email'
 
 
 class EnrollRequest(BaseModel):

@@ -137,11 +137,19 @@ def get_data_explorer_data(
 
 
 @router.get("/users", response_model=List[schemas.User])
-def read_users(db: mysql.connector.MySQLConnection = Depends(database.get_db)):
+@router.get("/users", response_model=List[schemas.User])
+def read_users(
+    role: Optional[str] = Query(None, description="Filter users by role (e.g., 'instructor')"),
+    db: mysql.connector.MySQLConnection = Depends(database.get_db)
+):
     """
     ADMIN: Retrieves a list of all users.
+    Optionally filter by role.
     """
-    users = user_crud.get_all_users(db)
+    if role:
+        users = user_crud.get_users_by_role(db, role)
+    else:
+        users = user_crud.get_all_users(db)
     return users
 
 
