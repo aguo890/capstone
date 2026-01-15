@@ -127,7 +127,7 @@ npm start
 
 - Gustavo: Wrap up class requirements and complete installation into the testing facility.
 - Aaron: Update the documentation and upgrade the maintainiltiy to make it open source.
-- Joe:
+- Joe: Finalize everything.
 - Evelina: Finilize everything.
 - Team: Finished.
 
