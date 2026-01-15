@@ -94,35 +94,35 @@ npm start
 ### Jan
 
 - Gustavo: Focus on improving the installation and setup process for student devices. Develop scripts for post-imaging. Help develop testing event.
-- Aaron:
+- Aaron: Finish Modularizing the backend, make sure everything is working properly with authentication aswell as finish integrating with LDAP. Make Layout tables persistent and section based. 
 - Joe: Work on connecting the algorithm to the frontend with real-time inputs. Make minor polishes and adjustments to algorithm as needed. Begin shifting focus towards improving our architecture's security and creating test cases.
 - Evelina: Create a well defined testing plan. Start working on Ansible. 
 
 ### Feb
 
 - Gustavo: Refine testing event planning. Continue to make improvements to code in preperation for testing event.
-- Aaron:
+- Aaron:Add requested QOL features such as the strict file types and names. Aswell as start using ORMs like SQLAlchemy to abstract the mysql.
 - Joe:
 - Evelina: Conduct the test event and make improvemnets. Continue working on Ansible 
 
 ### Mar
 
 - Gustavo: Review results from testing event and make improvements.
-- Aaron:
+- Aaron: Implement Orval and FastAPI to maintain consistent backend to frontend types.
 - Joe:
 - Evelina: Final touches. Improvements and bug fixes, more testing. 
 
 ### Apr
 
 - Gustavo: Prepare final demo material and begin preperation for implementing the product into the testing facility.
-- Aaron:
+- Aaron: Switch to DB connection pooling and load test the server.
 - Joe:
 - Evelina: Finish final presentsation and demos. Prepare for Showcase. 
 
 ### May
 
 - Gustavo: Wrap up class requirements and complete installation into the testing facility.
-- Aaron:
+- Aaron: Update the documentation and upgrade the maintainiltiy to make it open source.
 - Joe:
 - Evelina: Finilize everything. 
 ### License
