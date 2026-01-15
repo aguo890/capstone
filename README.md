@@ -96,35 +96,42 @@ npm start
 - Gustavo: Focus on improving the installation and setup process for student devices. Develop scripts for post-imaging. Help develop testing event.
 - Aaron: Finish Modularizing the backend, make sure everything is working properly with authentication aswell as finish integrating with LDAP. Make Layout tables persistent and section based. 
 - Joe: Work on connecting the algorithm to the frontend with real-time inputs. Make minor polishes and adjustments to algorithm as needed. Begin shifting focus towards improving our architecture's security and creating test cases.
-- Evelina: Create a well defined testing plan. Start working on Ansible. 
+- Evelina: Create a well defined testing plan. Start working on Ansible.
+- Begin review of current status and implementation of refinements for testing event.
 
 ### Feb
 
 - Gustavo: Refine testing event planning. Continue to make improvements to code in preperation for testing event.
 - Aaron:Add requested QOL features such as the strict file types and names. Aswell as start using ORMs like SQLAlchemy to abstract the mysql.
 - Joe:
-- Evelina: Conduct the test event and make improvemnets. Continue working on Ansible 
+- Evelina: Conduct the test event and make improvemnets. Continue working on Ansible
+- Team: Prepare for and execute testing event.
 
 ### Mar
 
 - Gustavo: Review results from testing event and make improvements.
 - Aaron: Implement Orval and FastAPI to maintain consistent backend to frontend types.
 - Joe:
-- Evelina: Final touches. Improvements and bug fixes, more testing. 
+- Evelina: Final touches. Improvements and bug fixes, more testing.
+- Team: Make final changes to codebase (for final demo).
 
 ### Apr
 
 - Gustavo: Prepare final demo material and begin preperation for implementing the product into the testing facility.
 - Aaron: Switch to DB connection pooling and load test the server.
 - Joe:
-- Evelina: Finish final presentsation and demos. Prepare for Showcase. 
+- Evelina: Finish final presentsation and demos. Prepare for Showcase.
+- Team: Stabilize codebase and prepare for full scale implementation.
 
 ### May
 
 - Gustavo: Wrap up class requirements and complete installation into the testing facility.
 - Aaron: Update the documentation and upgrade the maintainiltiy to make it open source.
 - Joe:
-- Evelina: Finilize everything. 
+- Evelina: Finilize everything.
+- Team: Finished.
+
+  
 ### License
 
 This project is licensed under the **MIT License**.
