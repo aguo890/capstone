@@ -103,7 +103,7 @@ npm start
 
 - Gustavo: Refine testing event planning. Continue to make improvements to code in preperation for testing event.
 - Aaron:Add requested QOL features such as the strict file types and names. Aswell as start using ORMs like SQLAlchemy to abstract the mysql.
-- Joe:
+- Joe: Improve testing environment security. Help others with backend as necessary.
 - Evelina: Conduct the test event and make improvemnets. Continue working on Ansible
 - Team: Prepare for and execute testing event.
 
@@ -111,7 +111,7 @@ npm start
 
 - Gustavo: Review results from testing event and make improvements.
 - Aaron: Implement Orval and FastAPI to maintain consistent backend to frontend types.
-- Joe:
+- Joe: Thoroughly pen-test the software and patch any found vulnerabilities. Make polishes.
 - Evelina: Final touches. Improvements and bug fixes, more testing.
 - Team: Make final changes to codebase (for final demo).
 
@@ -119,7 +119,7 @@ npm start
 
 - Gustavo: Prepare final demo material and begin preperation for implementing the product into the testing facility.
 - Aaron: Switch to DB connection pooling and load test the server.
-- Joe:
+- Joe: Do final testing to ensure no new vulnerabilities were created.
 - Evelina: Finish final presentsation and demos. Prepare for Showcase.
 - Team: Stabilize codebase and prepare for full scale implementation.
 
