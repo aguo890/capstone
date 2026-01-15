@@ -13,3 +13,4 @@ colorama
 SQLAlchemy
 httpx
 faker
+python-ldap

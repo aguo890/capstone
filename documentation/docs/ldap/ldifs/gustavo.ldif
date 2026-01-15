@@ -1,0 +1,13 @@
+dn: uid=gustavo,ou=People,dc=testfacility,dc=org
+objectClass: posixAccount
+objectClass: shadowAccount
+objectClass: inetOrgPerson
+cn: Gustavo
+sn: Londono
+uid: gustavo
+uidNumber: 2000
+gidNumber: 2000
+homeDirectory: /home/gustavo
+loginShell: /bin/bash
+userPassword: {SSHA}kFEF7UFV7eV+rT74WqQLzIzhSOR4++ol
+

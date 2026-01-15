@@ -1,5 +1,6 @@
 # Global env ignore
 .env
+*.crt
 
 # Backend env ignore
 backend/.env

@@ -6,6 +6,12 @@ from mysql.connector import Error
 # We need to import security and the audit logger
 from .admin_crud import log_audit_action
 
+from ..services import ldap_control
+
+# --- LDAP TOGGLE --- (For development/testing environments)
+# Set to True to enable LDAP authentication
+TOGGLE_LDAP = True
+
 
 def get_all_users(conn: mysql.connector.MySQLConnection):
     """
@@ -58,6 +64,20 @@ def get_user_by_gwid(conn: mysql.connector.MySQLConnection, gwid: str):
         print(f"Error fetching user by gwid {gwid}: {e}")
         return None
 
+def get_last_posix_uid(conn: mysql.connector.MySQLConnection):
+    """
+    ADMIN VIEW: Fetches the highest POSIX UID currently assigned in LDAP.
+    Used to assign the next available UID for new users.
+    """
+    try:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT MAX(posix_uid) FROM users WHERE posix_uid IS NOT NULL")
+            row = cursor.fetchone()
+            return row[0] if row and row[0] is not None else 10000  # Default start UID
+    except Error as e:
+        print(f"Error fetching last POSIX UID: {e}")
+        return 10000
+
 
 def create_user(
     conn: mysql.connector.MySQLConnection,
@@ -93,6 +113,22 @@ def create_user(
                 query,
                 (gwid, email, hashed_password, first_name, last_name, user_type),
             )
+
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+
+                #Get next POSIX UID
+                posix_uid = get_last_posix_uid(conn) + 1
+
+                # Create LDAP user BEFORE db commit
+                ldap_result = ldap_control.create_ldap_user(gwid, posix_uid, first_name, last_name, email, password)
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result  # Stop, do not create MySQL user
+            else:
+                pass
+
             # Determine actor identifier for log message (prioritize email for test match)
             actor_id = (
                 actor_email if actor_email else (actor_gwid if actor_gwid else "SYSTEM")
@@ -161,6 +197,23 @@ def update_user_details(
             if cursor.rowcount == 0:
                 conn.rollback()
                 return {"success": False, "message": "User not found."}
+
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+                # Update LDAP user
+                ldap_result = ldap_control.update_ldap_user(
+                    gwid,
+                    first_name=update_data.get("first_name"),
+                    last_name=update_data.get("last_name"),
+                    email=update_data.get("email"),
+                    password=update_data.get("password"),
+                )
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result
+            else:
+                pass
 
             audit_details = []
             if "user_type" in update_data:
@@ -231,6 +284,17 @@ def delete_user(
 
             # 2. Perform the deletion
             cursor.execute("DELETE FROM users WHERE gwid = %s", (gwid,))
+
+            #Check if the LDAP flag is enabled
+            if TOGGLE_LDAP:
+                # Delete LDAP user
+                ldap_result = ldap_control.delete_ldap_user(gwid)
+                if not ldap_result["success"]:
+                    #rollback database changes to maintain consistency
+                    conn.rollback()
+                    return ldap_result 
+            else:
+                pass
 
             # Determine actor identifier for log message (prioritize email for test match)
             actor_id = (

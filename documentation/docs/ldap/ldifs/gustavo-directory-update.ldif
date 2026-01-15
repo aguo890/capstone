@@ -1,0 +1,4 @@
+dn: uid=gustavo,ou=People,dc=testfacility,dc=org
+changetype: modify
+replace: homeDirectory
+homeDirectory: /home/gustavo

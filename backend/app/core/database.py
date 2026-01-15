@@ -80,14 +80,15 @@ def _recreate_tables(cursor):
         cursor.execute(f"DROP TABLE IF EXISTS {table}")
 
     cursor.execute(
-        """
+    """
         CREATE TABLE IF NOT EXISTS users(
             gwid VARCHAR(20) PRIMARY KEY, 
+            posix_uid INT UNIQUE AUTO_INCREMENT,
             email VARCHAR(100) NOT NULL UNIQUE, 
             password VARCHAR(255) NOT NULL,
             first_name VARCHAR(50) NOT NULL, 
             last_name VARCHAR(50) NOT NULL,
-            role ENUM('admin', 'instructor', 'student') NOT NULL
+            role ENUM('student', 'instructor', 'admin') NOT NULL
         )
     """
     )
