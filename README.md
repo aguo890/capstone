@@ -95,7 +95,7 @@ npm start
 
 - Gustavo: Focus on improving the installation and setup process for student devices. Develop scripts for post-imaging. Help develop testing event.
 - Aaron:
-- Joe:
+- Joe: Work on connecting the algorithm to the frontend with real-time inputs. Make minor polishes and adjustments to algorithm as needed. Begin shifting focus towards improving our architecture's security and creating test cases.
 - Evelina: Create a well defined testing plan. Start working on Ansible. 
 
 ### Feb
