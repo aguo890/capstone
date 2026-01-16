@@ -25,6 +25,8 @@ services:
       - USER=${USER}
       - LDAP_ADMIN_PASSWORD=${LDAP_ADMIN_PASSWORD}
       - LDAP_URL=ldaps://host.docker.internal:636
+      - JEGA_ENV=development
+      - ALLOW_PROD_WIPE=true
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

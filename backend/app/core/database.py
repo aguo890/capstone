@@ -52,6 +52,7 @@ def get_db():
 
 
 def _recreate_tables(cursor):
+
     """
     PRIVATE: Drops and recreates the database schema.
     Strictly gated by Law 3 and Safety Overrides.
@@ -80,17 +81,17 @@ def _recreate_tables(cursor):
         cursor.execute(f"DROP TABLE IF EXISTS {table}")
 
     cursor.execute(
-    """
+        """
         CREATE TABLE IF NOT EXISTS users(
-            gwid VARCHAR(20) PRIMARY KEY, 
-            posix_uid INT UNIQUE AUTO_INCREMENT,
+            posix_uid INT AUTO_INCREMENT UNIQUE,
+            gwid VARCHAR(20) PRIMARY KEY,
             email VARCHAR(100) NOT NULL UNIQUE, 
             password VARCHAR(255) NOT NULL,
             first_name VARCHAR(50) NOT NULL, 
             last_name VARCHAR(50) NOT NULL,
             role ENUM('student', 'instructor', 'admin') NOT NULL
-        )
-    """
+        ) AUTO_INCREMENT = 1000
+        """
     )
     cursor.execute(
         """
@@ -215,9 +216,21 @@ def initialize_database(conn):
                     (gwid, email, hashed_pwd, first, last),
                 )
 
-            device_list = [
-                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
-            ]
+            # C. Devices (40 Fixed Machines)
+                device_list = [
+                    (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 38)
+                ]
+
+                #FOR TESTING ONLY
+                #This hardcodes three student laptops from the test environment
+                
+                #Student1
+                device_list.append(("LAB-38", "10:65:30:2E:D8:20"))
+                #Student2
+                device_list.append(("LAB-39", "10:65:30:25:84:18"))
+                #Student3
+                device_list.append(("LAB-40", "C8:F7:50:27:BD:FF"))
+            
             cursor.executemany(
                 "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
                 device_list,
