@@ -98,11 +98,19 @@ def update_room_layout(
     return result
 
 
-@router.post("/uplink")
-async def device_uplink(payload: DeviceUplinkRequest):
+@router.post("/devices/uplink")
+async def device_uplink(payload: DeviceUplinkRequest, db=Depends(database.get_db)):
+    # Extract data  
     data = payload.dict()
+
     print("Received device uplink:", data)
-    return {"status": "success", "message": "Device uplink received", "data": data}
+
+    if data['action'] == 'login':
+        result = database.add_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+    elif data['action'] == 'logout':
+        result = database.remove_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+
+    return result
 
 
 @router.get("/activity/students")

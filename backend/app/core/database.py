@@ -546,6 +546,97 @@ def update_lab_layout(conn, data: List[dict]):
         return {"success": False, "message": f"Database Error: {e}"}
 
 
+def add_active_connection(conn, user_id, device_id):
+    """
+    Adds a new active connection for *only* this user + device.
+    Rules:
+    - User must be a student
+    - User must NOT already be active
+    - Section is determined from enrollments
+    """
+    try:
+        cursor = conn.cursor(dictionary=True)
+
+        # 1. Get the student's section IF they are not already active
+        cursor.execute(
+            """
+            SELECT e.section_id
+            FROM enrollments e
+            JOIN users u ON e.user_id = u.gwid
+            WHERE u.role = 'student'
+              AND u.gwid = %s
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM active_connections ac
+                    WHERE ac.user_id = %s
+                      AND ac.is_active = 1
+              )
+            """,
+            (user_id, user_id),
+        )
+
+        row = cursor.fetchone()
+        if not row:
+            return {
+                "status": "error",
+                "message": f"User {user_id} is already active or not a student."
+            }
+
+        section_id = row["section_id"]
+
+        # 2. Insert new active connection ONLY IF ONE DOES NOT EXIST ALREADY
+        cursor.execute(
+            """
+            INSERT INTO active_connections (user_id, section_id, device_id, is_active)
+            VALUES (%s, %s, %s, 1)
+            """,
+            (user_id, section_id, device_id)
+        )
+
+        conn.commit()
+
+        return {
+            "status": "success",
+            "message": f"User {user_id} logged into Section {section_id} on device {device_id}.",
+            "changes": cursor.rowcount
+        }
+
+    except Error as e:
+        conn.rollback()
+        print(f"Error adding active connection: {e}")
+        return {"status": "error", "message": f"Error adding active connection: {e}"}
+
+def remove_active_connection(conn, user_id, device_id):
+    """
+    Deactivates an active connection for a specific user and device.
+    """
+    try:
+        cursor = conn.cursor(dictionary=True)
+
+        cursor.execute(
+            """
+            DELETE FROM active_connections
+            WHERE user_id = %s
+              AND device_id = %s
+              AND is_active = 1
+            """,
+            (user_id, device_id)
+        )
+
+        conn.commit()
+
+        return {
+            "status": "success",
+            "message": f"User {user_id} logged out from device {device_id}.",
+            "changes": cursor.rowcount
+        }
+
+    except Error as e:
+        conn.rollback()
+        print(f"Error removing active connection: {e}")
+        return {"status": "error", "message": f"Error removing active connection: {e}"}
+
+
 def get_all_devices_with_status(conn, section_id: Optional[int] = None):
     """
     Retrieves all physical devices and checks their online status, linking them to a user if active.
