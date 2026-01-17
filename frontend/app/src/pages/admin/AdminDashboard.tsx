@@ -136,15 +136,6 @@ export const AdminDashboard: React.FC = () => {
         }
     };
     const handleSystemReset = async () => {
-        // Triple Confirmation Flow
-        if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
-            return;
-        }
-        if (!window.confirm("FINAL WARNING: This action is irreversible. Are you 100% certain?")) {
-            return;
-        }
-
-    const handleSystemReset = async () => {
         if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
             return;
         }
