@@ -346,6 +346,9 @@ sudo setfacl -m g:student:- -R /usr/bin/gnome-tour
 sudo setfacl -m g:student:- -R /usr/bin/gnome-weather
 sudo setfacl -m g:student:- -R /usr/bin/libreoffice
 sudo setfacl -m g:student:- -R /usr/bin/rhythmbox
+
+#Use chown for the admin
+
 mkdir -p $(dirname /opt/home_template/.config/Code/User/settings.json)
 cat << 'EOF' > /opt/home_template/.config/Code/User/settings.json
 {

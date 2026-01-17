@@ -106,6 +106,18 @@ class LayoutTableUpdate(BaseModel):
 
 
 # --- Device Uplink Models ---
+class DeviceCreate(BaseModel):
+    name: str
+    mac_address: str
+    ip_address: Optional[str] = None
+
+
+class DeviceUpdate(BaseModel):
+    name: Optional[str] = None
+    mac_address: Optional[str] = None
+    ip_address: Optional[str] = None
+    
+    
 class DeviceUplinkRequest(BaseModel):
     action: str = Field(..., example="login")
     mac_address: str = Field(..., example="AA:BB:CC:DD:EE:FF")
@@ -114,6 +126,7 @@ class DeviceUplinkRequest(BaseModel):
     device: str = Field(..., example="MacBook Pro")
     login_time: Optional[datetime] = Field(None, example="2025-11-26T14:32:00")
     logout_time: Optional[datetime] = Field(None, example="2025-11-26T15:32:00")
+
 
 
 # --- User Management Models ---
