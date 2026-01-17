@@ -274,13 +274,28 @@ def comprehensive_seed_database_v3(conn: mysql.connector.MySQLConnection = None)
         print(f"    - Inserted {cursor.rowcount} enrollments.")
 
         # Seed supporting tables
-        devices_to_seed = [
-            (i, f"DEV-{i:03d}", f"00:00:00:00:00:{i:02x}") for i in range(1, 41)
+        # 3. Seed Devices
+        print("  - Seeding 40 physical devices for test env...")
+        # C. Devices (40 Fixed Machines)
+        device_list = [
+            (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 38)
         ]
+
+        #FOR TESTING ONLY
+        #This hardcodes the two student laptops from the test environment
+        
+        #Student1
+        device_list.append(("LAB-38", "10:65:30:2E:D8:20"))
+        #Student2
+        device_list.append(("LAB-39", "10:65:30:25:84:18"))
+        #Student3
+        device_list.append(("LAB-40", "C8:F7:50:27:BD:FF"))
+        
         cursor.executemany(
-            "INSERT INTO devices (id, name, mac_address) VALUES (%s, %s, %s)",
-            devices_to_seed,
+            "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
+            device_list,
         )
+
         layout_table_to_seed = [(1, "Front Table", 1, 10, 50, 50, 200, 120, 0, 2, 5)]
         cursor.executemany(
             "INSERT INTO layout_tables (id, label, start_device_id, end_device_id, ui_x, ui_y, width, height, rotation, grid_rows, grid_cols) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",

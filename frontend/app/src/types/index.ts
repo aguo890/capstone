@@ -41,3 +41,14 @@ export interface SystemHealthStats {
     total_devices: number;
     storage_bytes: number;
 }
+
+export interface Device {
+    id: number;
+    name: string;
+    mac_address: string;
+    ip_address?: string;
+    student_email?: string;
+    first_name?: string;
+    last_name?: string;
+    is_online: boolean;
+}

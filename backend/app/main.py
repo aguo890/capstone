@@ -76,12 +76,6 @@ if IS_DEV:
 
     app.include_router(dev_tools.router)
 
-# Reset Database (Internally checks for development environment)
-conn = database.get_db_connection()
-database._recreate_tables(conn.cursor())
-database.initialize_database(conn)
-conn.close()
-
 # --- BASE ENDPOINTS ---
 
 

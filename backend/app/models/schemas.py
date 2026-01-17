@@ -106,14 +106,27 @@ class LayoutTableUpdate(BaseModel):
 
 
 # --- Device Uplink Models ---
+class DeviceCreate(BaseModel):
+    name: str
+    mac_address: str
+    ip_address: Optional[str] = None
+
+
+class DeviceUpdate(BaseModel):
+    name: Optional[str] = None
+    mac_address: Optional[str] = None
+    ip_address: Optional[str] = None
+    
+    
 class DeviceUplinkRequest(BaseModel):
-    mac_address: str = Field(..., json_schema_extra={"example": "AA:BB:CC:DD:EE:FF"})
-    ip_address: str = Field(..., json_schema_extra={"example": "192.168.1.54"})
-    student_gwid: str = Field(..., json_schema_extra={"example": "G12345678"})
-    device: str = Field(..., json_schema_extra={"example": "MacBook Pro"})
-    login_time: datetime = Field(
-        ..., json_schema_extra={"example": "2025-11-26T14:32:00"}
-    )
+    action: str = Field(..., example="login")
+    mac_address: str = Field(..., example="AA:BB:CC:DD:EE:FF")
+    ip_address: str = Field(..., example="192.168.1.54")
+    student_gwid: str = Field(..., example="G12345678")
+    device: str = Field(..., example="MacBook Pro")
+    login_time: Optional[datetime] = Field(None, example="2025-11-26T14:32:00")
+    logout_time: Optional[datetime] = Field(None, example="2025-11-26T15:32:00")
+
 
 
 # --- User Management Models ---

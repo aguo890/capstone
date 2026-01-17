@@ -110,7 +110,8 @@ def _recreate_tables(cursor):
         CREATE TABLE IF NOT EXISTS devices (
             id INT AUTO_INCREMENT PRIMARY KEY,
             name VARCHAR(50) NOT NULL,
-            mac_address VARCHAR(50) NOT NULL UNIQUE
+            mac_address VARCHAR(50) NOT NULL UNIQUE,
+            ip_address VARCHAR(20) DEFAULT NULL
         )
     """
     )
@@ -296,9 +297,21 @@ def seed_development_data(conn):
 
             # 3. Seed Devices
             print("  - Seeding 40 physical devices for test env...")
+            # C. Devices (40 Fixed Machines)
             device_list = [
-                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 41)
+                (f"LAB-{i:02d}", f"00:00:00:00:00:{i:02X}") for i in range(1, 38)
             ]
+
+            #FOR TESTING ONLY
+            #This hardcodes the two student laptops from the test environment
+            
+            #Student1
+            device_list.append(("LAB-38", "10:65:30:2E:D8:20"))
+            #Student2
+            device_list.append(("LAB-39", "10:65:30:25:84:18"))
+            #Student3
+            device_list.append(("LAB-40", "C8:F7:50:27:BD:FF"))
+            
             cursor.executemany(
                 "INSERT IGNORE INTO devices (name, mac_address) VALUES (%s, %s)",
                 device_list,
@@ -546,6 +559,7 @@ def get_all_devices_with_status(conn, section_id: Optional[int] = None):
                 d.id,
                 d.name,
                 d.mac_address,
+                d.ip_address,
                 CASE WHEN ac.device_id IS NOT NULL THEN 1 ELSE 0 END AS is_online,
                 u.email AS student_email,
                 u.first_name,
