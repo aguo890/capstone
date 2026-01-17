@@ -122,7 +122,7 @@ export const AdminDashboard: React.FC = () => {
         setIsPurging(true);
         setActionStatus(null);
         try {
-            const response = await api.post('/api/admin/actions/purge_all_files');
+            const response = await api.post('http://localhost:8000/api/admin/actions/purge_all_files');
             const { db_records_deleted } = response.data;
             const totalDeleted = (db_records_deleted?.instructor || 0) + (db_records_deleted?.student || 0);
             setActionStatus({ message: `Purge complete. ${totalDeleted} file records deleted.`, type: 'success' });
@@ -135,6 +135,14 @@ export const AdminDashboard: React.FC = () => {
             setIsPurging(false);
         }
     };
+    const handleSystemReset = async () => {
+        // Triple Confirmation Flow
+        if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
+            return;
+        }
+        if (!window.confirm("FINAL WARNING: This action is irreversible. Are you 100% certain?")) {
+            return;
+        }
 
     const handleSystemReset = async () => {
         if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
@@ -153,12 +161,14 @@ export const AdminDashboard: React.FC = () => {
         setIsResetting(true);
         setActionStatus(null);
         try {
-            const response = await api.post('/api/admin/system-reset');
+            const response = await api.post('http://localhost:8000/api/admin/system-reset');
             setActionStatus({
                 message: response.data.message || "System successfully reset to production state.",
                 type: 'success'
             });
+            // Refresh stats to show zeros
             await fetchStats();
+            // Switch to stats view to see the impact
             setViewMode('stats');
         } catch (err: any) {
             const errorMessage = err.response?.data?.detail || "An error occurred during system reset.";
@@ -168,7 +178,7 @@ export const AdminDashboard: React.FC = () => {
             setIsResetting(false);
         }
     };
-
+    // --- User Management API Handlers ---
     const fetchUsers = useCallback(async (silent = false) => {
         if (!silent) setUsersLoading(true);
         setUsersError(null);
@@ -177,6 +187,7 @@ export const AdminDashboard: React.FC = () => {
                 api.get<User[]>('/api/admin/users/'),
                 api.get<any[]>('/api/admin/data/active_connections')
             ]);
+
 
             setUsers(usersResponse.data);
 
@@ -197,7 +208,6 @@ export const AdminDashboard: React.FC = () => {
         }
     }, []);
 
-
     const handleCreateUser = async (userData: Omit<User, 'created_at'>) => {
         try {
             await api.post('/api/admin/users/', userData);
@@ -214,7 +224,7 @@ export const AdminDashboard: React.FC = () => {
 
     const handleUpdateUser = async (gwid: string, userData: UserUpdatePayload) => {
         try {
-            await api.put(`/api/admin/users/${gwid}`, userData);
+            await api.put(`http://localhost:8000/api/admin/users/${gwid}`, userData);
             await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} updated successfully.`, type: 'success' });
             return true;
@@ -231,7 +241,7 @@ export const AdminDashboard: React.FC = () => {
             return;
         }
         try {
-            await api.delete(`/api/admin/users/${gwid}`);
+            await api.delete(`http://localhost:8000/api/admin/users/${gwid}`);
             await fetchUsers(true);
             setActionStatus({ message: `User ${gwid} deleted successfully.`, type: 'success' });
         } catch (err: any) {
@@ -241,12 +251,15 @@ export const AdminDashboard: React.FC = () => {
         }
     };
 
+
+    // Auto-refresh Analytics when switching to the stats tab
     useEffect(() => {
         if (viewMode === 'stats') {
             fetchStats();
         }
     }, [viewMode]);
 
+    // Effect: Fetch data for the active view
     useEffect(() => {
         if (viewMode === 'users') {
             fetchUsers();
@@ -262,6 +275,13 @@ export const AdminDashboard: React.FC = () => {
     if (loading) return <div className="admin-dashboard">Loading Admin Analytics...</div>;
     if (error) return <div className="admin-dashboard text-orange">{error}</div>;
     if (!stats) return <div className="admin-dashboard">No analytics data available. Please try refreshing.</div>;
+
+    // ARCHITECTURAL IMPROVEMENT: Add a guard against a null stats object.
+    // This prevents the child components (like AdminCharts) from crashing if the API
+    // returns a successful-but-empty response, which would cause a white screen.
+    if (!stats) {
+        return <div className="admin-dashboard">No analytics data available. Please try refreshing.</div>;
+    }
 
     return (
         <div className="admin-dashboard">

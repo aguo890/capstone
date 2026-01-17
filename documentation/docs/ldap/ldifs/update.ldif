@@ -1,0 +1,5 @@
+dn: uid=gustavo,ou=People,dc=testfacility,dc=org
+changetype: modify
+replace: userPassword
+userPassword: {SSHA}unsm6IN9M7tPezL0816UCnjgVpPFmACG 
+
