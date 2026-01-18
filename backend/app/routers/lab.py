@@ -1,9 +1,11 @@
 # lab.py
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from ..core import database
 from ..core.security import require_admin, get_current_user, require_instructor
 from ..models.schemas import LayoutTableUpdate, DeviceUplinkRequest
+from ..models import schemas
+from ..crud import device_crud
 from ..core.database import get_db
 
 router = APIRouter(tags=["Lab Real-time & Layout"])
@@ -12,7 +14,16 @@ router = APIRouter(tags=["Lab Real-time & Layout"])
 @router.get("/devices")
 def get_devices(section_id: Optional[int] = None, db=Depends(get_db)):
     devices_from_db = database.get_all_devices_with_status(db, section_id)
-
+    
+    # Existing read logic (enhanced with IP if available in DB query, but kept backward compat)
+    # The database.get_all_devices_with_status needs a slight tweak to return IP too if we want it in the main view
+    # But for now, let's just return what it returns + ensure we fit the frontend expectations.
+    # Actually, for the Admin List, we want the raw list from device_crud probably?
+    
+    # Wait, the user wants "Device Management" tab.
+    # If section_id is NONE, we are likely in Admin mode.
+    # Let's check existing implementation of get_all_devices_with_status in database.py
+    
     formatted_devices = []
     for device in devices_from_db:
         formatted_devices.append(
@@ -20,6 +31,8 @@ def get_devices(section_id: Optional[int] = None, db=Depends(get_db)):
                 "id": device["id"],
                 "name": device["name"],
                 "mac_address": device["mac_address"],
+                # Safely get ip_address if it exists in the row (it will after schema update)
+                "ip_address": device.get("ip_address"), 
                 "student_email": device["student_email"],
                 "first_name": device["first_name"],
                 "last_name": device["last_name"],
@@ -27,6 +40,38 @@ def get_devices(section_id: Optional[int] = None, db=Depends(get_db)):
             }
         )
     return {"devices": formatted_devices}
+
+
+@router.post("/devices")
+def create_device(device: schemas.DeviceCreate, db=Depends(get_db), admin=Depends(require_admin)):
+    result = device_crud.create_device(db, device)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+
+@router.put("/devices/{device_id}")
+def update_device(device_id: int, device: schemas.DeviceUpdate, db=Depends(get_db), admin=Depends(require_admin)):
+    result = device_crud.update_device(db, device_id, device)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+
+@router.delete("/devices/{device_id}")
+def delete_device(device_id: int, db=Depends(get_db), admin=Depends(require_admin)):
+    result = device_crud.delete_device(db, device_id)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+
+@router.post("/devices/upload-csv")
+async def upload_devices_csv(file: UploadFile = File(...), db=Depends(get_db), admin=Depends(require_admin)):
+    result = await device_crud.bulk_create_devices_from_csv(db, file)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
 
 
 @router.get("/layout")
@@ -53,11 +98,19 @@ def update_room_layout(
     return result
 
 
-@router.post("/uplink")
-async def device_uplink(payload: DeviceUplinkRequest):
+@router.post("/devices/uplink")
+async def device_uplink(payload: DeviceUplinkRequest, db=Depends(database.get_db)):
+    # Extract data  
     data = payload.dict()
+
     print("Received device uplink:", data)
-    return {"status": "success", "message": "Device uplink received", "data": data}
+
+    if data['action'] == 'login':
+        result = database.add_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+    elif data['action'] == 'logout':
+        result = database.remove_active_connection(conn=db, user_id=data['student_gwid'], device_id=data['mac_address'])
+
+    return result
 
 
 @router.get("/activity/students")

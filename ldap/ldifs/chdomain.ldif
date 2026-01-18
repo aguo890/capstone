@@ -1,0 +1,6 @@
+olcRootDN: cn=Manager,dc=testfacilit
+dn: olcDatabase={2}mdb,cn=config
+changetype: modify
+replace: olcRootPW
+olcRootPW: {SSHA}zgiBWHn+ZoW519yz0jPtYprOYimECdWa
+

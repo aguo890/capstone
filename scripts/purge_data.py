@@ -5,16 +5,16 @@ from pathlib import Path
 # Setup path to import backend app
 # Script is in scripts/, so parent is root. Backend is in backend/
 ROOT_DIR = Path(__file__).resolve().parent.parent
-sys.path.append(str(ROOT_DIR / "backend"))
+sys.path.append(str(ROOT_DIR))
 
 try:
     from dotenv import load_dotenv
     # Load backend .env file
-    load_dotenv(ROOT_DIR / "backend" / ".env")
+    load_dotenv(ROOT_DIR / ".env")
     
-    from app.core import config
-    from app.core.database import get_db_connection
-    from app.crud.admin_crud import purge_all_system_files
+    from backend.app.core import config
+    from backend.app.core.database import get_db_connection
+    from backend.app.crud.admin_crud import purge_all_system_files
 except ImportError as e:
     print(f"Error importing app modules: {e}")
     sys.exit(1)

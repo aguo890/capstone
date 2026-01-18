@@ -85,10 +85,53 @@ npm start
 2.  Log in with default proctor credentials:
     *   **Email**: `prof@gwu.edu`
     *   **Password**: *(Pre-filled)*
-3.  Complete the **Mock 2FA** screen to access the dashboard.
+3.  Complete the **2FA** screen by entering **123456** to access the dashboard. The 2FA is functional, but requires real emails to be inserted into the database.
 
 ---
 
+## Sprint Goals Jan - May
+
+### Jan
+
+- Gustavo: Focus on improving the installation and setup process for student devices. Develop scripts for post-imaging. Help develop testing event.
+- Aaron: Finish Modularizing the backend, make sure everything is working properly with authentication aswell as finish integrating with LDAP. Make Layout tables persistent and section based. 
+- Joe: Work on connecting the algorithm to the frontend with real-time inputs. Make minor polishes and adjustments to algorithm as needed. Begin shifting focus towards improving our architecture's security and creating test cases.
+- Evelina: Create a well defined testing plan. Start working on Ansible.
+- Begin review of current status and implementation of refinements for testing event.
+
+### Feb
+
+- Gustavo: Refine testing event planning. Continue to make improvements to code in preperation for testing event.
+- Aaron:Add requested QOL features such as the strict file types and names. Aswell as start using ORMs like SQLAlchemy to abstract the mysql.
+- Joe: Improve testing environment security. Help others with backend as necessary.
+- Evelina: Conduct the test event and make improvemnets. Continue working on Ansible
+- Team: Prepare for and execute testing event.
+
+### Mar
+
+- Gustavo: Review results from testing event and make improvements.
+- Aaron: Implement Orval and FastAPI to maintain consistent backend to frontend types.
+- Joe: Thoroughly pen-test the software and patch any found vulnerabilities. Make polishes.
+- Evelina: Final touches. Improvements and bug fixes, more testing.
+- Team: Make final changes to codebase (for final demo).
+
+### Apr
+
+- Gustavo: Prepare final demo material and begin preperation for implementing the product into the testing facility.
+- Aaron: Switch to DB connection pooling and load test the server.
+- Joe: Do final testing to ensure no new vulnerabilities were created.
+- Evelina: Finish final presentsation and demos. Prepare for Showcase.
+- Team: Stabilize codebase and prepare for full scale implementation.
+
+### May
+
+- Gustavo: Wrap up class requirements and complete installation into the testing facility.
+- Aaron: Update the documentation and upgrade the maintainiltiy to make it open source.
+- Joe: Finalize everything.
+- Evelina: Finilize everything.
+- Team: Finished.
+
+  
 ### License
 
 This project is licensed under the **MIT License**.

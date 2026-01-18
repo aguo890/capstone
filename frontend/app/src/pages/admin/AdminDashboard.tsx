@@ -1,26 +1,22 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../api/axiosConfig';
-import { SystemHealthStats, User, UserUpdatePayload, Section } from '../../types';
-import { ColumnDef } from '@tanstack/react-table';
+import { SystemHealthStats, User, UserUpdatePayload, Device } from '../../types';
 import { UserManagement } from '../../components/admin/UserManagement';
-import { useNavigate } from 'react-router-dom'; // <-- Add useNavigate
-import { DataTable } from '../../components/common/DataTable';
 import { AuditLogViewer } from '../../components/admin/AuditLogViewer';
 import { AdminCharts } from '../../components/admin/AdminCharts';
-import DataExplorer from '../../components/admin/DataExplorer'; // <-- NEW: Import the component
-import { SectionListPage } from '../../components/admin/sections'; // <-- NEW: Import Section Management component
+import DataExplorer from '../../components/admin/DataExplorer';
+import { DeviceListPage } from '../../components/admin/devices/DeviceListPage';
+import { SectionListPage } from '../../components/admin/sections/SectionListPage';
 import './AdminDashboard.css';
 
-// --- NEW COMPONENT FOR SECTION CREATION MODAL ---
-
-
-
-// Configuration: Adjust this to change the visual progress bar scale
-const STORAGE_QUOTA_GB = 50;   // 50 GB quota
+// Configuration
+const STORAGE_QUOTA_GB = 50;
 const STORAGE_QUOTA_BYTES = STORAGE_QUOTA_GB * 1024 * 1024 * 1024;
 
 export const AdminDashboard: React.FC = () => {
-    const navigate = useNavigate(); // Add this hook at the top of the component
+    const navigate = useNavigate();
+
     // Analytics State
     const [stats, setStats] = useState<SystemHealthStats | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -34,7 +30,7 @@ export const AdminDashboard: React.FC = () => {
     const [isResetting, setIsResetting] = useState<boolean>(false);
 
     // View Management State
-    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'sections' | 'audit'>('stats');
+    const [viewMode, setViewMode] = useState<'stats' | 'data' | 'users' | 'sections' | 'devices' | 'audit'>('stats');
 
     // User Management State
     const [users, setUsers] = useState<User[]>([]);
@@ -42,10 +38,12 @@ export const AdminDashboard: React.FC = () => {
     const [usersError, setUsersError] = useState<string | null>(null);
     const [activeGwids, setActiveGwids] = useState<Set<string>>(new Set());
 
-    // Section Management has been moved to its own route and component.
-    // The state and handlers have been removed from this monolithic component.
+    // Device Management State
+    const [devices, setDevices] = useState<Device[]>([]);
+    const [devicesLoading, setDevicesLoading] = useState<boolean>(false);
+    const [devicesError, setDevicesError] = useState<string | null>(null);
 
-    // Auto-Dismiss Toast Notification after 4 seconds
+    // Auto-Dismiss Toast Notification
     useEffect(() => {
         if (actionStatus) {
             const timer = setTimeout(() => {
@@ -55,7 +53,7 @@ export const AdminDashboard: React.FC = () => {
         }
     }, [actionStatus]);
 
-    // Format Bytes to Readable String (MB/GB)
+    // Format Bytes
     const formatStorage = (bytes: number) => {
         if (bytes === 0) return "0 MB";
         const k = 1024;
@@ -70,6 +68,7 @@ export const AdminDashboard: React.FC = () => {
             setStats(response.data);
             setLastUpdated(new Date());
             setError(null);
+            fetchDevices();
         } catch (err) {
             console.error("Admin Stats Error:", err);
             setError("Failed to load system analytics.");
@@ -77,6 +76,20 @@ export const AdminDashboard: React.FC = () => {
             setLoading(false);
         }
     };
+
+    const fetchDevices = useCallback(async () => {
+        setDevicesLoading(true);
+        setDevicesError(null);
+        try {
+            const response = await api.get('/api/lab/devices');
+            setDevices(response.data.devices);
+        } catch (err: any) {
+            console.error("Fetch Devices Error:", err);
+            setDevicesError("Failed to load device list.");
+        } finally {
+            setDevicesLoading(false);
+        }
+    }, []);
 
     const handleForceFlush = async () => {
         if (!window.confirm("Are you sure you want to clear ALL active lab sessions? This will immediately log out every user.")) {
@@ -123,7 +136,6 @@ export const AdminDashboard: React.FC = () => {
         }
     };
     const handleSystemReset = async () => {
-        // Triple Confirmation Flow
         if (!window.confirm("🛑 CRITICAL SYSTEM WARNING 🛑\n\nThis will PERMANENTLY WIPE the database.\n- All Sections will be deleted.\n- All Student/TA accounts will be deleted.\n- All Files will be erased.\n- Only Admin accounts will remain.")) {
             return;
         }
@@ -243,11 +255,17 @@ export const AdminDashboard: React.FC = () => {
         if (viewMode === 'users') {
             fetchUsers();
         }
-        // The fetch for 'sections' is now handled by its own component, SectionListPage.
     }, [viewMode, fetchUsers]);
+
+    useEffect(() => {
+        if (viewMode === 'devices') {
+            fetchDevices();
+        }
+    }, [viewMode, fetchDevices]);
 
     if (loading) return <div className="admin-dashboard">Loading Admin Analytics...</div>;
     if (error) return <div className="admin-dashboard text-orange">{error}</div>;
+    if (!stats) return <div className="admin-dashboard">No analytics data available. Please try refreshing.</div>;
 
     // ARCHITECTURAL IMPROVEMENT: Add a guard against a null stats object.
     // This prevents the child components (like AdminCharts) from crashing if the API
@@ -296,6 +314,7 @@ export const AdminDashboard: React.FC = () => {
                         <button className={`tab-btn ${viewMode === 'data' ? 'active' : ''}`} onClick={() => setViewMode('data')}>Data Explorer</button>
                         <button className={`tab-btn ${viewMode === 'users' ? 'active' : ''}`} onClick={() => setViewMode('users')}>User Management</button>
                         <button className={`tab-btn ${viewMode === 'sections' ? 'active' : ''}`} onClick={() => setViewMode('sections')}>Section Management</button>
+                        <button className={`tab-btn ${viewMode === 'devices' ? 'active' : ''}`} onClick={() => setViewMode('devices')}>Device Management</button>
                         <button className={`tab-btn ${viewMode === 'audit' ? 'active' : ''}`} onClick={() => setViewMode('audit')}>Audit Logs</button>
                     </div>
                 </div>
@@ -394,14 +413,19 @@ export const AdminDashboard: React.FC = () => {
                         activeGwids={activeGwids}
                     />
                 </div>
-
             ) : viewMode === 'sections' ? (
-                /* SECTION MANAGEMENT VIEW */
                 <SectionListPage setActionStatus={setActionStatus} />
+            ) : viewMode === 'devices' ? (
+                <DeviceListPage
+                    devices={devices}
+                    isLoading={devicesLoading}
+                    error={devicesError}
+                    onRefresh={fetchDevices}
+                    setActionStatus={setActionStatus}
+                />
             ) : viewMode === 'audit' ? (
                 <AuditLogViewer />
             ) : (
-                /* DATA EXPLORER VIEW (Now using the dedicated component) */
                 <DataExplorer />
             )}
         </div>
