@@ -149,3 +149,14 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
 
     except Exception as e:
         return {"success": False, "message": f"CSV Parse Error: {str(e)}"}
+
+
+def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute("DELETE FROM devices")
+        db.commit()
+        return {"success": True, "message": "All devices deleted successfully."}
+    except Exception as e:
+        db.rollback()
+        return {"success": False, "message": f"Error deleting all devices: {str(e)}"}

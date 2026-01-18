@@ -49,6 +49,13 @@ def create_device(device: schemas.DeviceCreate, db=Depends(get_db), admin=Depend
         raise HTTPException(status_code=400, detail=result["message"])
     return result
 
+@router.delete("/devices")
+def delete_all_devices(db=Depends(get_db), admin=Depends(require_admin)):
+    result = device_crud.delete_all_devices(db)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
 
 @router.put("/devices/{device_id}")
 def update_device(device_id: int, device: schemas.DeviceUpdate, db=Depends(get_db), admin=Depends(require_admin)):
