@@ -1,89 +1,48 @@
-
-import os 
-import csv 
+import os
+import csv
 import json
+import io
+from fastapi import UploadFile
 
-# takes the IP from csv and converts it to dict
-def read_csv_to_dictionary(filename):
-    ip_dict = {}
-    
-    with open(filename, mode='r', newline='', encoding='utf-8') as csv_file:
-        reader = csv.DictReader(csv_file)
-        
-        for row in reader:
-            if not row or not row.get('IP'):
-                continue
-            
-            ip_address = row['IP'].strip()
-            
-            # use IP as key, use Location if IP is empty
-            name = row.get('IP', '').strip()
-            service_tag = row.get('Location', '').strip()
-            
-            key = name if name else service_tag
-            
-            ip_dict[key] = ip_address
-                
-    return ip_dict
+async def read_csv_to_dictionary(file: UploadFile):
+    # Reset file pointer to the beginning
+    await file.seek(0)
+    contents = await file.read()
+    decoded_content = contents.decode("utf-8")
 
-# parse json into dict 
-def read_json_config(filename):
+    csv_file = io.StringIO(decoded_content)
+    rows = list(csv.DictReader(csv_file))
+    return rows
+
+
+def read_json_config(filename) -> dict:
     with open(filename, 'r', encoding='utf-8') as json_file:
         config = json.load(json_file)
     return config
 
-# combine the given csv and json to send to ansible 
-def create_ansible_inventory(csv_filename, json_filename):
-    
-    # take IP addresses from CSV
-    ip_dict = read_csv_to_dictionary(csv_filename)
-    
-    # take config from JSON
+
+async def create_ansible_inventory(file: UploadFile) -> dict:
+    json_filename = "/app/config.json"
+
+    ip_rows = await read_csv_to_dictionary(file)
     config = read_json_config(json_filename)
-    
-    # extract ansible variables from config
+
     ansible_user = config.get('ansible_user', 'admin')
     ansible_ssh_key = config.get('ansible_ssh_private_key_file', '')
     group_name = 'clients'
     output_path = config.get('ansible_inventory_path', '/etc/ansible/hosts')
-    
-    # create inventory content
+
     inventory_content = f"[{group_name}]\n"
-    
-    # add each host with IP and ansible variables
-    for hostname, ip in ip_dict.items():
+
+    for row in ip_rows:
+        ip = row["Device IP"]
         inventory_content += f'{ip} ansible_user="{ansible_user}" ansible_ssh_private_key_file="{ansible_ssh_key}"\n'
-    
-    # write to the file
+
     try:
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write(inventory_content)
-        print(f"Wrote inventory to {output_path}")
-        print(f"Total hosts: {len(ip_dict)}")
-        return True
+        return {"success": True, "message": "Inventory created successfully"}
     except PermissionError:
-        print(f"Permission denied: Cannot write to {output_path}")
-        print("Try writing to a different location or running with appropriate permissions")
-        return False
+        return {"success": False, "message": "Permission denied"}
     except Exception as e:
-        print(f"Error writing file: {e}")
-        return False
-
-
-if __name__ == "__main__":
-    csv_file = 'Computing Lab Inventory-Sheet1.csv'
-    json_file = 'config.json'
-    
-    print("=" * 60)
-    print("Ansible Inventory Generator")
-    print("=" * 60)
-    
-    print("\nCreating simple inventory...")
-    try:
-        create_ansible_inventory(csv_file, json_file, './hosts')
-    except FileNotFoundError as e:
-        print(f"Error: File not found - {e}")
-    except Exception as e:
-        print(f"Error: {e}")
-    
-    print("\n" + "-" * 60)
+        return {"success": False, "message": str(e)}

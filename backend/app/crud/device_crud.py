@@ -6,6 +6,7 @@ import csv
 import io
 
 from ..models import schemas
+from scripts.ansible_host_creation import create_ansible_inventory
 
 
 def get_all_devices(db: MySQLConnection) -> List[Dict[str, Any]]:
@@ -91,7 +92,7 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
         decoded_content = contents.decode("utf-8")
         csv_reader = csv.reader(io.StringIO(decoded_content))
         
-        # Expected format: IP, MAC, Name
+        # Expected format: Device IP, Device Mac Address, Device Name
         # Skip header if present? Let's assume user might not provide header or we detect it.
         # But user prompt said: "follows a specific format which looks like (Device IP, Device Mac Address, Device Name)"
         # We will try to parse row by row.
@@ -129,6 +130,13 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
                 errors.append(f"Row {index+1} ({name}): {str(e)}")
 
         db.commit()
+
+        # Create ansible inventory using bulk created devices
+        ret_status = await create_ansible_inventory(file)
+
+        # if ansible inventory creation failed, add error to errors list
+        if ret_status['success'] == False:
+            errors.append(ret_status['message'])
         
         if created_count == 0 and errors:
              return {"success": False, "message": "Failed to import any devices.", "errors": errors}
