@@ -46,9 +46,9 @@ all: build run
 clean:
 	@echo "WARNING: This will delete all uploads and student submissions."
 	@echo "Running purge script..."
-	backend\venv\Scripts\python scripts\purge_data.py
+	env/bin/python scripts/purge_data.py
 
 .PHONY: push
-push: clean
+push:
 	@echo "Running smart push..."
-	backend\venv\Scripts\python scripts\smart_push.py
+	env/bin/python scripts/smart_push.py
