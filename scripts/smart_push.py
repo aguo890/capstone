@@ -6,7 +6,6 @@ from pathlib import Path
 # Setup paths
 SCRIPT_DIR = Path(__file__).parent
 ROOT_DIR = SCRIPT_DIR.parent
-BACKEND_ENV = ROOT_DIR / "backend" / ".env"
 
 try:
     from dotenv import load_dotenv
@@ -18,8 +17,7 @@ except ImportError:
     subprocess.run(["git", "push"], cwd=ROOT_DIR)
     sys.exit(0)
 
-load_dotenv(BACKEND_ENV)
-load_dotenv(ROOT_DIR / ".env")
+
 
 def get_staged_diff():
     """Get the diff of currently staged files."""
