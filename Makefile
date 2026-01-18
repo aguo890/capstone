@@ -30,6 +30,9 @@ run-redis:
 
 .PHONY: run
 run:
+	@echo "Verifying Configuration File..." && \
+	sh scripts/app_setup.sh
+
 	@echo "Running app" && \
 	docker-compose -p ${USER} up backend frontend redis
 
