@@ -1,0 +1,10 @@
+{
+    "environment": "development",
+    "allow_prod_wipe": false,
+    "directories": {
+        "upload": "app/data/instructor_files",
+        "student_submissions": "app/data/student_submissions"
+    },
+    "ansible_user": "admin",
+    "ansible_ssh_private_key_file": "/home/server/.ssh/id_ed25519"
+}
