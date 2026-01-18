@@ -44,13 +44,10 @@ def create_ansible_inventory(csv_filename, json_filename, output_path='./hosts')
     # extract ansible variables from config
     ansible_user = config.get('ansible_user', 'admin')
     ansible_ssh_key = config.get('ansible_ssh_private_key_file', '')
-    environment = config.get('environment', 'development')
+    environment = 'clients'
     
     # create inventory content
-    inventory_content = f"# Ansible Inventory - Environment: {environment}\n"
-    inventory_content += f"# Generated from: {csv_filename} and {json_filename}\n\n"
-    
-    inventory_content += f"[{environment}_servers]\n"
+    inventory_content = f"[{environment}]\n"
     
     # add each host with IP and ansible variables
     for hostname, ip in ip_dict.items():
@@ -71,21 +68,9 @@ def create_ansible_inventory(csv_filename, json_filename, output_path='./hosts')
         print(f"Error writing file: {e}")
         return False
 
-        
-    #read in the IP from the csv. MAKE IT DICTIONARY 
-
-    #assume you can pull 
-
-    #transfer it to be able to be read for ansible 
-
-    #create the file 
-
-    #upload it to /etc/ansible/hosts 
-    #Called "hosts"
-
 
 if __name__ == "__main__":
-    csv_file = 'Computing Lab Inventory  Sheet1.csv'
+    csv_file = 'Computing Lab Inventory-Sheet1.csv'
     json_file = 'config.json'
     
     print("=" * 60)
