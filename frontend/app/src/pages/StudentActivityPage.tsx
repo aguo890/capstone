@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { StudentActivityCard } from './StudentActivityCard';
-import { StudentListItem } from './StudentListItem'; // <-- ADD THIS IMPORT
+import { StudentListItem } from './StudentListItem';
 import './StudentActivityPage.css';
 
 // TypeScript interface for the student data from the API
@@ -34,11 +34,27 @@ export const StudentActivityPage = () => {
     useEffect(() => {
         const fetchStudentActivity = async () => {
             try {
-                const response = await axios.get<Student[]>('http://127.0.0.1:8000/api/activity/students');
+                // --- JEGA SECURITY UPDATE ---
+                // 1. Get Token
+                const token = localStorage.getItem('token');
+
+                // 2. Updated URL (Added /lab prefix) & Added Auth Headers
+                const response = await axios.get<Student[]>('http://127.0.0.1:8000/api/lab/activity/students', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
                 setStudents(response.data);
-            } catch (err) {
+                // Clear error if successful
+                setError(null);
+            } catch (err: any) {
                 console.error("Failed to fetch student activity:", err);
-                setError("Could not load student data. Please ensure the backend server is running and accessible.");
+                // Handle 401 specifically if needed
+                if (err.response && err.response.status === 401) {
+                    setError("Session expired. Please log in again.");
+                } else {
+                    setError("Could not load student data. Please ensure the backend server is running.");
+                }
             } finally {
                 setLoading(false);
             }
@@ -50,18 +66,18 @@ export const StudentActivityPage = () => {
         // Auto-refresh every 2 seconds (Live Activity Pulse)
         const intervalId = setInterval(fetchStudentActivity, 2000);
 
-        // Cleanup interval on component unmount to prevent memory leaks
+        // Cleanup interval on component unmount
         return () => clearInterval(intervalId);
     }, []);
 
     return (
         <div className="content-card">
-            {/* --- Mockup Activity Controls (Unchanged) --- */}
+            {/* --- Mockup Activity Controls --- */}
             <div className="activity-controls">
                 <div className="controls-left">
                     <button className="btn btn-primary">Freeze All Screens</button>
                     <button className="btn btn-secondary">Update All Screens</button>
-                    <span className="last-updated-text">Last updated 30 seconds ago</span>
+                    <span className="last-updated-text">Live Sync Active</span>
                 </div>
                 <div className="controls-right">
                     <div className="view-toggle">
@@ -79,8 +95,7 @@ export const StudentActivityPage = () => {
                 </div>
             </div>
 
-
-            {/* --- UPDATED: Conditional Rendering Logic --- */}
+            {/* --- Conditional Rendering Logic --- */}
             <div className={viewMode === 'grid' ? 'activity-grid' : 'activity-list'}>
                 {loading && <p>Loading student activity...</p>}
 
@@ -90,7 +105,6 @@ export const StudentActivityPage = () => {
                     <p>No students are currently online.</p>
                 )}
 
-                {/* --- RENDER LOGIC IS NOW CONDITIONAL --- */}
                 {!loading && !error && students.length > 0 && (
                     students.map((student) =>
                         viewMode === 'grid' ? (

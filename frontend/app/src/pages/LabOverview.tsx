@@ -1,18 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react'; // Add useRef
+// LabOverview.tsx
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-// RE-ADD 'Device' here to use the shared definition
 import { StudentCard, Device } from './StudentCard';
 import { LabLayoutEditor } from '../components/LabLayoutEditor';
 import { DeviceDetailsModal } from '../components/DeviceDetailsModal';
 import { LabLayoutViewer } from '../components/LabLayoutViewer';
 import './LabOverview.css';
 
-// (Deleted local Device interface to prevent conflict)
+// 1. IMPORT AUTH CONTEXT
+import { useAuth } from '../context/AuthContext';
 
 interface ApiResponse {
     devices: Device[];
 }
-// 1. CLEANUP: Only keep one definition (The detailed one)
+
 interface LayoutTable {
     id: number;
     label: string;
@@ -23,18 +24,18 @@ interface LayoutTable {
     width: number;
     height: number;
     rotation: number;
-    grid_rows: number; // Added this
-    grid_cols: number; // Added this
+    grid_rows: number;
+    grid_cols: number;
 }
 
 export const LabOverview = () => {
     const { sectionId } = useParams<{ sectionId: string }>();
+    const { user } = useAuth(); // 2. GET USER FOR TOKEN
 
     const [devices, setDevices] = useState<Device[]>([]);
     const [roomLayout, setRoomLayout] = useState<LayoutTable[]>([]);
-    const [selectedDevice, setSelectedDevice] = useState<Device | null>(null); // Added
+    const [selectedDevice, setSelectedDevice] = useState<Device | null>(null);
 
-    // New Handlers
     const handleDeviceClick = (device: Device) => {
         setSelectedDevice(device);
     };
@@ -47,26 +48,23 @@ export const LabOverview = () => {
     const [loading, setLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
 
-    // Initialize from LocalStorage, default to false (Simplified) if not set
     const [isMapLayout, setIsMapLayout] = useState<boolean>(() => {
         return localStorage.getItem('labOverview_isMapLayout') === 'true';
     });
 
-    // Save to LocalStorage whenever it changes
     useEffect(() => {
         localStorage.setItem('labOverview_isMapLayout', String(isMapLayout));
     }, [isMapLayout]);
 
     const [showLayoutEditor, setShowLayoutEditor] = useState<boolean>(false);
 
-    // --- Dynamic Scaling for Room Map ---
-    const LAB_CANONICAL_WIDTH = 2200; // The "true" width of the lab layout
-    const LAB_CANONICAL_HEIGHT = 1104; // The "true" height
+    // --- Dynamic Scaling ---
+    const LAB_CANONICAL_WIDTH = 2200;
+    const LAB_CANONICAL_HEIGHT = 1104;
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [scale, setScale] = useState(1);
 
     useEffect(() => {
-        // We only need the observer when the map is visible
         if (!isMapLayout || !wrapperRef.current) return;
 
         const resizeObserver = new ResizeObserver(entries => {
@@ -80,15 +78,13 @@ export const LabOverview = () => {
         });
 
         resizeObserver.observe(wrapperRef.current);
-
-        // Cleanup observer on unmount or when view toggles
         return () => resizeObserver.disconnect();
-    }, [isMapLayout, loading, devices.length]); // Re-run when layout, loading state, or data changes
+    }, [isMapLayout, loading, devices.length]);
+
     const [sectionName] = useState<string>(() => {
         const storedName = localStorage.getItem('activeCourseName');
         return storedName ? storedName : `Section ${sectionId}`;
     });
-
 
     const activeFirstDevices = [...devices].sort((a, b) => {
         if (a.is_online !== b.is_online) {
@@ -97,9 +93,21 @@ export const LabOverview = () => {
         return a.id - b.id;
     });
 
+    // 3. SECURE FETCH WRAPPER
+    const getAuthHeaders = () => {
+        const token = localStorage.getItem('token');
+        return {
+            'Content-Type': 'application/json',
+            'Authorization': token ? `Bearer ${token}` : ''
+        };
+    };
+
     const fetchLayout = async () => {
         try {
-            const layoutRes = await fetch(`http://127.0.0.1:8000/api/layout`);
+            // Updated URL to modular structure
+            const layoutRes = await fetch(`http://localhost:8000/api/lab/layout`, {
+                headers: getAuthHeaders()
+            });
             if (layoutRes.ok) {
                 const layoutData = await layoutRes.json();
                 setRoomLayout(layoutData.layout);
@@ -109,12 +117,16 @@ export const LabOverview = () => {
         }
     };
 
-
-
     useEffect(() => {
         const fetchData = async () => {
+            if (!user) return; // Wait for user context
             try {
-                const deviceRes = await fetch(`http://127.0.0.1:8000/get_devices?section_id=${sectionId}`);
+                // Updated URL to modular structure + Added Headers
+                const deviceRes = await fetch(
+                    `http://localhost:8000/api/lab/devices?section_id=${sectionId}`,
+                    { headers: getAuthHeaders() }
+                );
+
                 if (!deviceRes.ok) throw new Error("Failed to load section data");
 
                 const deviceData: ApiResponse = await deviceRes.json();
@@ -133,7 +145,7 @@ export const LabOverview = () => {
 
         const intervalId = setInterval(fetchData, 2000);
         return () => clearInterval(intervalId);
-    }, [sectionId]);
+    }, [sectionId, user]); // Added user dependency
 
     const handleSaveLayout = () => {
         fetchLayout();
@@ -143,6 +155,8 @@ export const LabOverview = () => {
     const totalCapacity = devices.length;
     const onlineCount = devices.filter(d => d.is_online).length;
     const progress = totalCapacity > 0 ? (onlineCount / totalCapacity) * 100 : 0;
+
+    if (!user) return <div className="p-10">Authenticating...</div>; // Safety check
 
     return (
         <div className="overview-container">
@@ -189,7 +203,6 @@ export const LabOverview = () => {
                             className={`lab-view-wrapper ${isMapLayout ? 'map-mode' : 'grid-mode'}`}
                             ref={wrapperRef}
                         >
-                            {/* View 1: Simplified Priority Grid */}
                             {!isMapLayout && (
                                 <div className="student-grid">
                                     {activeFirstDevices.map((device) => (
@@ -197,21 +210,19 @@ export const LabOverview = () => {
                                     ))}
                                 </div>
                             )}
-                            {/* View 2: Sleek Physical Map */}
                             {isMapLayout && (
                                 <>
                                     <button
                                         className="map-config-overlay-btn"
                                         onClick={() => setShowLayoutEditor(true)}
                                     >
-                                        {/* ⚙ Configure Layout */}
                                         ⚙ Config
                                     </button>
                                     <LabLayoutViewer
                                         layout={roomLayout}
                                         devices={devices}
                                         onDeviceClick={handleDeviceClick}
-                                        scale={scale} // Pass the calculated scale down
+                                        scale={scale}
                                         canonicalWidth={LAB_CANONICAL_WIDTH}
                                         canonicalHeight={LAB_CANONICAL_HEIGHT}
                                     />
@@ -220,7 +231,6 @@ export const LabOverview = () => {
                         </div>
 
                         {showLayoutEditor && (
-                            // ...
                             <LabLayoutEditor
                                 currentLayout={roomLayout}
                                 onCancel={() => setShowLayoutEditor(false)}
@@ -236,9 +246,8 @@ export const LabOverview = () => {
                             />
                         )}
                     </>
-                )
-                }
-            </div >
+                )}
+            </div>
         </div>
     );
 };

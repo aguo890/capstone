@@ -1,0 +1,135 @@
+/* DeviceManagement.css */
+
+.device-management-wrapper {
+    padding: 20px;
+}
+
+.device-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.device-header h2 {
+    font-size: 1.5rem;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.device-header p {
+    color: var(--text-secondary);
+    margin: 5px 0 0 0;
+}
+
+.device-controls {
+    display: flex;
+    gap: 10px;
+}
+
+.btn-upload {
+    background-color: #6366f1; /* Indigo */
+    color: white;
+    border: none;
+    padding: 0.75rem 1.25rem;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: background-color 0.2s;
+}
+
+.btn-upload:hover {
+    background-color: #4f46e5;
+}
+
+.device-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
+.status-online {
+    color: #16a34a; /* Green 600 */
+}
+
+.status-offline {
+    color: #9ca3af; /* Gray 400 */
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: currentColor;
+}
+
+/* Modal Specifics */
+.csv-instructions {
+    background-color: #f3f4f6;
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    border: 1px solid #e5e7eb;
+}
+
+.csv-instructions h4 {
+    margin-top: 0;
+    color: #374151;
+}
+
+.csv-instructions code {
+    display: block;
+    background: #e5e7eb;
+    padding: 8px;
+    border-radius: 4px;
+    margin-top: 8px;
+    font-family: monospace;
+    font-size: 0.9em;
+}
+
+.file-upload-area {
+    border: 2px dashed #d1d5db;
+    border-radius: 8px;
+    padding: 30px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background-color: #f9fafb;
+}
+
+.file-upload-area:hover {
+    border-color: #6366f1;
+    background-color: #eef2ff;
+}
+
+.file-upload-area.active {
+    border-color: #6366f1;
+    background-color: #eef2ff;
+}
+
+.selected-file {
+    margin-top: 10px;
+    font-weight: 600;
+    color: #4b5563;
+}
+
+.error-list {
+    margin-top: 15px;
+    max-height: 150px;
+    overflow-y: auto;
+    background-color: #fef2f2;
+    border: 1px solid #fee2e2;
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 0.9rem;
+}
+
+.error-item {
+    color: #b91c1c;
+    margin-bottom: 4px;
+}

@@ -51,12 +51,13 @@ def create_ldap_user(gwid, posix_uid, first_name, last_name, email, password) ->
     """
 
     # DN for the new user
-    dn = f"uid={gwid},ou=People,dc=testfacility,dc=org"
+    dn = f"uid={gwid},ou=Groups,dc=testfacility,dc=org"
 
     # Convert to SSHA
     ldap_password = generate_ldap_password(password)
 
     # The entry to create
+    # gidNumber is specifically set to 2001 for group = 'student'
     attrs = {
         "objectClass": [
             b"inetOrgPerson",
@@ -68,7 +69,7 @@ def create_ldap_user(gwid, posix_uid, first_name, last_name, email, password) ->
         "sn": [last_name.encode()],
         "mail": [email.encode()],
         "uidNumber": [str(posix_uid).encode()],
-        "gidNumber": [b"2000"],
+        "gidNumber": [b"2001"],
         "homeDirectory": [f"/home/{gwid}".encode()],
         "loginShell": [b"/bin/bash"],
         "userPassword": [ldap_password.encode()],

@@ -1,7 +1,12 @@
+// frontend\app\src\pages\student\StudentSubmissionPage.tsx
+
 import React, { useState, useEffect, useRef, ChangeEvent, useCallback } from 'react';
 import axios, { CancelTokenSource } from 'axios';
 import { useAuth } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import '../FileSharingPage.css';
+import { FilePreviewModal } from '../../components/FilePreviewModal';
+
 
 // --- Icon Component (SVG) ---
 const FileIcon = () => (
@@ -19,14 +24,15 @@ interface SharedFile {
     stored_filename: string;
     file_type: string;
     file_size: number;
-    upload_timestamp: string;
-    student_email: string; // The backend provides this via JOIN in 'submissions' view
+    uploaded_at: string; // Sync with backend
+    section_id?: number;
 }
 
 const API_BASE_URL = 'http://localhost:8000';
-
 export const StudentSubmissionPage = () => {
     const { user } = useAuth();
+    const navigate = useNavigate();
+
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
     const [myFiles, setMyFiles] = useState<SharedFile[]>([]);
     const [isDragging, setIsDragging] = useState(false);
@@ -34,30 +40,52 @@ export const StudentSubmissionPage = () => {
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
+    // --- NEW: State to control the modal ---
+    const [fileToPreview, setFileToPreview] = useState<File | null>(null);
+    const [previewedFiles, setPreviewedFiles] = useState<Set<string>>(new Set());
+
+    const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+    const [courseName, setCourseName] = useState<string>("");
+
     const cancelTokenSourceRef = useRef<CancelTokenSource | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-    // 1. Fetch files and filter for ONLY this user
-    // We hit the 'submissions' view endpoint which gives all details needed for the table
+    // 1. VALIDATION: Ensure a class is selected
+    useEffect(() => {
+        const sid = localStorage.getItem('activeSectionId');
+        const cName = localStorage.getItem('activeCourseName');
+
+        if (!sid) {
+            // No class selected? Go back to lobby.
+            navigate('/student/dashboard');
+            return;
+        }
+        setActiveSectionId(sid);
+        setCourseName(cName || "Unknown Course");
+    }, [navigate]);
+
+    // 2. FETCH: Filter by Email AND Section
     const fetchMyFiles = useCallback(async () => {
         if (!user?.email) return;
 
+        // Wait for activeSectionId to load
+        const currentSid = localStorage.getItem('activeSectionId');
+        if (!currentSid) return;
+
         setIsLoading(true);
         setError(null);
+        setPreviewedFiles(new Set());
+
         try {
-            // Note: We use the client-filtered 'student' endpoint you specified
-            const response = await axios.get(`${API_BASE_URL}/api/files/student`);
+            // Pointing to the new, secure server-side filtered endpoint
+            const response = await axios.get(`${API_BASE_URL}/api/files/my-submissions`, {
+                params: { section_id: currentSid },
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem('token')}`
+                }
+            });
 
-            // Client-Side Privacy Filter: Only show files belonging to logged-in user
-            const allFiles = response.data as SharedFile[];
-            // In the DB View, 'email' maps to 'student_email' on frontend via interface, 
-            // OR the backend keys must match exactly.
-            // Let's assume the backend 'get_student_submissions_view' returns columns 'email'
-            // We'll treat the response flexibly.
-
-            const filteredFiles = allFiles.filter((f: any) => f.email === user.email || f.student_email === user.email);
-
-            setMyFiles(filteredFiles);
+            setMyFiles(response.data as SharedFile[]);
         } catch (err) {
             console.error("Error fetching files:", err);
             setMyFiles([]);
@@ -67,16 +95,19 @@ export const StudentSubmissionPage = () => {
     }, [user]);
 
     useEffect(() => {
-        fetchMyFiles();
-    }, [fetchMyFiles]);
+        if (activeSectionId) {
+            fetchMyFiles();
+        }
+    }, [fetchMyFiles, activeSectionId]);
 
-    // --- File Selection Handlers ---
     const handleFilesSelected = (uploadedFiles: FileList | null) => {
         if (!uploadedFiles) return;
         setUploadProgress(0);
         cancelTokenSourceRef.current = null;
         setSelectedFiles(Array.from(uploadedFiles));
         setError(null);
+        // --- NEW: Reset preview tracking when files change ---
+        setPreviewedFiles(new Set());
     };
 
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -85,7 +116,6 @@ export const StudentSubmissionPage = () => {
 
     const chooseFile = () => { fileInputRef.current?.click(); };
 
-    // --- Drag & Drop ---
     const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
         e.preventDefault(); e.stopPropagation(); setIsDragging(true);
     };
@@ -101,26 +131,36 @@ export const StudentSubmissionPage = () => {
     };
     const handleRemoveFile = (index: number) => {
         setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+        setPreviewedFiles(new Set());
     };
-
-    // --- Upload Logic ---
+    const handlePreview = (file: File) => {
+        setPreviewedFiles(prev => new Set(prev).add(file.name));
+        setFileToPreview(file);
+    };
+    // --- UPLOAD LOGIC (UPDATED) ---
     const handleUpload = async () => {
         if (selectedFiles.length === 0) { setError("No files selected."); return; }
-        if (!user?.email) { setError("Session error. Please log in again."); return; }
+        if (!user?.email || !activeSectionId) { setError("Session error. Please return to dashboard."); return; }
 
         cancelTokenSourceRef.current = axios.CancelToken.source();
         const formData = new FormData();
 
-        // 2. Strict ID Append: Use the AuthContext email
         formData.append('email', user.email);
+
+        // NEW: Attach the Section ID so the instructor knows where this goes
+        formData.append('section_id', activeSectionId);
 
         selectedFiles.forEach(file => {
             formData.append('files', file);
         });
 
         try {
-            await axios.post(`${API_BASE_URL}/api/upload/student`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
+            // FIX: Added '/files' to match main.py router prefix
+            await axios.post(`${API_BASE_URL}/api/files/upload/student`, formData, {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
                 cancelToken: cancelTokenSourceRef.current.token,
                 onUploadProgress: (progressEvent) => {
                     const percent = Math.round((progressEvent.loaded * 100) / (progressEvent.total || 1));
@@ -128,18 +168,21 @@ export const StudentSubmissionPage = () => {
                 },
             });
 
-            // Refresh list and clear selection on success
             await fetchMyFiles();
             resetState();
 
         } catch (error: any) {
             if (axios.isCancel(error)) return;
-
             const msg = error.response?.data?.detail || 'Upload failed.';
             setError(msg);
         }
     };
 
+    const isSubmitDisabled = selectedFiles.length === 0 ||
+        selectedFiles.length !== previewedFiles.size ||
+        (uploadProgress > 0 && uploadProgress < 100);
+
+    // ... (handleCancel, resetState, formatBytes, handleDownload - SAME AS BEFORE) ...
     const handleCancel = () => {
         cancelTokenSourceRef.current?.cancel("User canceled");
         resetState();
@@ -158,10 +201,12 @@ export const StudentSubmissionPage = () => {
         return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + ['B', 'KB', 'MB', 'GB'][i];
     };
 
-    const handleDownload = async (storedName: string, originalName: string) => {
+    const handleDownload = async (fileId: number, originalName: string) => {
         try {
-            const response = await axios.get(`${API_BASE_URL}/api/download/${storedName}`, {
+            // FIX: Added '/files' to match backend router prefix
+            const response = await axios.get(`${API_BASE_URL}/api/files/download/${fileId}`, {
                 responseType: 'blob',
+                headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
             });
             const url = window.URL.createObjectURL(new Blob([response.data]));
             const link = document.createElement('a');
@@ -176,12 +221,20 @@ export const StudentSubmissionPage = () => {
         }
     };
 
-    // If waiting for AuthContext to resolve
     if (!user) return null;
 
     return (
         <div className="content-card">
+            {/* Header: Show Context */}
+            <div style={{ marginBottom: '20px', borderBottom: '1px solid #eee', paddingBottom: '10px' }}>
+                <h2 style={{ margin: 0 }}>Submit Work</h2>
+                <p style={{ color: '#666', marginTop: '5px' }}>
+                    Uploading to: <strong>{courseName}</strong>
+                </p>
+            </div>
+
             <div className="file-uploader-card">
+                {/* ... Drag and Drop Zone (Same as before) ... */}
                 {selectedFiles.length === 0 ? (
                     <div
                         className={`drop-zone ${isDragging ? 'drag-active' : ''}`}
@@ -192,32 +245,28 @@ export const StudentSubmissionPage = () => {
                         <input type="file" ref={fileInputRef} onChange={handleFileChange} style={{ display: 'none' }} multiple />
                     </div>
                 ) : (
+                    // ... File List (Same as before) ...
                     <div className="file-selected-info-list">
                         <ul>
                             {selectedFiles.map((file, index) => (
                                 <li key={index}>
                                     <div className="file-details">
+                                        {previewedFiles.has(file.name) && <span className="preview-checkmark">✔</span>}
                                         <span className="file-name" title={file.name}>{file.name}</span>
                                         <span className="file-size">{formatBytes(file.size)}</span>
                                     </div>
-                                    <button
-                                        onClick={() => handleRemoveFile(index)}
-                                        className="remove-file-btn"
-                                        title="Remove file"
-                                    >
-                                        &times;
-                                    </button>
+                                    {/* --- NEW: Actions with Preview Button --- */}
+                                    <div className="file-actions">
+                                        <button onClick={() => handlePreview(file)} className="btn-preview">Preview</button>
+                                        <button onClick={() => handleRemoveFile(index)} className="remove-file-btn">&times;</button>
+                                    </div>
                                 </li>
                             ))}
                         </ul>
                     </div>
                 )}
 
-                <div className="upload-info">
-                    <span>Supported formats: All </span>
-                    <span>Maximum size: 50MB (per file)</span>
-                </div>
-
+                {/* Upload Buttons */}
                 {selectedFiles.length > 0 && (
                     <>
                         {error && <div className="error-message upload-error">{error}</div>}
@@ -226,23 +275,29 @@ export const StudentSubmissionPage = () => {
                         </div>
                         <div className="action-buttons">
                             <button className="btn btn-secondary" onClick={handleCancel}>Cancel</button>
-                            <button className="btn btn-primary" onClick={handleUpload} disabled={uploadProgress > 0 && uploadProgress < 100}>
-                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading... ${uploadProgress}%` : `Submit ${selectedFiles.length} File(s)`}
+                            <button
+                                className="btn btn-primary"
+                                onClick={handleUpload}
+                                disabled={isSubmitDisabled}
+                                title={isSubmitDisabled && selectedFiles.length > 0 ? "You must preview all selected files before submitting." : ""}
+                            >
+                                {uploadProgress > 0 && uploadProgress < 100 ? `Uploading...` : `Submit to ${courseName}`}
                             </button>
                         </div>
                     </>
                 )}
             </div>
 
+            {/* My Files List */}
             <div className="file-list-section">
                 <div className="file-list-header">
-                    <h3>My Submissions</h3>
+                    <h3>Submission History ({courseName})</h3>
                 </div>
                 {isLoading && <p>Loading history...</p>}
-                {!isLoading && !error && myFiles.length === 0 && (
+                {!isLoading && myFiles.length === 0 && (
                     <div style={{ textAlign: 'center', padding: '20px', color: '#666' }}>
                         <i className="fa-solid fa-folder-open" style={{ fontSize: '40px', marginBottom: '10px' }}></i>
-                        <p>No files have been submitted</p>
+                        <p>No files submitted for this class yet.</p>
                     </div>
                 )}
                 {myFiles.length > 0 && (
@@ -259,20 +314,26 @@ export const StudentSubmissionPage = () => {
                                 <tr key={file.id}>
                                     <td className="filename-cell" title={file.original_filename}>
                                         <span
-                                            onClick={() => handleDownload(file.stored_filename, file.original_filename)}
+                                            onClick={() => handleDownload(file.id, file.original_filename)}
                                             style={{ cursor: 'pointer', color: '#007bff', textDecoration: 'underline' }}
                                         >
                                             {file.original_filename}
                                         </span>
                                     </td>
                                     <td className="col-center">{formatBytes(file.file_size)}</td>
-                                    <td className="col-center">{new Date(file.upload_timestamp).toLocaleString()}</td>
+                                    <td className="col-center">{file.uploaded_at ? new Date(file.uploaded_at).toLocaleString() : 'N/A'}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
                 )}
             </div>
+
+            {/* --- NEW: Use the modular component --- */}
+            <FilePreviewModal
+                file={fileToPreview}
+                onClose={() => setFileToPreview(null)}
+            />
         </div>
     );
 };

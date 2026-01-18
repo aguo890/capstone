@@ -28,7 +28,7 @@ def get_device_name():
 def get_student_gwid():
     return os.getenv("USER") or os.getenv("USERNAME")
 
-url = "http://192.168.0.54:8001/device_uplink"
+url = "http://192.168.0.54:8001/lab/device_uplink"
 
 payload = {
     "action": "logout",

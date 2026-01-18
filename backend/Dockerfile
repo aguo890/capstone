@@ -34,4 +34,5 @@ ENV SQL_DB=testing_facility_database
 COPY . .
 
 # Run FastAPI
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--reload"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--reload"]
+

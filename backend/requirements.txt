@@ -7,5 +7,10 @@ redis
 mysql-connector-python
 python-multipart
 email-validator
+python-jose[cryptography]
+requests
+colorama
+SQLAlchemy
+httpx
+faker
 python-ldap
-

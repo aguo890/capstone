@@ -4,6 +4,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 // NEW: Student Components
 import StudentLayout from './components/StudentLayout';
 import StudentDashboard from './pages/student/StudentDashboard';
+import StudentCourseView from './pages/student/StudentCourseView'; // <-- NEW IMPORT
 import { ClassFilesPage } from './pages/student/ClassFilesPage';
 import { StudentSubmissionPage } from './pages/student/StudentSubmissionPage';
 
@@ -20,22 +21,30 @@ import { FileSharingPage } from './pages/FileSharingPage';
 import { StudentActivityPage } from './pages/StudentActivityPage';
 import { SubmittedFilesPage } from './pages/SubmittedFilesPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
-
+import { SectionListPage, SectionDetailPage } from './components/admin/sections';
+// frontend\app\src\components\admin\sections
 function App() {
   return (
     <Routes>
       {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
 
-      {/* PROTECTED ROUTES: Admin ONLY */}
+      {/* ARCHITECTURAL FIX: Redirect common mistake URL to the correct one */}
+      <Route path="/admin-dashboard" element={<Navigate to="/admin/dashboard" replace />} />
+
       <Route
+        path="/admin" // Use a parent path for grouping
         element={
           <ProtectedRoute allowedRoles={['admin']}>
             <AdminLayout />
           </ProtectedRoute>
         }
       >
-        <Route path="/admin-dashboard" element={<AdminDashboard />} />
+        {/* The AdminLayout will render these children via an <Outlet /> */}
+        <Route path="dashboard" element={<AdminDashboard />} />
+        {/* The SectionListPage is now a component within AdminDashboard, so this direct route is removed. */}
+        {/* <Route path="sections" element={<SectionListPage />} /> */}
+        <Route path="sections/:sectionId" element={<SectionDetailPage />} />
       </Route>
 
       {/* PROTECTED ROUTES: Instructor & Admin Dashboard */}
@@ -62,20 +71,17 @@ function App() {
           </ProtectedRoute>
         }
       >
-        {/* Fix: Catch legacy flat URL from login and redirect to nested structure */}
         <Route path="/student-dashboard" element={<Navigate to="/student/dashboard" replace />} />
 
+        {/* 1. Pick your Class */}
         <Route path="/student/dashboard" element={<StudentDashboard />} />
 
-        {/* Render ClassFilesPage for file viewing */}
+        {/* 2. View Files for the ACTIVE Class */}
         <Route path="/student/files" element={<ClassFilesPage />} />
 
-        {/* Activates the Submission Page */}
+        {/* 3. Submit Work for the ACTIVE Class */}
         <Route path="/student/submit" element={<StudentSubmissionPage />} />
       </Route>
-
-      {/* Fallback Route: Redirect unknown URLs to Login */}
-      <Route path="*" element={<LoginPage />} />
     </Routes>
   );
 }

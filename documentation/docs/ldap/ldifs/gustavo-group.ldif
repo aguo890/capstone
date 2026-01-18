@@ -1,0 +1,8 @@
+dn: cn=gustavo,ou=Group,dc=gateway,dc=local
+objectClass: posixGroup
+objectClass: top
+cn: gustavo
+userPassword: {SSHA}qechSZkVshOGIX+MoGqZKqeMhD/srSkJ
+gidNumber: 1001
+memberUid: gustavo
+

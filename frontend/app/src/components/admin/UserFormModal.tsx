@@ -82,7 +82,12 @@ const UserFormModal: React.FC<UserFormModalProps> = ({
             success = await onUpdateUser(userToEdit.gwid, updatedData);
         } else {
             // In create mode, all fields are required and sent.
-            success = await onCreateUser(formData);
+            // FIX: Append default empty permissions/TA status to satisfy strict type
+            success = await onCreateUser({
+                ...formData,
+                is_ta: false,
+                permissions: []
+            });
         }
 
         if (success) {

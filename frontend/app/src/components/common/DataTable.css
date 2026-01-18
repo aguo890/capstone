@@ -1,0 +1,70 @@
+/* Styling for our new DataTable component */
+.datatable-wrapper {
+    width: 100%;
+}
+
+/* Make sortable headers interactive */
+.cursor-pointer {
+    cursor: pointer;
+}
+
+.select-none {
+    user-select: none;
+}
+
+.text-center {
+    text-align: center;
+    padding: 20px;
+    color: #666;
+}
+
+/* Pagination controls styling */
+.pagination-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 0;
+    margin-top: 10px;
+    border-top: 1px solid #e0e0e0;
+}
+
+.pagination-info {
+    font-size: 0.9rem;
+    color: #333;
+}
+
+.pagination-buttons button {
+    background-color: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 6px 12px;
+    margin: 0 4px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.pagination-buttons button:hover:not(:disabled) {
+    background-color: #f0f0f0;
+}
+
+.pagination-buttons button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.pagination-pagesize {
+    padding: 6px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background-color: #fff;
+}
+
+/* Add to the bottom of frontend/src/components/common/DataTable.css */
+.clickable-row {
+    cursor: pointer;
+}
+
+.clickable-row:hover {
+    background-color: var(--row-hover-bg, #f8f9fa);
+    /* Uses a variable with a safe fallback */
+}

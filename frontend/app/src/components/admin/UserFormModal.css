@@ -77,6 +77,15 @@
     cursor: not-allowed;
 }
 
+.close-btn {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: black;
+}
+
+
 .modal-actions {
     display: flex;
     justify-content: flex-end;

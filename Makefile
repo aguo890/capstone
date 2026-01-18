@@ -31,7 +31,7 @@ run-redis:
 .PHONY: run
 run:
 	@echo "Running app" && \
-	docker-compose -p ${USER} up -d backend frontend redis
+	docker-compose -p ${USER} up backend frontend redis
 
 .PHONY: stop
 stop:
@@ -40,3 +40,15 @@ stop:
 
 .PHONY: all
 all: build run
+
+
+.PHONY: clean
+clean:
+	@echo "WARNING: This will delete all uploads and student submissions."
+	@echo "Running purge script..."
+	env/bin/python scripts/purge_data.py
+
+.PHONY: push
+push:
+	@echo "Running smart AI 2026 push..."
+	env/bin/python scripts/smart_push.py
