@@ -183,6 +183,30 @@ def create_user(
     return result
 
 
+@router.put("/users/{gwid}", response_model=schemas.GenericResponse)
+def update_user(
+    gwid: str,
+    user_update: schemas.UserUpdate,
+    db: mysql.connector.MySQLConnection = Depends(database.get_db),
+    admin_user: dict = Depends(require_admin),
+):
+    """
+    ADMIN: Updates a user's information.
+    """
+    actor_gwid = admin_user.get("gwid")
+    actor_email = admin_user.get("email")
+
+    update_data = user_update.dict(exclude_unset=True)
+    result = user_crud.update_user_details(
+        db, gwid, update_data, actor_gwid=actor_gwid, actor_email=actor_email
+    )
+    if not result["success"]:
+        raise HTTPException(status_code=404, detail=result["message"])
+
+    db.commit()
+    return result
+
+
 @router.put("/users/{gwid}/role", response_model=schemas.GenericResponse)
 def update_user_role(
     gwid: str,
