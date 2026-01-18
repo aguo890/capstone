@@ -50,5 +50,5 @@ clean:
 
 .PHONY: push
 push:
-	@echo "Running smart push..."
+	@echo "Running smart AI 2026 push..."
 	env/bin/python scripts/smart_push.py
