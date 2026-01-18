@@ -7,6 +7,7 @@ export interface Device {
     id: number;
     name: string;
     mac_address: string;
+    ip_address: string;
     student_gwid?: string;    // ADDED: Phase 10 Data Field
     student_email?: string | null;
     first_name?: string | null;

@@ -51,6 +51,10 @@ export const DeviceDetailsModal: React.FC<DeviceDetailsModalProps> = ({ device, 
                             <code className="code-badge">{device.mac_address}</code>
                         </div>
                         <div className="tech-row">
+                            <span>IP Address:</span>
+                            <code className="code-badge">{device.ip_address}</code>
+                        </div>
+                        <div className="tech-row">
                             <span>System ID:</span>
                             <code>#{device.id}</code>
                         </div>
