@@ -14,6 +14,7 @@ from datetime import datetime
 
 from .core import database
 from .services.otp_service import get_stored_otp
+from .crud.device_crud import sync_devices
 
 # --- Modular Routers ---
 from .routers import (
@@ -69,6 +70,11 @@ app.include_router(
 app.include_router(sections_router.router, prefix="/api/sections", tags=["sections"])
 app.include_router(lab_router.router, prefix="/api/lab", tags=["lab"])
 app.include_router(files_router.router, prefix="/api/files", tags=["files"])
+
+# --- Device Sync ---
+db = database.get_db_connection()
+sync_devices(db)
+db.close()
 
 # Physically isolate Dev Tools (Law 3)
 if IS_DEV:

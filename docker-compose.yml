@@ -28,6 +28,8 @@ services:
       - ALLOW_PROD_WIPE=true
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    volumes:
+      - ~/.ssh/id_ed25519:/root/.ssh/id_ed25519:ro,z
 
   redis:
     image: redis:7.2-alpine

@@ -111,5 +111,44 @@
   - **Fix**: Extract sub-components: `TablesLayer`, `SmartGuidesLayer`, `PropertiesPanel`.
 
 ---
+
+## Recently Implemented (Gustavo)
+
+- [ ] **[Admin] Admin Login & Logout Hardening** <!-- id: recent-1 -->
+  - **Commit**: `2fe2188`
+  - **Details**: Added login restrictions and improved logout error handling with transaction rollback.
+
+- [ ] **[Device] Inventory Synchronization** <!-- id: recent-2 -->
+  - **Commits**: `ccd1ffe`, `6024834`
+  - **Details**: Automatically syncs Ansible inventory after device CRUD operations (create, update, delete).
+
+- [ ] **[Infra] Ansible & SSH Key Scanning** <!-- id: recent-3 -->
+  - **Commits**: `c946efd`, `267cf9c`, `4f34a71`
+  - **Details**: Decoupled scanning, added SSH keyscan playbook, and removed dependency on static `known_hosts`.
+
+- [ ] **[API] Device Uplink & Sync Endpoints** <!-- id: recent-4 -->
+  - **Commits**: `4678826`, `0648f82`, `b24b89a`
+  - **Details**: Added `/api/lab/devices/sync` and updated uplink path to `/api/lab/devices/uplink`.
+
+- [ ] **[Infra] Ansible Docker Integration** <!-- id: recent-5 -->
+  - **Commit**: `e4a783e`
+  - **Details**: Integrated Ansible, SSH client, and playbooks into the backend Docker container.
+
+- [ ] **[Feature] Device Restart UI** <!-- id: recent-6 -->
+  - **Commit**: `b31cbe7`
+  - **Details**: Added "Restart All" button in UI with backend endpoint `/api/lab/restart_all`.
+
+- [ ] **[Feature] Bulk Device Management** <!-- id: recent-7 -->
+  - **Commits**: `3cb3bbd`, `4b6aee0`
+  - **Details**: Added bulk delete functionality and integrated Ansible sync into bulk CSV import.
+
+- [ ] **[Infra] Configuration Setup** <!-- id: recent-8 -->
+  - **Commit**: `2f0d2ba`
+  - **Details**: Added `app_setup.sh` for config generation and Makefile verification.
+
+- [ ] **[UI] Device IP & Volume Fixes** <!-- id: recent-9 -->
+  - **Commits**: `cc8a2ab`, `4080223`
+  - **Details**: Added IP display in modals and fixed Docker volume mapping for SELinux.
+
 ## Completed
 - [x] **Initial Codebase Audit** (Analyzed structure, identified critical gaps)

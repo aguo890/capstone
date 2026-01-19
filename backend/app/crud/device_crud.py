@@ -4,8 +4,10 @@ from typing import List, Optional, Dict, Any
 from fastapi import HTTPException, UploadFile
 import csv
 import io
+import time
 
 from ..models import schemas
+from scripts.ansible_host_creation import create_ansible_inventory, generate_inventory_file
 
 
 def get_all_devices(db: MySQLConnection) -> List[Dict[str, Any]]:
@@ -29,6 +31,7 @@ def create_device(db: MySQLConnection, device: schemas.DeviceCreate) -> Dict[str
             (device.name, device.mac_address, device.ip_address),
         )
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device created successfully."}
     except Exception as e:
         db.rollback()
@@ -64,6 +67,7 @@ def update_device(db: MySQLConnection, device_id: int, device_update: schemas.De
             return {"success": False, "message": "Device not found."}
             
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device updated successfully."}
     except Exception as e:
         db.rollback()
@@ -78,6 +82,7 @@ def delete_device(db: MySQLConnection, device_id: int) -> Dict[str, Any]:
         if cursor.rowcount == 0:
             return {"success": False, "message": "Device not found."}
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device deleted successfully."}
     except Exception as e:
         db.rollback()
@@ -91,7 +96,7 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
         decoded_content = contents.decode("utf-8")
         csv_reader = csv.reader(io.StringIO(decoded_content))
         
-        # Expected format: IP, MAC, Name
+        # Expected format: Device IP, Device Mac Address, Device Name
         # Skip header if present? Let's assume user might not provide header or we detect it.
         # But user prompt said: "follows a specific format which looks like (Device IP, Device Mac Address, Device Name)"
         # We will try to parse row by row.
@@ -129,6 +134,15 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
                 errors.append(f"Row {index+1} ({name}): {str(e)}")
 
         db.commit()
+
+        # Create ansible inventory using bulk created devices
+        # create_ansible_inventory uses generate_inventory_file which creates the inventory file
+        # sync_devices uses generate_inventory_file which creates the inventory file
+        ret_status = await create_ansible_inventory(file)
+
+        # if ansible inventory creation failed, add error to errors list
+        if ret_status['success'] == False:
+            errors.append(ret_status['message'])
         
         if created_count == 0 and errors:
              return {"success": False, "message": "Failed to import any devices.", "errors": errors}
@@ -141,3 +155,37 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
 
     except Exception as e:
         return {"success": False, "message": f"CSV Parse Error: {str(e)}"}
+
+
+def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute("DELETE FROM devices")
+        db.commit()
+        sync_devices(db)
+        return {"success": True, "message": "All devices deleted successfully."}
+    except Exception as e:
+        db.rollback()
+        return {"success": False, "message": f"Error deleting all devices: {str(e)}"}
+
+def sync_devices(db: MySQLConnection) -> Dict[str, Any]:
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT * FROM devices")
+        devices = cursor.fetchall()
+
+        # create ansible inventory using bulk created devices
+
+        ret_status = generate_inventory_file(devices)
+
+        # if ansible inventory creation failed, add error to errors list
+        if ret_status['success'] == False:
+            print(ret_status['message'])
+            return {"success": False, "message": ret_status['message']}
+
+        print("Devices synced successfully.")
+        return {"success": True, "message": "Devices synced successfully."}
+    except Exception as e:
+        print(str(e))
+        return {"success": False, "message": f"Error syncing devices: {str(e)}"}
+    

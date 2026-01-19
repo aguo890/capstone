@@ -81,6 +81,20 @@ export const DeviceListPage: React.FC<DeviceListPageProps> = ({
         }
     };
 
+    const removeAllDevices = async () => {
+        if (!window.confirm("Are you sure you want to delete all devices?")) {
+            return;
+        }
+        try {
+            await api.delete('/api/lab/devices');
+            setActionStatus({ message: "All devices deleted successfully.", type: 'success' });
+            onRefresh();
+        } catch (err: any) {
+            const msg = err.response?.data?.detail || "Failed to delete devices.";
+            setActionStatus({ message: msg, type: 'error' });
+        }
+    };
+
     const columns = useMemo<ColumnDef<Device>[]>(() => [
         {
             accessorKey: 'name',
@@ -151,6 +165,9 @@ export const DeviceListPage: React.FC<DeviceListPageProps> = ({
                     </button>
                     <button className="create-btn-primary" onClick={() => setCreateModalOpen(true)}>
                         + Add Device
+                    </button>
+                    <button className="delete-btn-danger" onClick={() => removeAllDevices()}>
+                        Remove All Devices
                     </button>
                 </div>
             </div>

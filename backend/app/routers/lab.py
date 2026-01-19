@@ -7,6 +7,7 @@ from ..models.schemas import LayoutTableUpdate, DeviceUplinkRequest
 from ..models import schemas
 from ..crud import device_crud
 from ..core.database import get_db
+from ..services import ansible_control
 
 router = APIRouter(tags=["Lab Real-time & Layout"])
 
@@ -49,6 +50,13 @@ def create_device(device: schemas.DeviceCreate, db=Depends(get_db), admin=Depend
         raise HTTPException(status_code=400, detail=result["message"])
     return result
 
+@router.delete("/devices")
+def delete_all_devices(db=Depends(get_db), admin=Depends(require_admin)):
+    result = device_crud.delete_all_devices(db)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
 
 @router.put("/devices/{device_id}")
 def update_device(device_id: int, device: schemas.DeviceUpdate, db=Depends(get_db), admin=Depends(require_admin)):
@@ -69,6 +77,13 @@ def delete_device(device_id: int, db=Depends(get_db), admin=Depends(require_admi
 @router.post("/devices/upload-csv")
 async def upload_devices_csv(file: UploadFile = File(...), db=Depends(get_db), admin=Depends(require_admin)):
     result = await device_crud.bulk_create_devices_from_csv(db, file)
+    if not result["success"]:
+        raise HTTPException(status_code=400, detail=result["message"])
+    return result
+
+@router.post("/restart_all")
+def restart_all_devices(db=Depends(get_db), admin=Depends(require_instructor)):
+    result = ansible_control.restart_all_devices()
     if not result["success"]:
         raise HTTPException(status_code=400, detail=result["message"])
     return result
