@@ -132,7 +132,7 @@ def get_device_name():
 def get_student_gwid():
     return os.getenv("USER") or os.getenv("USERNAME")
 
-url = "http://192.168.0.54:8001/device_uplink"
+url = "http://192.168.0.54:8001/api/lab/devices/uplink"
 
 payload = {
     "action": "login",
@@ -170,6 +170,7 @@ def get_mac_address():
     #conver to HEX
     mac_hex = f"{mac_int:012x}"
 
+
     #format
     mac_address = ":".join(mac_hex[i:i+2] for i in range(0, 12, 2))
 
@@ -185,7 +186,7 @@ def get_device_name():
 def get_student_gwid():
     return os.getenv("USER") or os.getenv("USERNAME")
 
-url = "http://192.168.0.54:8001/device_uplink"
+url = "http://192.168.0.54:8001/api/lab/devices/uplink"
 
 payload = {
     "action": "logout",
