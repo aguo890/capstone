@@ -1,0 +1,22 @@
+- name: Build known_hosts for all student devices
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    known_hosts_path: /root/.ssh/known_hosts
+
+  tasks:
+    - name: Scan host keys
+      ansible.builtin.command: "ssh-keyscan -H {{ item }}"
+      register: scan_results
+      changed_when: false
+      failed_when: false
+      loop: "{{ groups['clients'] }}"
+
+    - name: Add reachable hosts to known_hosts
+      ansible.builtin.known_hosts:
+        path: "{{ known_hosts_path }}"
+        name: "{{ item.item }}"
+        key: "{{ item.stdout }}"
+      loop: "{{ scan_results.results }}"
+      when: item.stdout != ""
