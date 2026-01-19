@@ -7,7 +7,7 @@ import io
 
 from ..models import schemas
 from scripts.ansible_host_creation import create_ansible_inventory, generate_inventory_file
-from scripts.ansible_control import scan_all_devices
+from app.services.ansible_control import scan_all_devices
 
 
 def get_all_devices(db: MySQLConnection) -> List[Dict[str, Any]]:
@@ -182,10 +182,10 @@ def sync_devices(db: MySQLConnection) -> Dict[str, Any]:
         # if ansible inventory creation failed, add error to errors list
         if ret_status['success'] == False:
             print(ret_status['message'])
-            # Scan all devices to create known_hosts file in container
-            scan_all_devices()
             return {"success": False, "message": ret_status['message']}
 
+        # Scan all devices to create known_hosts file in container
+        scan_all_devices()
         print("Devices synced successfully.")
         return {"success": True, "message": "Devices synced successfully."}
     except Exception as e:

@@ -40,5 +40,5 @@ RUN mkdir -p /root/.ssh && chmod 700 /root/.ssh
 
 
 # Run FastAPI
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--reload"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0"]
 
