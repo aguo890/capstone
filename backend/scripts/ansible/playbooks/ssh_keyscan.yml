@@ -6,13 +6,17 @@
     known_hosts_path: /root/.ssh/known_hosts
 
   tasks:
+
+    - name: Remove existing known_hosts file
+      ansible.builtin.file:
+        path: "{{ known_hosts_path }}"
+        state: absent
     - name: Scan host keys
       ansible.builtin.command: "ssh-keyscan -H {{ item }}"
       register: scan_results
       changed_when: false
       failed_when: false
       loop: "{{ groups['clients'] }}"
-
     - name: Add reachable hosts to known_hosts
       ansible.builtin.known_hosts:
         path: "{{ known_hosts_path }}"
