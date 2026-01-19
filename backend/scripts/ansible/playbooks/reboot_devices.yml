@@ -1,0 +1,24 @@
+---
+- name: Reboot all student devices
+  hosts: clients
+  gather_facts: true
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+
+  tasks:
+    - name: Logout device
+      ansible.builtin.command:
+        cmd: "/usr/bin/python3 /opt/logout.py"
+      remote_user: admin
+      register: logout_result
+
+    - debug:
+        var: logout_result
+
+    - name: Reboot the device
+      ansible.builtin.command:
+        cmd: "shutdown -r +1 'Reboot initiated by Instructor'"
+      remote_user: admin
+      become: true
+      become_method: sudo
+      become_user: root
