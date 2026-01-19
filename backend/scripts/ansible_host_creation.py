@@ -3,6 +3,7 @@ import csv
 import json
 import io
 from fastapi import UploadFile
+from typing import List, Dict, Any
 
 async def read_csv_to_dictionary(file: UploadFile):
     # Reset file pointer to the beginning
@@ -20,11 +21,9 @@ def read_json_config(filename) -> dict:
         config = json.load(json_file)
     return config
 
-
-async def create_ansible_inventory(file: UploadFile) -> dict:
+def generate_inventory_file(devices: List[Dict[str, Any]]) -> Dict[str, Any]:
     json_filename = "/app/config.json"
 
-    ip_rows = await read_csv_to_dictionary(file)
     config = read_json_config(json_filename)
 
     ansible_user = config.get('ansible_user', 'admin')
@@ -34,8 +33,8 @@ async def create_ansible_inventory(file: UploadFile) -> dict:
 
     inventory_content = f"[{group_name}]\n"
 
-    for row in ip_rows:
-        ip = row["Device IP"]
+    for row in devices:
+        ip = row.get("ip_address") or row.get("Device IP")
         inventory_content += f'{ip} ansible_user="{ansible_user}" ansible_ssh_private_key_file="{ansible_ssh_key}"\n'
 
     try:
@@ -46,3 +45,15 @@ async def create_ansible_inventory(file: UploadFile) -> dict:
         return {"success": False, "message": "Permission denied"}
     except Exception as e:
         return {"success": False, "message": str(e)}
+
+
+async def create_ansible_inventory(file: UploadFile) -> dict:
+
+    ip_rows = await read_csv_to_dictionary(file)
+    ret = generate_inventory_file(ip_rows)
+
+    if ret['success'] == False:
+        return {"success": False, "message": ret['message']}
+
+    return {"success": True, "message": ret['message']}
+

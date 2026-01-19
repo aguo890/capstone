@@ -6,7 +6,7 @@ import csv
 import io
 
 from ..models import schemas
-from scripts.ansible_host_creation import create_ansible_inventory
+from scripts.ansible_host_creation import create_ansible_inventory, generate_inventory_file
 
 
 def get_all_devices(db: MySQLConnection) -> List[Dict[str, Any]]:
@@ -160,3 +160,24 @@ def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
     except Exception as e:
         db.rollback()
         return {"success": False, "message": f"Error deleting all devices: {str(e)}"}
+
+def sync_devices(db: MySQLConnection) -> Dict[str, Any]:
+    cursor = db.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT * FROM devices")
+        devices = cursor.fetchall()
+
+        # create ansible inventory using bulk created devices
+        ret_status = generate_inventory_file(devices)
+
+        # if ansible inventory creation failed, add error to errors list
+        if ret_status['success'] == False:
+            print(ret_status['message'])
+            return {"success": False, "message": ret_status['message']}
+
+        print("Devices synced successfully.")
+        return {"success": True, "message": "Devices synced successfully."}
+    except Exception as e:
+        print(str(e))
+        return {"success": False, "message": f"Error syncing devices: {str(e)}"}
+    
