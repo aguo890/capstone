@@ -554,6 +554,13 @@ def add_active_connection(conn, user_id, device_id):
     - User must NOT already be active
     - Section is determined from enrollments
     """
+
+    if user_id == "admin":
+        return {
+            "status": "error",
+            "message": "Admin cannot log in."
+        }
+
     try:
         cursor = conn.cursor(dictionary=True)
 
@@ -610,6 +617,34 @@ def remove_active_connection(conn, user_id, device_id):
     """
     Deactivates an active connection for a specific user and device.
     """
+
+    if user_id == "admin":
+        print("Admin is logging out")
+        try:
+            cursor = conn.cursor(dictionary=True)
+
+            cursor.execute(
+                """
+                DELETE FROM active_connections
+                WHERE device_id = %s
+                AND is_active = 1
+                """,
+                (device_id,)
+            )
+
+            conn.commit()
+
+            return {
+                "status": "success",
+                "message": f"User {user_id} logged out from device {device_id}.",
+                "changes": cursor.rowcount
+            }
+
+        except Error as e:
+            conn.rollback()
+            print(f"Error removing active connection: {e}")
+            return {"status": "error", "message": f"Error removing active connection: {e}"}
+
     try:
         cursor = conn.cursor(dictionary=True)
 
