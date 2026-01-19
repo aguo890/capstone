@@ -30,6 +30,8 @@ def create_device(db: MySQLConnection, device: schemas.DeviceCreate) -> Dict[str
             (device.name, device.mac_address, device.ip_address),
         )
         db.commit()
+        # Sync ansible inventory after creating device
+        sync_devices(db)
         return {"success": True, "message": "Device created successfully."}
     except Exception as e:
         db.rollback()
@@ -65,6 +67,8 @@ def update_device(db: MySQLConnection, device_id: int, device_update: schemas.De
             return {"success": False, "message": "Device not found."}
             
         db.commit()
+        # Sync ansible inventory after updating device
+        sync_devices(db)
         return {"success": True, "message": "Device updated successfully."}
     except Exception as e:
         db.rollback()
@@ -79,6 +83,8 @@ def delete_device(db: MySQLConnection, device_id: int) -> Dict[str, Any]:
         if cursor.rowcount == 0:
             return {"success": False, "message": "Device not found."}
         db.commit()
+        # Sync ansible inventory after deleting device
+        sync_devices(db)
         return {"success": True, "message": "Device deleted successfully."}
     except Exception as e:
         db.rollback()
@@ -156,6 +162,8 @@ def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
     try:
         cursor.execute("DELETE FROM devices")
         db.commit()
+        # Sync ansible inventory after deleting all devices
+        sync_devices(db)
         return {"success": True, "message": "All devices deleted successfully."}
     except Exception as e:
         db.rollback()
