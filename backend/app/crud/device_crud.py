@@ -31,6 +31,7 @@ def create_device(db: MySQLConnection, device: schemas.DeviceCreate) -> Dict[str
             (device.name, device.mac_address, device.ip_address),
         )
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device created successfully."}
     except Exception as e:
         db.rollback()
@@ -66,6 +67,7 @@ def update_device(db: MySQLConnection, device_id: int, device_update: schemas.De
             return {"success": False, "message": "Device not found."}
             
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device updated successfully."}
     except Exception as e:
         db.rollback()
@@ -80,6 +82,7 @@ def delete_device(db: MySQLConnection, device_id: int) -> Dict[str, Any]:
         if cursor.rowcount == 0:
             return {"success": False, "message": "Device not found."}
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "Device deleted successfully."}
     except Exception as e:
         db.rollback()
@@ -133,6 +136,8 @@ async def bulk_create_devices_from_csv(db: MySQLConnection, file: UploadFile) ->
         db.commit()
 
         # Create ansible inventory using bulk created devices
+        # create_ansible_inventory uses generate_inventory_file which creates the inventory file
+        # sync_devices uses generate_inventory_file which creates the inventory file
         ret_status = await create_ansible_inventory(file)
 
         # if ansible inventory creation failed, add error to errors list
@@ -157,6 +162,7 @@ def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
     try:
         cursor.execute("DELETE FROM devices")
         db.commit()
+        sync_devices(db)
         return {"success": True, "message": "All devices deleted successfully."}
     except Exception as e:
         db.rollback()
