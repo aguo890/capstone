@@ -167,7 +167,7 @@ export const DeviceListPage: React.FC<DeviceListPageProps> = ({
                         + Add Device
                     </button>
                     <button className="delete-btn-danger" onClick={() => removeAllDevices()}>
-                        - Remove All Devices
+                        Remove All Devices
                     </button>
                 </div>
             </div>
