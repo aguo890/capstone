@@ -4,10 +4,10 @@ from typing import List, Optional, Dict, Any
 from fastapi import HTTPException, UploadFile
 import csv
 import io
+import time
 
 from ..models import schemas
 from scripts.ansible_host_creation import create_ansible_inventory, generate_inventory_file
-from app.services.ansible_control import scan_all_devices
 
 
 def get_all_devices(db: MySQLConnection) -> List[Dict[str, Any]]:
@@ -31,8 +31,6 @@ def create_device(db: MySQLConnection, device: schemas.DeviceCreate) -> Dict[str
             (device.name, device.mac_address, device.ip_address),
         )
         db.commit()
-        # Sync ansible inventory after creating device
-        sync_devices(db)
         return {"success": True, "message": "Device created successfully."}
     except Exception as e:
         db.rollback()
@@ -68,8 +66,6 @@ def update_device(db: MySQLConnection, device_id: int, device_update: schemas.De
             return {"success": False, "message": "Device not found."}
             
         db.commit()
-        # Sync ansible inventory after updating device
-        sync_devices(db)
         return {"success": True, "message": "Device updated successfully."}
     except Exception as e:
         db.rollback()
@@ -84,8 +80,6 @@ def delete_device(db: MySQLConnection, device_id: int) -> Dict[str, Any]:
         if cursor.rowcount == 0:
             return {"success": False, "message": "Device not found."}
         db.commit()
-        # Sync ansible inventory after deleting device
-        sync_devices(db)
         return {"success": True, "message": "Device deleted successfully."}
     except Exception as e:
         db.rollback()
@@ -163,8 +157,6 @@ def delete_all_devices(db: MySQLConnection) -> Dict[str, Any]:
     try:
         cursor.execute("DELETE FROM devices")
         db.commit()
-        # Sync ansible inventory after deleting all devices
-        sync_devices(db)
         return {"success": True, "message": "All devices deleted successfully."}
     except Exception as e:
         db.rollback()
@@ -177,6 +169,7 @@ def sync_devices(db: MySQLConnection) -> Dict[str, Any]:
         devices = cursor.fetchall()
 
         # create ansible inventory using bulk created devices
+
         ret_status = generate_inventory_file(devices)
 
         # if ansible inventory creation failed, add error to errors list
@@ -184,8 +177,6 @@ def sync_devices(db: MySQLConnection) -> Dict[str, Any]:
             print(ret_status['message'])
             return {"success": False, "message": ret_status['message']}
 
-        # Scan all devices to create known_hosts file in container
-        scan_all_devices()
         print("Devices synced successfully.")
         return {"success": True, "message": "Devices synced successfully."}
     except Exception as e:

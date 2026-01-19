@@ -4,6 +4,7 @@ import json
 import io
 from fastapi import UploadFile
 from typing import List, Dict, Any
+from app.services.ansible_control import scan_all_devices
 
 async def read_csv_to_dictionary(file: UploadFile):
     # Reset file pointer to the beginning
@@ -40,6 +41,8 @@ def generate_inventory_file(devices: List[Dict[str, Any]]) -> Dict[str, Any]:
     try:
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write(inventory_content)
+        # Scan all devices to create known_hosts file in container
+        scan_all_devices()
         return {"success": True, "message": "Inventory created successfully"}
     except PermissionError:
         return {"success": False, "message": "Permission denied"}
