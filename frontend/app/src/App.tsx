@@ -7,6 +7,8 @@ import StudentDashboard from './pages/student/StudentDashboard';
 import StudentCourseView from './pages/student/StudentCourseView'; // <-- NEW IMPORT
 import { ClassFilesPage } from './pages/student/ClassFilesPage';
 import { StudentSubmissionPage } from './pages/student/StudentSubmissionPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 
 // Components
 import { AdminLayout } from './components/AdminLayout';
@@ -28,6 +30,8 @@ function App() {
     <Routes>
       {/* PUBLIC ROUTE: Login Page */}
       <Route path="/" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* ARCHITECTURAL FIX: Redirect common mistake URL to the correct one */}
       <Route path="/admin-dashboard" element={<Navigate to="/admin/dashboard" replace />} />

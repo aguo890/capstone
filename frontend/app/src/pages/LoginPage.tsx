@@ -166,6 +166,10 @@ export const LoginPage = () => {
                                 <button type="submit" className="login-button" disabled={isLoading}>
                                     {isLoading ? 'Verifying...' : 'Sign In'}
                                 </button>
+
+                                <div className="forgot-password-link">
+                                    <a href="/forgot-password">Forgot your password?</a>
+                                </div>
                             </form>
                         </div>
                     ) : (
