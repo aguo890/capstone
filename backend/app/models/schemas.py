@@ -221,3 +221,12 @@ class AuditLog(BaseModel):
 class OTPPayload(BaseModel):
     email: str
     otp: str
+
+# --- Reset Password Models ---
+class RequestResetPayload(BaseModel):
+    email: str
+
+class ResetPasswordPayload(BaseModel):
+    token: str
+    new_password: str
+

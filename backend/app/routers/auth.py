@@ -10,9 +10,10 @@ from jose import jwt
 
 from ..crud import user_crud
 from ..core import database, security
-from ..models.schemas import LogInRequest, OTPPayload
+from ..models.schemas import LogInRequest, OTPPayload, RequestResetPayload, ResetPasswordPayload
 from ..services.otp_service import generate_otp, store_otp, verify_otp
-from ..services.email_service import send_email
+from ..services.email_service import send_email, send_reset_password_email
+from ..services.reset_password import generate_reset_password_token, store_reset_password_token, verify_reset_password_token, get_user_email_from_token
 
 router = APIRouter()
 
@@ -169,3 +170,56 @@ async def finalize_login(request: LogInRequest, db=Depends(database.get_db)):
         f"Auth Success: {user['email']} (Role: {user['user_type']}, TA: {user['is_ta']})"
     )
     return user_data_to_return
+
+@router.post("/request-reset")
+def request_reset(payload: RequestResetPayload, db=Depends(database.get_db)):
+    """Request a password reset email"""
+    # Step 1: Fetch User by email
+    user = user_crud.get_user_for_auth(db, payload.email)
+    if not user:
+        # Security: Don't reveal if email exists or not
+        return {"success": True, "message": "If that email exists, a reset link has been sent"}
+    
+    # Step 2: Generate Reset Token
+    reset_token = generate_reset_password_token()
+    
+    # Step 3: Store Reset Token
+    store_reset_password_token(user["email"], reset_token)
+    
+    # Step 4: Send Reset Email
+    send_reset_password_email(user["email"], reset_token)
+    
+    return {"success": True, "message": "If that email exists, a reset link has been sent"}
+
+
+@router.post("/reset-password")
+def reset_password(payload: ResetPasswordPayload, db=Depends(database.get_db)):
+    """Reset password using a valid token"""
+
+    #Get email from token
+    email = get_user_email_from_token(payload.token)
+    print(f"Email: {email}")
+    if not email:
+        raise HTTPException(status_code=401, detail="Invalid or expired reset token")
+
+    #Verify the token using verify_reset_password_token
+    if not verify_reset_password_token(email, payload.token):
+        raise HTTPException(status_code=401, detail="Invalid or expired reset token")
+    
+    #Find the user by email (you'll need to track email with token)
+    user = user_crud.get_user_for_auth(db, email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    #Hash and update the user's password
+    update_data = {
+        "password": payload.new_password
+    }
+    
+    ret = user_crud.update_user_details(db, user["gwid"], update_data)
+
+    if not ret['success']:
+        raise HTTPException(status_code=500, detail="Failed to update password")
+
+    #Return success
+    return {"success": True, "message": "Password reset successful"}

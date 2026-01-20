@@ -280,6 +280,25 @@ button:hover {
     box-shadow: none;
 }
 
+/* Forgot Password Link */
+.forgot-password-link {
+    text-align: center;
+    margin-top: 1rem;
+}
+
+.forgot-password-link a {
+    color: var(--gw-blue);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: color 0.2s;
+}
+
+.forgot-password-link a:hover {
+    color: #002a43;
+    text-decoration: underline;
+}
+
 /* --- 2FA / MICROSOFT STYLE OVERRIDES --- */
 
 /* Wrapper to force left-alignment inside the centered box */
