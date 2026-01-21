@@ -223,15 +223,66 @@ else
     authselect select sssd with-mkhomedir --force
     echo "✔ Authentication provider switched"
 
-    echo "[3/9] Installing CA certificate..."
+    echo "[3/10] Configure mkhomedir"
+    cat << 'EOF' > /etc/oddjobd.conf.d/oddjobd-mkhomedir.conf
+<?xml version="1.0"?>
+
+<!-- This configuration file snippet controls the oddjob daemon.  It
+     provides access to mkhomedir functionality via a service named
+     "com.redhat.oddjob_mkhomedir", which exposes a single object
+     ("/").
+     The object allows the root user to call any of the standard D-Bus
+     introspection interface's methods (these are implemented by
+     oddjobd itself), and also defines an interface named
+     "com.redhat.oddjob_mkhomedir", which provides two methods.  -->
+
+<oddjobconfig>
+
+  <service name="com.redhat.oddjob_mkhomedir">
+
+    <object name="/">
+
+      <interface name="org.freedesktop.DBus.Introspectable">
+
+        <allow min_uid="0" max_uid="0"/>
+        <!-- <method name="Introspect"/> -->
+
+      </interface>
+
+      <interface name="com.redhat.oddjob_mkhomedir">
+
+        <method name="mkmyhomedir">
+          <helper exec="/usr/libexec/oddjob/mkhomedir"
+                  arguments="0"
+                  prepend_user_name="yes"/>
+          <!-- no acl entries -> not allowed for anyone -->
+        </method>
+
+        <method name="mkhomedirfor">
+          <helper exec="/usr/libexec/oddjob/mkhomedir"
+                  arguments="1"/>
+          <allow user="root"/>
+        </method>
+
+      </interface>
+
+    </object>
+
+  </service>
+
+</oddjobconfig>
+EOF
+    echo "✔ mkhomedir configured"
+
+    echo "[4/10] Installing CA certificate..."
     cp ldap-cert.crt /etc/pki/ca-trust/source/anchors/
     echo "✔ Certificate moved"
 
-    echo "[4/9] Updating system CA trust..."
+    echo "[5/10] Updating system CA trust..."
     update-ca-trust extract
     echo "✔ CA trust updated"
 
-    echo "[5/9] Writing SSSD configuration..."
+    echo "[6/10] Writing SSSD configuration..."
     cat << 'EOF' > /etc/sssd/sssd.conf
 [domain/default]
 id_provider = ldap
@@ -255,21 +306,21 @@ homedir_substring = /home
 EOF
     echo "✔ sssd.conf written"
 
-    echo "[6/9] Setting permissions for sssd.conf..."
+    echo "[7/10] Setting permissions for sssd.conf..."
     chmod 600 /etc/sssd/sssd.conf
     echo "✔ Permissions set"
 
-    echo "[7/9] Restarting services..."
+    echo "[8/10] Restarting services..."
     systemctl restart sssd
     systemctl restart oddjobd
     echo "✔ Services restarted"
 
-    echo "[8/9] Enabling services on boot..."
+    echo "[9/10] Enabling services on boot..."
     systemctl enable sssd
     systemctl enable oddjobd
     echo "✔ Services enabled"
 
-    echo "[9/9] Updating hosts file..."
+    echo "[10/10] Updating hosts file..."
     cat << 'EOF' >> /etc/hosts
 192.168.0.54 gateway
 EOF
@@ -531,7 +582,7 @@ EOF
 
 ## Create .ssh file if it doesn't exist
 mkdir -p /home/admin/.ssh
-cmod 700 /home/admin/.ssh
+chmod 700 /home/admin/.ssh
 
 ## Create authorized_keys file and set proper permissions
 touch /home/admin/.ssh/authorized_keys
