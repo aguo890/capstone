@@ -21,27 +21,20 @@ def generate_ldap_password(password: str) -> str:
 
 #connect to LDAP using LDAPS
 def ldap_connect_ldaps():
-    
     ldap_url = os.getenv("LDAP_URL", "ldaps://host.docker.internal:636")
 
-    # Enable strict certificate checking only if your certs are valid
-    ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_ALLOW)
+    # Enforce real cert validation
+    ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_DEMAND)
 
-    # Initialize connection
     conn = ldap.initialize(ldap_url)
 
-    # Force TLS
-    conn.set_option(ldap.OPT_X_TLS, ldap.OPT_X_TLS_DEMAND)
-    conn.set_option(ldap.OPT_X_TLS_DEMAND, True)
-
-    # Bind
     admin_dn = "cn=manager,dc=testfacility,dc=org"
     admin_pw = os.getenv("LDAP_ADMIN_PASSWORD", "adminpassword")
 
     logger.info(f"Binding as {admin_dn}")
-
     conn.simple_bind_s(admin_dn, admin_pw)
     return conn
+
 
 
 #create using in LDAP

@@ -215,23 +215,23 @@ if [ ! -f ldap-cert.crt ]; then
     echo " LDAP Client Setup SKIPPED"
     echo "=============================="
 else
-    echo "[1/8] Installing required packages..."
+    echo "[1/9] Installing required packages..."
     dnf -y install openldap-clients sssd sssd-ldap oddjob-mkhomedir
     echo "✔ Packages installed"
 
-    echo "[2/8] Switching authentication provider to SSSD..."
+    echo "[2/9] Switching authentication provider to SSSD..."
     authselect select sssd with-mkhomedir --force
     echo "✔ Authentication provider switched"
 
-    echo "[3/8] Installing CA certificate..."
+    echo "[3/9] Installing CA certificate..."
     cp ldap-cert.crt /etc/pki/ca-trust/source/anchors/
     echo "✔ Certificate moved"
 
-    echo "[4/8] Updating system CA trust..."
+    echo "[4/9] Updating system CA trust..."
     update-ca-trust extract
     echo "✔ CA trust updated"
 
-    echo "[5/8] Writing SSSD configuration..."
+    echo "[5/9] Writing SSSD configuration..."
     cat << 'EOF' > /etc/sssd/sssd.conf
 [domain/default]
 id_provider = ldap
@@ -239,7 +239,7 @@ autofs_provider = ldap
 auth_provider = ldap
 chpass_provider = ldap
 
-ldap_uri = ldaps://192.168.0.54:636/
+ldap_uri = ldaps://gateway:636/
 ldap_search_base = dc=testfacility,dc=org
 
 ldap_tls_cacert = /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
@@ -255,20 +255,24 @@ homedir_substring = /home
 EOF
     echo "✔ sssd.conf written"
 
-    echo "[6/8] Setting permissions for sssd.conf..."
+    echo "[6/9] Setting permissions for sssd.conf..."
     chmod 600 /etc/sssd/sssd.conf
     echo "✔ Permissions set"
 
-    echo "[7/8] Restarting services..."
+    echo "[7/9] Restarting services..."
     systemctl restart sssd
     systemctl restart oddjobd
     echo "✔ Services restarted"
 
-    echo "[8/8] Enabling services on boot..."
+    echo "[8/9] Enabling services on boot..."
     systemctl enable sssd
     systemctl enable oddjobd
     echo "✔ Services enabled"
 
+    echo "[9/9] Updating hosts file..."
+    cat << 'EOF' >> /etc/hosts
+192.168.0.54 gateway
+EOF
     echo "=============================="
     echo " LDAP Client Setup COMPLETE"
     echo "=============================="
