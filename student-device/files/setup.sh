@@ -87,10 +87,9 @@ fi
 
 # Only operate if home already exists
 if [ -d "$USER_HOME" ]; then
-    rm -rf "$USER_HOME"
-    mkdir -p "$USER_HOME"
+
     # Restore template
-    rsync -a "$DEFAULT_HOME/" "$USER_HOME/"
+    rsync -a --delete "$DEFAULT_HOME/" "$USER_HOME/"
     # Fix ownership
     chown -R "$USER:student" "$USER_HOME"
 fi
