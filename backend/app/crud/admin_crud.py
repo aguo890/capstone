@@ -47,9 +47,14 @@ def get_all_sections_with_instructor_names(conn):
         with conn.cursor(dictionary=True) as cursor:
             query = """
                 SELECT 
-                    s.section_id, s.crn, s.subject, s.section_number, s.course_name,
+                    s.section_id, 
+                    s.crn, 
+                    s.subject, 
+                    s.section_number, 
+                    s.course_name,
                     u.first_name as instructor_first, u.last_name as instructor_last,
-                    s.instructor_id
+                    s.instructor_id,
+                    (SELECT COUNT(*) FROM enrollments en WHERE en.section_id = s.section_id AND en.role = 'student') as student_count
                 FROM sections s
                 JOIN users u ON s.instructor_id = u.gwid
                 ORDER BY s.course_name, s.section_number
