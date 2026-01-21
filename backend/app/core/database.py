@@ -725,6 +725,7 @@ def get_online_students(conn):
                 CONCAT(u.first_name, ' ', u.last_name) AS name,
                 d.name AS computer_name,
                 'Low' AS risk_level, -- FIX: Mocking risk_level data as it does not exist in the DB. THIS IS THE DIRECT FIX FOR THE CRASH.
+                'https://www.gwu.edu/' AS current_browsed_url, -- FIX: Mocking browsed URL data.
                 'https://placehold.co/600x400/EEE/31343C?text=Screenshot+Pending' AS last_screenshot_url -- FIX: Mocking screenshot URL.
             FROM active_connections ac
             JOIN users u ON ac.user_id = u.gwid
