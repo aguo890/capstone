@@ -77,22 +77,23 @@ mkdir -p $(dirname /opt/reset_home.sh)
 cat << 'EOF' > /opt/reset_home.sh
 #!/bin/bash
 
-# Reset the home directory of a user
-# Usage: ./reset_home.sh <username>
-# Place this script in /opt/, make it executable, and add it to /etc/gdm/PostLogin/Default as `/opt/reset_home.sh $USER`
-
 DEFAULT_HOME="/opt/home_template"
 USER="$1"
 USER_HOME="/home/$USER"
 
-if [ "$USER" != "admin" ]; then
-    # Reset the home directory
-    rm -rf "$USER_HOME"
-    mkdir -p "$USER_HOME"
-    rsync -a "$DEFAULT_HOME/" "$USER_HOME/"
-    chown -R $USER:$USER "$USER_HOME"
+if [ "$USER" = "admin" ]; then
+    exit 0
 fi
 
+# Only operate if home already exists
+if [ -d "$USER_HOME" ]; then
+    rm -rf "$USER_HOME"
+    mkdir -p "$USER_HOME"
+    # Restore template
+    rsync -a "$DEFAULT_HOME/" "$USER_HOME/"
+    # Fix ownership
+    chown -R "$USER:student" "$USER_HOME"
+fi
 EOF
 
 chmod +x /opt/reset_home.sh
@@ -324,7 +325,8 @@ echo "localghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm4
 echo "local.ghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm46lsPzRvVLJl2od4rs" >> ~/.ssh/known_hosts
 
 sudo groupadd -g 2001 student
-sudo setfacl -m g:student:- -R /usr/bin/gnome-control-center
+sudo chown -R admin:admin /usr/bin/gnome-control-center
+sudo chmod 774 /usr/bin/gnome-control-center
 sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
 echo -e "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc" | sudo tee /etc/yum.repos.d/vscode.repo > /dev/null
 sudo dnf upgrade -y
@@ -334,19 +336,32 @@ sudo mkdir -p /opt/home_template/.vscode/extensions
 code --install-extension ms-python.debugpy --install-extension ms-python.python --install-extension ms-python.vscode-pylance --install-extension ms-toolsai.jupyter --install-extension ms-vscode.cpptools --install-extension redhat.java --install-extension vscjava.vscode-gradle --install-extension vscjava.vscode-java-debug --install-extension vscjava.vscode-java-dependency --install-extension vscjava.vscode-java-pack --install-extension vscjava.vscode-java-test --install-extension vscjava.vscode-maven
 sudo mv /home/admin/.vscode/extensions/ /opt/home_template/.vscode
 sudo chown -R root:root /opt/home_template/.vscode
-sudo setfacl -m g:student:- -R /usr/bin/gnome-boxes
-sudo setfacl -m g:student:- -R /usr/bin/gnome-calculator
-sudo setfacl -m g:student:- -R /usr/bin/gnome-calendar
-sudo setfacl -m g:student:- -R /usr/bin/gnome-clocks
-sudo setfacl -m g:student:- -R /usr/bin/gnome-connections
-sudo setfacl -m g:student:- -R /usr/bin/gnome-contacts
-sudo setfacl -m g:student:- -R /usr/bin/gnome-disks
-sudo setfacl -m g:student:- -R /usr/bin/gnome-maps
-sudo setfacl -m g:student:- -R /usr/bin/gnome-software
-sudo setfacl -m g:student:- -R /usr/bin/gnome-tour
-sudo setfacl -m g:student:- -R /usr/bin/gnome-weather
-sudo setfacl -m g:student:- -R /usr/bin/libreoffice
-sudo setfacl -m g:student:- -R /usr/bin/rhythmbox
+sudo chown -R admin:admin /usr/bin/gnome-boxes
+sudo chmod 774 /usr/bin/gnome-boxes
+sudo chown -R admin:admin /usr/bin/gnome-calculator
+sudo chmod 774 /usr/bin/gnome-calculator
+sudo chown -R admin:admin /usr/bin/gnome-calendar
+sudo chmod 774 /usr/bin/gnome-calendar
+sudo chown -R admin:admin /usr/bin/gnome-clocks
+sudo chmod 774 /usr/bin/gnome-clocks
+sudo chown -R admin:admin /usr/bin/gnome-connections
+sudo chmod 774 /usr/bin/gnome-connections
+sudo chown -R admin:admin /usr/bin/gnome-contacts
+sudo chmod 774 /usr/bin/gnome-contacts
+sudo chown -R admin:admin /usr/bin/gnome-disks
+sudo chmod 774 /usr/bin/gnome-disks
+sudo chown -R admin:admin /usr/bin/gnome-maps
+sudo chmod 774 /usr/bin/gnome-maps
+sudo chown -R admin:admin /usr/bin/gnome-software
+sudo chmod 774 /usr/bin/gnome-software
+sudo chown -R admin:admin /usr/bin/gnome-tour
+sudo chmod 774 /usr/bin/gnome-tour
+sudo chown -R admin:admin /usr/bin/gnome-weather
+sudo chmod 774 /usr/bin/gnome-weather
+sudo chown -R admin:admin /usr/bin/libreoffice
+sudo chmod 774 /usr/bin/libreoffice
+sudo chown -R admin:admin /usr/bin/rhythmbox
+sudo chmod 774 /usr/bin/rhythmbox
 
 #Use chown for the admin
 
