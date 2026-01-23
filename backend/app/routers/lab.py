@@ -1,6 +1,7 @@
 # lab.py
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
+from fastapi.responses import StreamingResponse
 from ..core import database
 from ..core.security import require_admin, get_current_user, require_instructor
 from ..models.schemas import LayoutTableUpdate, DeviceUplinkRequest
@@ -8,6 +9,9 @@ from ..models import schemas
 from ..crud import device_crud
 from ..core.database import get_db
 from ..services import ansible_control
+import asyncio
+import json
+
 
 router = APIRouter(tags=["Lab Real-time & Layout"])
 
@@ -131,3 +135,34 @@ async def device_uplink(payload: DeviceUplinkRequest, db=Depends(database.get_db
 @router.get("/activity/students")
 def get_student_activity(db=Depends(get_db)):
     return database.get_online_students(db)
+
+# Algorithm alerts receiver:
+
+# Create a queue for alerts sent by the external algorithm script
+alert_queue = asyncio.Queue()
+
+@router.post("/alerts/push")
+async def push_alert(request: Request):
+    # Receives JSON alerts (in list of dicts form) from algorithm using requests.post()
+    data = await request.json()
+    if isinstance(data, list):
+        for alert in data:
+            await alert_queue.put(alert)
+    else:
+        await alert_queue.put(data)
+    return {"status": "ok"}
+
+
+@router.get("/alerts/stream")
+async def stream_alerts():
+    # Streams alerts to frontend via server-sent events (SSE).
+    # Frontend example:
+    #    const es = new EventSource("http://localhost:8000/alerts/stream");
+    #    es.onmessage = (e) => console.log(JSON.parse(e.data));
+    
+    async def event_generator():
+        while True:
+            alert = await alert_queue.get()
+            yield f"data: {json.dumps(alert)}\n\n"
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
