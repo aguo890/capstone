@@ -1,0 +1,19 @@
+---
+- name: Remove home directories from deleted users 
+  hosts: clients
+  become: yes
+
+  vars:
+    client_device: /home
+  
+  tasks:
+
+    - name: Verify gwid is defined
+      ansible.builtin.fail:
+        msg: "gwid variable must be provided with -e gwid=username"
+      when: gwid is not defined
+
+    - name: Delete student home directories
+      ansible.builtin.file:
+        path: "{{ client_device }}/{{gwid}}"
+        state: absent
