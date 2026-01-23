@@ -122,7 +122,7 @@ export const AdminDashboard: React.FC = () => {
         setIsPurging(true);
         setActionStatus(null);
         try {
-            const response = await api.post('http://localhost:8000/api/admin/actions/purge_all_files');
+            const response = await api.post('http://localhost:8000/api/admin/actions/purge-all-files');
             const { db_records_deleted } = response.data;
             const totalDeleted = (db_records_deleted?.instructor || 0) + (db_records_deleted?.student || 0);
             setActionStatus({ message: `Purge complete. ${totalDeleted} file records deleted.`, type: 'success' });

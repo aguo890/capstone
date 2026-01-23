@@ -77,22 +77,22 @@ mkdir -p $(dirname /opt/reset_home.sh)
 cat << 'EOF' > /opt/reset_home.sh
 #!/bin/bash
 
-# Reset the home directory of a user
-# Usage: ./reset_home.sh <username>
-# Place this script in /opt/, make it executable, and add it to /etc/gdm/PostLogin/Default as `/opt/reset_home.sh $USER`
-
 DEFAULT_HOME="/opt/home_template"
 USER="$1"
 USER_HOME="/home/$USER"
 
-if [ "$USER" != "admin" ]; then
-    # Reset the home directory
-    rm -rf "$USER_HOME"
-    mkdir -p "$USER_HOME"
-    rsync -a "$DEFAULT_HOME/" "$USER_HOME/"
-    chown -R $USER:$USER "$USER_HOME"
+if [ "$USER" = "admin" ]; then
+    exit 0
 fi
 
+# Only operate if home already exists
+if [ -d "$USER_HOME" ]; then
+
+    # Restore template
+    rsync -a --delete "$DEFAULT_HOME/" "$USER_HOME/"
+    # Fix ownership
+    chown -R "$USER:student" "$USER_HOME"
+fi
 EOF
 
 chmod +x /opt/reset_home.sh
@@ -215,23 +215,74 @@ if [ ! -f ldap-cert.crt ]; then
     echo " LDAP Client Setup SKIPPED"
     echo "=============================="
 else
-    echo "[1/8] Installing required packages..."
+    echo "[1/9] Installing required packages..."
     dnf -y install openldap-clients sssd sssd-ldap oddjob-mkhomedir
     echo "✔ Packages installed"
 
-    echo "[2/8] Switching authentication provider to SSSD..."
+    echo "[2/9] Switching authentication provider to SSSD..."
     authselect select sssd with-mkhomedir --force
     echo "✔ Authentication provider switched"
 
-    echo "[3/8] Installing CA certificate..."
+    echo "[3/10] Configure mkhomedir"
+    cat << 'EOF' > /etc/oddjobd.conf.d/oddjobd-mkhomedir.conf
+<?xml version="1.0"?>
+
+<!-- This configuration file snippet controls the oddjob daemon.  It
+     provides access to mkhomedir functionality via a service named
+     "com.redhat.oddjob_mkhomedir", which exposes a single object
+     ("/").
+     The object allows the root user to call any of the standard D-Bus
+     introspection interface's methods (these are implemented by
+     oddjobd itself), and also defines an interface named
+     "com.redhat.oddjob_mkhomedir", which provides two methods.  -->
+
+<oddjobconfig>
+
+  <service name="com.redhat.oddjob_mkhomedir">
+
+    <object name="/">
+
+      <interface name="org.freedesktop.DBus.Introspectable">
+
+        <allow min_uid="0" max_uid="0"/>
+        <!-- <method name="Introspect"/> -->
+
+      </interface>
+
+      <interface name="com.redhat.oddjob_mkhomedir">
+
+        <method name="mkmyhomedir">
+          <helper exec="/usr/libexec/oddjob/mkhomedir"
+                  arguments="0"
+                  prepend_user_name="yes"/>
+          <!-- no acl entries -> not allowed for anyone -->
+        </method>
+
+        <method name="mkhomedirfor">
+          <helper exec="/usr/libexec/oddjob/mkhomedir"
+                  arguments="1"/>
+          <allow user="root"/>
+        </method>
+
+      </interface>
+
+    </object>
+
+  </service>
+
+</oddjobconfig>
+EOF
+    echo "✔ mkhomedir configured"
+
+    echo "[4/10] Installing CA certificate..."
     cp ldap-cert.crt /etc/pki/ca-trust/source/anchors/
     echo "✔ Certificate moved"
 
-    echo "[4/8] Updating system CA trust..."
+    echo "[5/10] Updating system CA trust..."
     update-ca-trust extract
     echo "✔ CA trust updated"
 
-    echo "[5/8] Writing SSSD configuration..."
+    echo "[6/10] Writing SSSD configuration..."
     cat << 'EOF' > /etc/sssd/sssd.conf
 [domain/default]
 id_provider = ldap
@@ -239,7 +290,7 @@ autofs_provider = ldap
 auth_provider = ldap
 chpass_provider = ldap
 
-ldap_uri = ldaps://192.168.0.54:636/
+ldap_uri = ldaps://gateway:636/
 ldap_search_base = dc=testfacility,dc=org
 
 ldap_tls_cacert = /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
@@ -255,20 +306,24 @@ homedir_substring = /home
 EOF
     echo "✔ sssd.conf written"
 
-    echo "[6/8] Setting permissions for sssd.conf..."
+    echo "[7/10] Setting permissions for sssd.conf..."
     chmod 600 /etc/sssd/sssd.conf
     echo "✔ Permissions set"
 
-    echo "[7/8] Restarting services..."
+    echo "[8/10] Restarting services..."
     systemctl restart sssd
     systemctl restart oddjobd
     echo "✔ Services restarted"
 
-    echo "[8/8] Enabling services on boot..."
+    echo "[9/10] Enabling services on boot..."
     systemctl enable sssd
     systemctl enable oddjobd
     echo "✔ Services enabled"
 
+    echo "[10/10] Updating hosts file..."
+    cat << 'EOF' >> /etc/hosts
+192.168.0.54 gateway
+EOF
     echo "=============================="
     echo " LDAP Client Setup COMPLETE"
     echo "=============================="
@@ -324,7 +379,8 @@ echo "localghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm4
 echo "local.ghost ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFq+yNbDX9+shGaqy3GkN9xsJm46lsPzRvVLJl2od4rs" >> ~/.ssh/known_hosts
 
 sudo groupadd -g 2001 student
-sudo setfacl -m g:student:- -R /usr/bin/gnome-control-center
+sudo chown -R admin:admin /usr/bin/gnome-control-center
+sudo chmod 774 /usr/bin/gnome-control-center
 sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
 echo -e "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc" | sudo tee /etc/yum.repos.d/vscode.repo > /dev/null
 sudo dnf upgrade -y
@@ -334,19 +390,32 @@ sudo mkdir -p /opt/home_template/.vscode/extensions
 code --install-extension ms-python.debugpy --install-extension ms-python.python --install-extension ms-python.vscode-pylance --install-extension ms-toolsai.jupyter --install-extension ms-vscode.cpptools --install-extension redhat.java --install-extension vscjava.vscode-gradle --install-extension vscjava.vscode-java-debug --install-extension vscjava.vscode-java-dependency --install-extension vscjava.vscode-java-pack --install-extension vscjava.vscode-java-test --install-extension vscjava.vscode-maven
 sudo mv /home/admin/.vscode/extensions/ /opt/home_template/.vscode
 sudo chown -R root:root /opt/home_template/.vscode
-sudo setfacl -m g:student:- -R /usr/bin/gnome-boxes
-sudo setfacl -m g:student:- -R /usr/bin/gnome-calculator
-sudo setfacl -m g:student:- -R /usr/bin/gnome-calendar
-sudo setfacl -m g:student:- -R /usr/bin/gnome-clocks
-sudo setfacl -m g:student:- -R /usr/bin/gnome-connections
-sudo setfacl -m g:student:- -R /usr/bin/gnome-contacts
-sudo setfacl -m g:student:- -R /usr/bin/gnome-disks
-sudo setfacl -m g:student:- -R /usr/bin/gnome-maps
-sudo setfacl -m g:student:- -R /usr/bin/gnome-software
-sudo setfacl -m g:student:- -R /usr/bin/gnome-tour
-sudo setfacl -m g:student:- -R /usr/bin/gnome-weather
-sudo setfacl -m g:student:- -R /usr/bin/libreoffice
-sudo setfacl -m g:student:- -R /usr/bin/rhythmbox
+sudo chown -R admin:admin /usr/bin/gnome-boxes
+sudo chmod 774 /usr/bin/gnome-boxes
+sudo chown -R admin:admin /usr/bin/gnome-calculator
+sudo chmod 774 /usr/bin/gnome-calculator
+sudo chown -R admin:admin /usr/bin/gnome-calendar
+sudo chmod 774 /usr/bin/gnome-calendar
+sudo chown -R admin:admin /usr/bin/gnome-clocks
+sudo chmod 774 /usr/bin/gnome-clocks
+sudo chown -R admin:admin /usr/bin/gnome-connections
+sudo chmod 774 /usr/bin/gnome-connections
+sudo chown -R admin:admin /usr/bin/gnome-contacts
+sudo chmod 774 /usr/bin/gnome-contacts
+sudo chown -R admin:admin /usr/bin/gnome-disks
+sudo chmod 774 /usr/bin/gnome-disks
+sudo chown -R admin:admin /usr/bin/gnome-maps
+sudo chmod 774 /usr/bin/gnome-maps
+sudo chown -R admin:admin /usr/bin/gnome-software
+sudo chmod 774 /usr/bin/gnome-software
+sudo chown -R admin:admin /usr/bin/gnome-tour
+sudo chmod 774 /usr/bin/gnome-tour
+sudo chown -R admin:admin /usr/bin/gnome-weather
+sudo chmod 774 /usr/bin/gnome-weather
+sudo chown -R admin:admin /usr/bin/libreoffice
+sudo chmod 774 /usr/bin/libreoffice
+sudo chown -R admin:admin /usr/bin/rhythmbox
+sudo chmod 774 /usr/bin/rhythmbox
 
 #Use chown for the admin
 
@@ -513,7 +582,7 @@ EOF
 
 ## Create .ssh file if it doesn't exist
 mkdir -p /home/admin/.ssh
-cmod 700 /home/admin/.ssh
+chmod 700 /home/admin/.ssh
 
 ## Create authorized_keys file and set proper permissions
 touch /home/admin/.ssh/authorized_keys
