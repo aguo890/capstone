@@ -1,4 +1,4 @@
-
+# THIS IS A LEGACY VERSION, for demo purposes only
 # JEGA: Academic Test Facility
 
 **Current Status:** 🟢 Alpha Build (Phase 10 Complete)
