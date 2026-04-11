@@ -1,4 +1,4 @@
-# THIS IS A LEGACY VERSION, for demo purposes only
+# THIS IS A LEGACY VERSION, for demo purposes only, If you want to see the latest version. I can DEMO it!
 # JEGA: Academic Test Facility
 
 **Current Status:** 🟢 Alpha Build (Phase 10 Complete)
